@@ -5,12 +5,12 @@ FONT = 'slim/assets/www/assets/fonts/c958cdf4.ttf'
 SS = 8  # supersample
 
 GRAD = [
-    (0.00, (207, 245, 255)),
-    (0.22, (122, 214, 255)),
-    (0.45, (56, 171, 245)),
-    (0.68, (22, 117, 216)),
-    (0.88, (13, 87, 176)),
-    (1.00, (8, 62, 134)),
+    (0.00, (158, 224, 252)),
+    (0.22, (104, 200, 250)),
+    (0.45, (48, 158, 240)),
+    (0.68, (20, 110, 210)),
+    (0.88, (12, 82, 172)),
+    (1.00, (8, 60, 130)),
 ]
 
 
@@ -21,11 +21,11 @@ def _font(size_px):
 def render_label(text, size, disp_scale=1.0):
     """返回 RGBA 文本贴图（含白描边、黑外描边、黑色软阴影），约以 ink 为基准。"""
     S = size * SS
-    # 屏幕统一：白描边 3px、黑 1px、阴影 blur 2 / offset 1.5，按显示缩放折算到贴图
-    w_white = max(1, round(3.2 / disp_scale * SS))
-    w_black = max(1, round(1.1 / disp_scale * SS))
-    blur = max(1, round(2.6 / disp_scale * SS))
-    dy = round(2.0 / disp_scale * SS)
+    # 屏幕统一：白描边 2px、黑 0.85px、阴影 blur 2.2 / offset 1.6，按显示缩放折算到贴图
+    w_white = max(1, round(1.4 / disp_scale * SS))
+    w_black = max(1, round(0.6 / disp_scale * SS))
+    blur = max(1, round(2.0 / disp_scale * SS))
+    dy = round(1.6 / disp_scale * SS)
 
     pad = w_white + w_black + blur * 3 + abs(dy) + 8
     W = int(S * len(text) * 1.2) + pad * 2
@@ -54,7 +54,7 @@ def render_label(text, size, disp_scale=1.0):
     sh = Image.new('RGBA', (W, H), (0, 0, 0, 0))
     sh.paste(shadow, (0, dy), shadow.split()[3])
     # 把阴影染成 35% 黑
-    sa = sh.split()[3].point(lambda v: int(v * 0.40))
+    sa = sh.split()[3].point(lambda v: int(v * 0.32))
     sh.putalpha(sa)
 
     out = Image.new('RGBA', (W, H), (0, 0, 0, 0))
