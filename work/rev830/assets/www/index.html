@@ -509,147 +509,27 @@
     hooked=rt;
   }
 
+  function setHintText(inst){
+    var T='暂无已学习技能', lay=null, cur=null;
+    try{ lay=inst.layout; }catch(e){}
+    try{ cur=(lay&&typeof lay.text!=='undefined')?lay.text:inst.text; }catch(e){}
+    if(String(cur)===T) return;
+    try{ inst.text=T; }catch(e){}
+    try{ if(lay) lay.text=T; }catch(e){}
+    try{ inst.text_changed=true; inst.need_text_redraw=true; }catch(e){}
+    try{ if(inst.set_bbox_changed) inst.set_bbox_changed(); }catch(e){}
+    try{ if(inst.updateTextLayout) inst.updateTextLayout(); }catch(e){}
+    try{ if(inst.runtime) inst.runtime.redraw=true; }catch(e){}
+  }
   function ensureHint(rt,panel,T){
     var i,h;
     for(i=hints.length-1;i>=0;i--){ h=hints[i]; if(!h.inst||h.inst.isDestroyed) hints.splice(i,1); }
-    for(i=0;i<hints.length;i++){ if(hints[i].layer===panel&&hints[i].inst&&!hints[i].inst.isDestroyed) return hints[i].inst; }
-    var inst=null;
-    try{
-      inst=rt.createInstance(T.rName,panel,659,380);
-      if(inst){ inst.__tqHint=1; inst.text='暂无已学习技能'; }
-    }catch(e){ inst=null; }
-    if(inst) hints.push({layer:panel,inst:inst});
-    return inst;
-  }
-  function tick(){
-    try{
-      var rt=window.xfruntime; if(!rt||!rt.running_layout) return;
-      installHook(rt);
-      var T=findTypes(rt);
-      if(!T.rName||!T.rBtn||!T.lName) return;
-      var panel=null;
-      each(T.rBtn,rt,function(o){ if(!panel) panel=layerOf(o); });
-      if(!panel) each(T.lName,rt,function(o){ if(!panel) panel=layerOf(o); });
-      if(!panel) each(T.lBtn,rt,function(o){ if(!panel) panel=layerOf(o); });
-      if(!panel) return;
-
-      if(!panel.visible){
-        each(T.rName,rt,function(o){ctrl(o,false);});
-        each(T.rPow,rt,function(o){ctrl(o,false);});
-        each(T.rPP,rt,function(o){ctrl(o,false);});
-        each(T.rBtn,rt,function(o){ctrl(o,false);});
-        each(T.lName,rt,function(o){ctrl(o,false);});
-        each(T.lPow,rt,function(o){ctrl(o,false);});
-        each(T.lPP,rt,function(o){ctrl(o,false);});
-        return;
+    for(i=0;i<hints.length;i++){
+      if(hints[i].layer===panel&&hints[i].inst&&!hints[i].inst.isDestroyed){
+        setHintText(hints[i].inst);
+        return hints[i].inst;
       }
-
-      var R={},anyR=false;
-      each(T.rName,rt,function(o){ if(o.__tqHint) return; var s=textOf(o); if(!isJunk(s)){ var k=slotR(o,595,227); if(k!==null){ R[k]=1; anyR=true; } } });
-      each(T.rName,rt,function(o){ if(o.__tqHint) return; var k=slotR(o,595,227); ctrl(o,k!==null&&!!R[k]); });
-      each(T.rPow,rt,function(o){ var k=slotR(o,569,251); ctrl(o,k!==null&&!!R[k]); });
-      each(T.rPP,rt,function(o){ var k=slotR(o,613,251); ctrl(o,k!==null&&!!R[k]); });
-      each(T.rBtn,rt,function(o){ var k=slotR(o,581,250); ctrl(o,k!==null&&!!R[k]); });
-      var hint=ensureHint(rt,panel,T);
-      if(hint) ctrl(hint,!anyR);
-
-      var L={};
-      each(T.lName,rt,function(o){ var s=textOf(o); if(!isJunk(s)){ var r=rowL(o,286); if(r!==null) L[r]=1; } });
-      each(T.lName,rt,function(o){ var r=rowL(o,286); ctrl(o,r!==null&&!!L[r]); });
-      each(T.lPow,rt,function(o){ var r=rowL(o,310); ctrl(o,r!==null&&!!L[r]); });
-      each(T.lPP,rt,function(o){ var r=rowL(o,310); ctrl(o,r!==null&&!!L[r]); });
-    }catch(e){}
-  }
-  function loop(){ tick(); if(window.requestAnimationFrame) window.requestAnimationFrame(loop); else setTimeout(loop,16); }
-  loop();
-})();
-
-</script>
-<script>
-(function(){
-  /* 技能替换界面：空槽位“零闪烁”隐藏
-     右侧「已学习技能」格位、左侧「当前技能」文字为固定占位。
-     为避免“先出现占位内容再消失”的动画，本脚本在对象创建的瞬间就将其置为
-     不可见，只有确认是真实技能时才显示；面板未打开时预先隐藏，打开即最终状态。
-     仅作用于“技能替换”层，不改动游戏事件与存档数据；异常时静默失效。 */
-  var LAYER='技能替换';
-  var GATE={
-    '替换界面技能名_1':1,'替换界面技能威力_1':1,'替换界面技能PP_1':1,'已学习技能按钮':1,
-    '替换界面技能名':1,'替换界面技能威力':1,'替换界面技能PP':1
-  };
-  var JUNK={'':'1','文本':'1','技能名':'1','技能威力':'1','最大化':'1','最大PP':'1','最大pp':'1','替换名':'1','替换文本':'1','替换':'1'};
-  var typesOwner=null,typesCache=null,hooked=null,hints=[];
-
-  function findTypes(rt){
-    if(typesOwner===rt&&typesCache) return typesCache;
-    var arr=(rt&&rt.types_by_index)||[],o={};
-    for(var i=0;i<arr.length;i++){
-      var t=arr[i]; if(!t||t.is_family||typeof t.name!=='string') continue;
-      var n=t.name;
-      if(n==='替换界面技能名_1') o.rName=t;
-      else if(n==='替换界面技能威力_1') o.rPow=t;
-      else if(n==='替换界面技能PP_1') o.rPP=t;
-      else if(n==='已学习技能按钮') o.rBtn=t;
-      else if(n==='替换界面技能名') o.lName=t;
-      else if(n==='替换界面技能威力') o.lPow=t;
-      else if(n==='替换界面技能PP') o.lPP=t;
-      else if(n==='替换界面技能按钮') o.lBtn=t;
     }
-    typesOwner=rt; typesCache=o; return o;
-  }
-  function setVis(o,v){
-    if(!o||o.isDestroyed) return;
-    try{ if(o.visible!==v) o.visible=v; }catch(e){}
-    try{ if(typeof o.m_visible!=='undefined'&&o.m_visible!==v) o.m_visible=v; }catch(e){}
-    try{ if(o.inst&&!o.inst.isDestroyed&&o.inst.visible!==v) o.inst.visible=v; }catch(e){}
-  }
-  function gateInst(o){ try{ o.__tqGate=1; o.__tqHide=1; setVis(o,false); }catch(e){} }
-  function ctrl(o,show){
-    if(!o||o.isDestroyed) return;
-    if(show){ if(o.__tqHide){ o.__tqHide=0; setVis(o,true); } }
-    else if(!o.__tqHide){ o.__tqHide=1; setVis(o,false); }
-  }
-  function layerOf(o){
-    try{ if(o&&o.layer) return o.layer; }catch(e){}
-    try{ if(o&&o.inst&&o.inst.layer) return o.inst.layer; }catch(e){}
-    return null;
-  }
-  function alive(o,rt){
-    if(!o||o.isDestroyed) return false;
-    var l=layerOf(o);
-    if(!l||l.name!==LAYER) return false;
-    return !l.layout||l.layout===rt.running_layout;
-  }
-  function textOf(o){
-    try{ if(typeof o.text!=='undefined'&&o.text!==null) return String(o.text); }catch(e){}
-    try{ if(o.layout&&typeof o.layout.text!=='undefined'&&o.layout.text!==null) return String(o.layout.text); }catch(e){}
-    return '';
-  }
-  function isJunk(s){ s=(s==null?'':String(s)).replace(/\s+/g,''); return !!JUNK[s]; }
-  function xOf(o){ var v=o&&o.x; if(typeof v==='number'&&isFinite(v))return v; v=(o&&o.inst)?o.inst.x:NaN; return (typeof v==='number'&&isFinite(v))?v:NaN; }
-  function yOf(o){ var v=o&&o.y; if(typeof v==='number'&&isFinite(v))return v; v=(o&&o.inst)?o.inst.y:NaN; return (typeof v==='number'&&isFinite(v))?v:NaN; }
-  function slotR(o,bx,by){ var x=xOf(o),y=yOf(o); if(!isFinite(x)||!isFinite(y)) return null; return Math.round((y-by)/56)*100+Math.round((x-bx)/151); }
-  function rowL(o,by){ var y=yOf(o); if(!isFinite(y)) return null; return Math.round((y-by)/63); }
-  function each(ty,rt,fn){ if(!ty||!ty.instances) return; var a=ty.instances; for(var i=0;i<a.length;i++){ var o=a[i]; if(alive(o,rt)) fn(o); } }
-
-  function installHook(rt){
-    if(hooked===rt) return;
-    var orig=rt.createInstance;
-    if(typeof orig!=='function') return;
-    rt.createInstance=function(type,layer){
-      var inst=orig.apply(this,arguments);
-      try{
-        if(inst&&type&&!type.is_family&&GATE[type.name]&&layer&&layer.name===LAYER) gateInst(inst);
-      }catch(e){}
-      return inst;
-    };
-    hooked=rt;
-  }
-
-  function ensureHint(rt,panel,T){
-    var i,h;
-    for(i=hints.length-1;i>=0;i--){ h=hints[i]; if(!h.inst||h.inst.isDestroyed) hints.splice(i,1); }
-    for(i=0;i<hints.length;i++){ if(hints[i].layer===panel&&hints[i].inst&&!hints[i].inst.isDestroyed) return hints[i].inst; }
     var inst=null;
     try{
       inst=rt.createInstance(T.rName,panel,659,380);
@@ -659,17 +539,11 @@
           inst.width=220; inst.height=22;
           var lay=inst.layout;
           if(lay){
-            lay.text='暂无已学习技能';
             lay.width=220; lay.height=22;
             if(lay.defaultStyle){ lay.defaultStyle.hAlign='center'; lay.defaultStyle.vAlign='middle'; }
-          }else{
-            inst.text='暂无已学习技能';
           }
-          inst.text_changed=true; inst.need_text_redraw=true;
-          if(inst.set_bbox_changed) inst.set_bbox_changed();
-          if(inst.updateTextLayout) inst.updateTextLayout();
-          if(inst.runtime) inst.runtime.redraw=true;
         }catch(e){}
+        setHintText(inst);
       }
     }catch(e){ inst=null; }
     if(inst) hints.push({layer:panel,inst:inst});
@@ -705,7 +579,7 @@
       each(T.rPP,rt,function(o){ var k=slotR(o,613,251); ctrl(o,k!==null&&!!R[k]); });
       each(T.rBtn,rt,function(o){ var k=slotR(o,581,250); ctrl(o,k!==null&&!!R[k]); });
       var hint=ensureHint(rt,panel,T);
-      if(hint) ctrl(hint,!anyR);
+      if(hint){ setHintText(hint); ctrl(hint,!anyR); }
 
       var L={};
       each(T.lName,rt,function(o){ var s=textOf(o); if(!isJunk(s)){ var r=rowL(o,286); if(r!==null) L[r]=1; } });
