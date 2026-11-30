@@ -658,39 +658,4 @@
 })();
 
 </script>
-<div id="tqdiag" style="position:fixed;left:0;top:0;right:0;z-index:2147483647;pointer-events:none;font:11px/1.35 monospace;color:#ff6b6b;background:rgba(0,0,0,.75);padding:6px 8px;white-space:pre-wrap;max-height:46vh;overflow:hidden;display:none"></div>
-<script>
-/* 临时诊断：把 JS 错误 / 资源加载失败 / 运行时状态显示在屏幕顶部 */
-(function(){
-  var box=document.getElementById('tqdiag'), lines=[], MAX=9, t0=Date.now();
-  function add(s){
-    var d=Date.now()-t0;
-    lines.push('+'+(d/1000).toFixed(1)+'s '+s);
-    if(lines.length>MAX) lines.shift();
-    box.textContent=lines.join('\n');
-    box.style.display='block';
-  }
-  window.addEventListener('error', function(e){
-    var t=e.target;
-    if(t&&t!==window&&t!==document&&(t.src||t.href)){
-      var u=(t.src||t.href); add('资源失败 '+u.slice(-48));
-    }else{
-      add('JS错误 '+(e.message||'')+' @'+String(e.filename||'').split('/').pop()+':'+e.lineno);
-    }
-  }, true);
-  window.addEventListener('unhandledrejection', function(e){ add('Promise拒绝 '+String(e.reason).slice(0,130)); });
-  try{
-    var ce=console.error; console.error=function(){ try{ add('ERR '+Array.prototype.join.call(arguments,' ').slice(0,150)); }catch(x){} return ce.apply(console,arguments); };
-  }catch(x){}
-  try{
-    var cw=console.warn; console.warn=function(){ try{ add('WARN '+Array.prototype.join.call(arguments,' ').slice(0,150)); }catch(x){} return cw.apply(console,arguments); };
-  }catch(x){}
-  var beat=0;
-  setInterval(function(){
-    beat++;
-    var rt=window.xfruntime;
-    add('状态#'+beat+' layout='+((rt&&rt.running_layout&&rt.running_layout.name)||'-')+' loading='+(rt?String(rt.isXfLoading):'-'));
-  }, 2500);
-})();
-</script>
 </html>
