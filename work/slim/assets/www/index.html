@@ -861,4 +861,79 @@
   hook();
 })();
 </script>
+<script>
+/* 背包道具/装备选项：点击“使用/装备/重鉴”面板以外的区域（含再次点击图标）即收起选项。
+   只对这几个选项对象生效，点击选项本体时事件照常交给游戏处理。 */
+(function(){
+  var NAMES=['使用道具小面板','使用按钮','佩戴装备小面板','鉴定按钮','重鉴按钮'];
+  var rt=null,types=[],swallow=false;
+  function collect(){
+    var r=window.xfruntime;
+    if(!r||!r.types_by_index) return [];
+    if(r===rt&&types.length) return types;
+    var out=[],arr=r.types_by_index;
+    for(var i=0;i<arr.length;i++){
+      var t=arr[i];
+      if(t&&t.name&&NAMES.indexOf(t.name)>=0&&out.indexOf(t)<0) out.push(t);
+    }
+    rt=r;types=out;return out;
+  }
+  function visibleOptions(){
+    var ts=collect(),out=[];
+    for(var i=0;i<ts.length;i++){
+      var ins=ts[i].instances||[];
+      for(var j=0;j<ins.length;j++){
+        var o=ins[j];
+        if(o.visible&&(!o.layer||o.layer.visible)) out.push(o);
+      }
+    }
+    return out;
+  }
+  function closeAll(){
+    var ts=collect();
+    for(var i=0;i<ts.length;i++){
+      var ins=ts[i].instances||[];
+      for(var j=0;j<ins.length;j++) ins[j].visible=false;
+    }
+  }
+  function insideOptions(opts,pt){
+    for(var i=0;i<opts.length;i++){
+      var o=opts[i],L=o.layer;
+      if(!L||!L.canvasToLayer) continue;
+      var lx=L.canvasToLayer(pt.x,pt.y,true),ly=L.canvasToLayer(pt.x,pt.y,false);
+      var w=o.width,h=o.height;
+      var left=o.x-w*(o.hotspotX||0),top=o.y-h*(o.hotspotY||0);
+      if(lx>=left-6&&lx<=left+w+6&&ly>=top-6&&ly<=top+h+6) return true;
+    }
+    return false;
+  }
+  function start(e){
+    try{
+      var r=window.xfruntime;
+      if(!r||!r.canvas) return;
+      var opts=visibleOptions();
+      if(!opts.length){swallow=false;return;}
+      var t=(e.changedTouches&&e.changedTouches[0])||e;
+      var p=drama.convertPageXY(t.pageX,t.pageY);
+      var pt={x:p.pageX-r.canvas.offsetLeft,y:p.pageY-r.canvas.offsetTop};
+      if(insideOptions(opts,pt)){swallow=false;return;}
+      closeAll();
+      swallow=true;
+      if(e.cancelable) e.preventDefault();
+      e.stopPropagation();
+    }catch(err){}
+  }
+  function end(e){
+    if(!swallow) return;
+    swallow=false;
+    if(e.cancelable) e.preventDefault();
+    e.stopPropagation();
+  }
+  document.addEventListener('touchstart',start,{capture:true,passive:false});
+  document.addEventListener('touchend',end,true);
+  document.addEventListener('touchcancel',end,true);
+  document.addEventListener('mousedown',start,true);
+  document.addEventListener('mouseup',end,true);
+})();
+</script>
 </html>
