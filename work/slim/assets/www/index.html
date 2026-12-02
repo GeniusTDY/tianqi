@@ -96,126 +96,13 @@
     <script src="autojiemi.js"></script>
     <script src="libs.js"></script>
     <script>
-    /* ===== 存档文件桥接 =====
-       把 WebView IndexedDB 里的存档同步到外部可访问目录：
-       /storage/emulated/0/Android/data/<包名>/files/autosave0.dat
-       启动时若该文件比本机存档新（或本机没有存档），先导入文件再启动游戏；
-       运行中 IndexedDB 有任何写入（含删除），1.2 秒防抖后镜像到文件。
-       任何异常都直接跳过，不影响游戏原有功能。 */
+    /* ===== 存档文件就绪信号 ===== */
     (function(){
-      var FILE='autosave0.dat';
-      var TS_KEY='__tq_autosave_ts';
-      var lf=window.localforage||null;
-      var dir=null, started=false, importing=false, mirroring=false, dirty=false;
-      var lastJson='', readyResolve, ready;
-      ready=new Promise(function(res){ readyResolve=res; });
-      window.__tqSaveReady=ready;
-      function done(){ try{ readyResolve(); }catch(e){} }
-      function getTs(){ try{ return +(localStorage.getItem(TS_KEY)||0)||0; }catch(e){ return 0; } }
-      function setTs(v){ try{ localStorage.setItem(TS_KEY,String(v)); }catch(e){} }
-      function getDir(){
-        if(dir) return Promise.resolve(dir);
-        return new Promise(function(res,rej){
-          var base=window.cordova&&window.cordova.file&&window.cordova.file.externalDataDirectory;
-          if(!base) return rej(new Error('externalDataDirectory unavailable'));
-          window.resolveLocalFileSystemURL(base,function(d){ dir=d; res(d); },rej);
-        });
-      }
-      function readFile(){
-        return getDir().then(function(d){
-          return new Promise(function(res,rej){
-            d.getFile(FILE,{create:false},function(fe){
-              fe.file(function(f){
-                var fr=new FileReader();
-                fr.onload=function(){ res({txt:String(fr.result||''),mtime:+f.lastModified||0}); };
-                fr.onerror=function(){ rej(fr.error); };
-                fr.readAsText(f);
-              },rej);
-            },function(){ res(null); });
-          });
-        });
-      }
-      function writeFile(txt){
-        return getDir().then(function(d){
-          return new Promise(function(res,rej){
-            d.getFile(FILE,{create:true},function(fe){
-              fe.createWriter(function(w){
-                var finished=false;
-                function fin(err){ if(finished) return; finished=true; err?rej(err):res(); }
-                w.onerror=function(){ fin(w.error||(w.target&&w.target.error)); };
-                w.onwriteend=function(){
-                  w.onwriteend=function(){ fin(); };
-                  try{ w.write(new Blob([txt],{type:'text/plain;charset=utf-8'})); }catch(e){ fin(e); }
-                };
-                try{ w.truncate(0); }catch(e){ fin(e); }
-              },rej);
-            },rej);
-          });
-        });
-      }
-      function importFrom(file){
-        if(!file||!file.txt) return Promise.resolve();
-        var obj; try{ obj=JSON.parse(file.txt); }catch(e){ return Promise.resolve(); }
-        if(!obj||!obj.data) return Promise.resolve();
-        var fileTs=Math.max(+obj.ts||0,+file.mtime||0), data=obj.data, dbTs=getTs();
-        return Promise.all([lf.getItem('用户信息'),lf.getItem('任务列表')]).then(function(cur){
-          var hasSave=(cur[0]!=null||cur[1]!=null);
-          if(hasSave&&!(fileTs>dbTs+2000)) return;
-          importing=true;
-          var chain=Promise.resolve();
-          Object.keys(data).forEach(function(k){
-            chain=chain.then(function(){
-              try{ return lf.setItem(k,data[k]); }catch(e){ return null; }
-            }).catch(function(){});
-          });
-          return chain.then(function(){ setTs(fileTs||Date.now()); });
-        }).then(function(){ importing=false; }).catch(function(){ importing=false; });
-      }
-      var mirrorTimer=null;
-      function scheduleMirror(){
-        if(importing) return;
-        dirty=true;
-        if(mirrorTimer||mirroring) return;
-        mirrorTimer=setTimeout(function(){ mirrorTimer=null; mirror(); },1200);
-      }
-      function mirror(){
-        if(!lf||mirroring||importing) return Promise.resolve();
-        mirroring=true;
-        var out={};
-        return lf.iterate(function(v,k){ out[k]=v; }).then(function(){
-          var json=JSON.stringify(out);
-          if(json===lastJson){ dirty=false; return; }
-          var ts=Date.now();
-          return writeFile(JSON.stringify({ts:ts,data:out})).then(function(){
-            lastJson=json; setTs(Date.now()); dirty=false;
-          });
-        }).catch(function(){ dirty=false; }).then(function(){
-          mirroring=false;
-          if(dirty){ dirty=false; setTimeout(mirror,1000); }
-        });
-      }
-      try{
-        ['put','delete','clear'].forEach(function(name){
-          var orig=IDBObjectStore.prototype[name];
-          if(typeof orig!=='function') return;
-          IDBObjectStore.prototype[name]=function(){
-            var r=orig.apply(this,arguments);
-            try{ if(!importing) scheduleMirror(); }catch(e){}
-            return r;
-          };
-        });
-      }catch(e){}
-      document.addEventListener('visibilitychange',function(){ if(document.hidden) mirror(); },false);
-      document.addEventListener('pause',function(){ mirror(); },false);
-      function boot(){
-        if(started) return; started=true;
-        var guard=setTimeout(done,3000);
-        if(!lf){ clearTimeout(guard); done(); return; }
-        readFile().then(importFrom).then(function(){ return mirror(); }).catch(function(){})
-          .then(function(){ clearTimeout(guard); done(); });
-      }
-      if(window.cordova) document.addEventListener('deviceready',boot,false); else boot();
-      setTimeout(function(){ if(!started) boot(); },3500);
+      if(window.__tqSaveReady) return;
+      var res;
+      window.__tqSaveReady=new Promise(function(r){ res=r; });
+      window.__tqSaveDone=function(){ try{ res(); }catch(e){} };
+      setTimeout(window.__tqSaveDone,8000);
     })();
     </script>
     <script>
@@ -269,7 +156,7 @@
         }catch(e){}
       }
       function init(){
-        var lf=window.localforage;
+        var lf=window.__tqLF;
         if(!lf){ setTimeout(init,100); return; }
         (window.__tqSaveReady||Promise.resolve()).then(function(){ return lf.getItem(KEY); }).then(function(v){
           if(v){
@@ -474,16 +361,263 @@
     <script src="spine-fix.js"></script>
     <script src="face-fix.js?v=2"></script>
     <script>
-    /* 等存档文件导入完成后再创建游戏运行时，保证读到的是 autosave0.dat 里的进度 */
+    /* ===== 单文件存档驱动（save.json） =====
+       只替换游戏 LocalStorage 所用 localforage 实例的存储后端，
+       游戏仍按原来的「键 -> 值」读写，键名与值逐字不变：
+       /storage/emulated/0/Android/data/com.tqjjc.aola/files/save.json
+       文件内容为纯键值映射，无包装结构。
+       写入：先写 save.tmp，再把当前 save.json 备份为 save.bak，最后覆盖 save.json。
+       读取：save.json -> save.tmp -> save.bak -> 原 IndexedDB（仅首次迁移/兜底）。
+       删除 save.json（且非写入中）= 清空存档。 */
     (function(){
+      var FILE='save.json', BAK='save.bak', TMP='save.tmp';
+      var MARK='__tq_save_store', FLAG='__tq_save_writing';
+      var lf=window.__tqLF||null;
       var ready=window.__tqSaveReady||Promise.resolve();
-      var orig=window.cr_createRuntime;
-      if(typeof orig!=='function') return;
-      window.cr_createRuntime=function(){
-        var self=this, args=arguments;
-        ready.then(function(){ return orig.apply(self,args); });
-        return {__tqPending:true};
+      var done=window.__tqSaveDone||function(){};
+      var map={}, dir=null, started=false, fileOK=false, relocated=false;
+      var timer=null, writing=false, dirty=false;
+
+      function has(o,k){ return Object.prototype.hasOwnProperty.call(o,k); }
+      function getDir(){
+        if(dir) return Promise.resolve(dir);
+        return new Promise(function(res,rej){
+          var base=window.cordova&&window.cordova.file&&window.cordova.file.externalDataDirectory;
+          if(!base) return rej(new Error('externalDataDirectory unavailable'));
+          window.resolveLocalFileSystemURL(base,function(d){ dir=d; res(d); },rej);
+        });
+      }
+      function readEntry(name){
+        return getDir().then(function(d){
+          return new Promise(function(res,rej){
+            d.getFile(name,{create:false},function(fe){
+              fe.file(function(f){
+                var fr=new FileReader();
+                fr.onload=function(){ res(String(fr.result||'')); };
+                fr.onerror=function(){ rej(fr.error); };
+                fr.readAsText(f);
+              },rej);
+            },function(){ res(null); });
+          });
+        });
+      }
+      function writeText(name,txt){
+        return getDir().then(function(d){
+          return new Promise(function(res,rej){
+            d.getFile(name,{create:true},function(fe){
+              fe.createWriter(function(w){
+                var finished=false;
+                function fin(err){ if(finished)return; finished=true; err?rej(err):res(); }
+                w.onerror=function(){ fin(w.error||(w.target&&w.target.error)); };
+                w.onwriteend=function(){
+                  w.onwriteend=function(){ fin(); };
+                  try{ w.write(new Blob([txt],{type:'text/plain;charset=utf-8'})); }catch(e){ fin(e); }
+                };
+                try{ w.truncate(0); }catch(e){ fin(e); }
+              },rej);
+            },rej);
+          });
+        });
+      }
+      function delFile(name){
+        return getDir().then(function(d){
+          return new Promise(function(res){
+            d.getFile(name,{create:false},function(fe){
+              fe.remove(function(){ res(); },function(){ res(); });
+            },function(){ res(); });
+          });
+        });
+      }
+      function parseSave(txt){
+        var o=JSON.parse(txt);
+        if(!o||Object.prototype.toString.call(o)!=='[object Object]') throw new Error('bad save');
+        return o;
+      }
+      function flagOn(){ try{ localStorage.setItem(FLAG,'1'); }catch(e){} }
+      function flagOff(){ try{ localStorage.removeItem(FLAG); }catch(e){} }
+      function isWriting(){ try{ return localStorage.getItem(FLAG)==='1'; }catch(e){ return false; } }
+      function marked(){ try{ var v=localStorage.getItem(MARK); return v==='file'||v==='files'; }catch(e){ return false; } }
+      function mark(){ try{ localStorage.setItem(MARK,'file'); }catch(e){} }
+
+      /* 把当前 save.json 复制为 save.bak（失败忽略） */
+      function backupCurrent(d){
+        return new Promise(function(res){
+          d.getFile(FILE,{create:false},function(fe){
+            function cp(){ fe.copyTo(d,BAK,function(){res();},function(){res();}); }
+            d.getFile(BAK,{create:false},function(old){
+              old.remove(function(){ cp(); },function(){ cp(); });
+            },function(){ cp(); });
+          },function(){ res(); });
+        });
+      }
+      /* 原子提交：tmp -> bak -> 覆盖 save.json */
+      function commit(){
+        var txt=JSON.stringify(map);
+        return getDir().then(function(d){
+          return writeText(TMP,txt).then(function(){
+            return backupCurrent(d);
+          }).then(function(){
+            return writeText(FILE,txt);
+          });
+        });
+      }
+      function legacyLoad(){
+        return new Promise(function(res){
+          var old=window.localforage;
+          if(!old) return res({});
+          var out={};
+          old.iterate(function(v,k){ out[k]=v; }).then(function(){ res(out); },function(){ res(out); });
+        });
+      }
+      function legacySave(obj){
+        var old=window.localforage;
+        if(!old) return Promise.resolve();
+        var keys=Object.keys(obj), i=0;
+        function next(){
+          if(i>=keys.length) return Promise.resolve();
+          var k=keys[i++];
+          return old.setItem(k,obj[k]).then(next,next);
+        }
+        return next();
+      }
+
+      var driver={
+        _driver:'tqFileSave',
+        _support:true,
+        _initStorage:function(){ return Promise.resolve(); },
+        getItem:function(key){
+          key=String(key);
+          return Promise.resolve(has(map,key)?map[key]:null);
+        },
+        setItem:function(key,value){
+          key=String(key);
+          if(value===undefined) value=null;
+          map[key]=value;
+          persist();
+          return Promise.resolve(value);
+        },
+        removeItem:function(key){
+          delete map[String(key)];
+          persist();
+          return Promise.resolve();
+        },
+        clear:function(){
+          map={};
+          persist();
+          return Promise.resolve();
+        },
+        length:function(){ return Promise.resolve(Object.keys(map).length); },
+        key:function(n){
+          var ks=Object.keys(map);
+          n=+n;
+          return Promise.resolve(n>=0&&n<ks.length?ks[n]:null);
+        },
+        keys:function(){ return Promise.resolve(Object.keys(map)); },
+        iterate:function(iterator){
+          var ks=Object.keys(map), i;
+          for(i=0;i<ks.length;i++){
+            var r=iterator(map[ks[i]],ks[i],i+1);
+            if(r!==undefined) return Promise.resolve(r);
+          }
+          return Promise.resolve();
+        }
       };
+
+      function persist(){
+        if(!relocated) return;
+        dirty=true;
+        if(timer||writing) return;
+        timer=setTimeout(function(){ timer=null; flush(); },400);
+      }
+      function flush(){
+        if(!relocated||writing||!dirty) return;
+        writing=true; dirty=false;
+        flagOn();
+        commit().then(function(){
+          writing=false; flagOff();
+          if(dirty) persist();
+        },function(){
+          // 保留写入标记，下次启动可从 save.tmp 恢复
+          writing=false;
+        });
+      }
+      document.addEventListener('visibilitychange',function(){
+        if(document.hidden){ clearTimeout(timer); timer=null; flush(); }
+      },false);
+      document.addEventListener('pause',function(){
+        clearTimeout(timer); timer=null; flush();
+      },false);
+
+      function boot(){
+        if(started) return; started=true;
+        lf=lf||window.__tqLF||null;
+        var guard=setTimeout(function(){ done(); },8000);
+
+        function recover(){
+          return readEntry(TMP).then(function(t){
+            if(t){ try{ return {file:parseSave(t)}; }catch(e){} }
+            return readEntry(BAK).then(function(b){
+              if(b){ try{ return {file:parseSave(b)}; }catch(e){} }
+              return null;
+            },function(){ return null; });
+          },function(){ return null; });
+        }
+
+        readEntry(FILE).then(function(f){
+          if(f!==null&&f!==''){ try{ return {file:parseSave(f),main:true}; }catch(e){ return recover(); } }
+          if(f===null){
+            if(isWriting()) return recover();       // 写入中崩溃：用 tmp/bak 恢复
+            if(marked()) return {file:{},reset:true}; // 主动删除文件：清档
+            return {migrate:true};                  // 首次升级：从 IndexedDB 迁移
+          }
+          return recover();
+        },function(){ return {fs:true}; }).then(function(st){
+          if(st&&st.fs){ fileOK=false; return; }
+          if(st.main){
+            map=st.file; fileOK=true; mark(); flagOff();
+            return;
+          }
+          return Promise.resolve().then(function(){
+            if(st.reset){
+              map={};
+              delFile(BAK); delFile(TMP);
+              return;
+            }
+            if(st.migrate){
+              return legacyLoad().then(function(old){ map=old||{}; });
+            }
+            map=st.file||{};
+          }).then(function(){
+            flagOn();
+            return commit().then(function(){
+              fileOK=true; mark(); flagOff();
+            },function(){ fileOK=false; });
+          });
+        }).catch(function(){ fileOK=false; }).then(function(){
+          if(!lf||!fileOK){
+            // 文件系统不可用：把已读取的存档回写到 IndexedDB，继续用原存储
+            if(lf) legacySave(map).then(done,done); else done();
+            return;
+          }
+          return lf.defineDriver(driver)
+            .then(function(){ return lf.setDriver('tqFileSave'); })
+            .then(function(){ relocated=true; flush(); })
+            .catch(function(){ relocated=false; })
+            .then(function(){ done(); });
+        }).then(function(){ clearTimeout(guard); });
+      }
+      if(window.cordova) document.addEventListener('deviceready',boot,false); else boot();
+      setTimeout(function(){ if(!started) boot(); },3500);
+
+      /* 等存档文件就绪后再创建游戏运行时 */
+      var orig=window.cr_createRuntime;
+      if(typeof orig==='function'){
+        window.cr_createRuntime=function(){
+          var self=this, args=arguments;
+          ready.then(function(){ return orig.apply(self,args); });
+          return {__tqPending:true};
+        };
+      }
     })();
     </script>
 </head>
