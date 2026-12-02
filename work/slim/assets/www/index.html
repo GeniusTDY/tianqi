@@ -96,6 +96,129 @@
     <script src="autojiemi.js"></script>
     <script src="libs.js"></script>
     <script>
+    /* ===== 存档文件桥接 =====
+       把 WebView IndexedDB 里的存档同步到外部可访问目录：
+       /storage/emulated/0/Android/data/<包名>/files/autosave0.dat
+       启动时若该文件比本机存档新（或本机没有存档），先导入文件再启动游戏；
+       运行中 IndexedDB 有任何写入（含删除），1.2 秒防抖后镜像到文件。
+       任何异常都直接跳过，不影响游戏原有功能。 */
+    (function(){
+      var FILE='autosave0.dat';
+      var TS_KEY='__tq_autosave_ts';
+      var lf=window.localforage||null;
+      var dir=null, started=false, importing=false, mirroring=false, dirty=false;
+      var lastJson='', readyResolve, ready;
+      ready=new Promise(function(res){ readyResolve=res; });
+      window.__tqSaveReady=ready;
+      function done(){ try{ readyResolve(); }catch(e){} }
+      function getTs(){ try{ return +(localStorage.getItem(TS_KEY)||0)||0; }catch(e){ return 0; } }
+      function setTs(v){ try{ localStorage.setItem(TS_KEY,String(v)); }catch(e){} }
+      function getDir(){
+        if(dir) return Promise.resolve(dir);
+        return new Promise(function(res,rej){
+          var base=window.cordova&&window.cordova.file&&window.cordova.file.externalDataDirectory;
+          if(!base) return rej(new Error('externalDataDirectory unavailable'));
+          window.resolveLocalFileSystemURL(base,function(d){ dir=d; res(d); },rej);
+        });
+      }
+      function readFile(){
+        return getDir().then(function(d){
+          return new Promise(function(res,rej){
+            d.getFile(FILE,{create:false},function(fe){
+              fe.file(function(f){
+                var fr=new FileReader();
+                fr.onload=function(){ res({txt:String(fr.result||''),mtime:+f.lastModified||0}); };
+                fr.onerror=function(){ rej(fr.error); };
+                fr.readAsText(f);
+              },rej);
+            },function(){ res(null); });
+          });
+        });
+      }
+      function writeFile(txt){
+        return getDir().then(function(d){
+          return new Promise(function(res,rej){
+            d.getFile(FILE,{create:true},function(fe){
+              fe.createWriter(function(w){
+                var finished=false;
+                function fin(err){ if(finished) return; finished=true; err?rej(err):res(); }
+                w.onerror=function(){ fin(w.error||(w.target&&w.target.error)); };
+                w.onwriteend=function(){
+                  w.onwriteend=function(){ fin(); };
+                  try{ w.write(new Blob([txt],{type:'text/plain;charset=utf-8'})); }catch(e){ fin(e); }
+                };
+                try{ w.truncate(0); }catch(e){ fin(e); }
+              },rej);
+            },rej);
+          });
+        });
+      }
+      function importFrom(file){
+        if(!file||!file.txt) return Promise.resolve();
+        var obj; try{ obj=JSON.parse(file.txt); }catch(e){ return Promise.resolve(); }
+        if(!obj||!obj.data) return Promise.resolve();
+        var fileTs=Math.max(+obj.ts||0,+file.mtime||0), data=obj.data, dbTs=getTs();
+        return Promise.all([lf.getItem('用户信息'),lf.getItem('任务列表')]).then(function(cur){
+          var hasSave=(cur[0]!=null||cur[1]!=null);
+          if(hasSave&&!(fileTs>dbTs+2000)) return;
+          importing=true;
+          var chain=Promise.resolve();
+          Object.keys(data).forEach(function(k){
+            chain=chain.then(function(){
+              try{ return lf.setItem(k,data[k]); }catch(e){ return null; }
+            }).catch(function(){});
+          });
+          return chain.then(function(){ setTs(fileTs||Date.now()); });
+        }).then(function(){ importing=false; }).catch(function(){ importing=false; });
+      }
+      var mirrorTimer=null;
+      function scheduleMirror(){
+        if(importing) return;
+        dirty=true;
+        if(mirrorTimer||mirroring) return;
+        mirrorTimer=setTimeout(function(){ mirrorTimer=null; mirror(); },1200);
+      }
+      function mirror(){
+        if(!lf||mirroring||importing) return Promise.resolve();
+        mirroring=true;
+        var out={};
+        return lf.iterate(function(v,k){ out[k]=v; }).then(function(){
+          var json=JSON.stringify(out);
+          if(json===lastJson){ dirty=false; return; }
+          var ts=Date.now();
+          return writeFile(JSON.stringify({ts:ts,data:out})).then(function(){
+            lastJson=json; setTs(Date.now()); dirty=false;
+          });
+        }).catch(function(){ dirty=false; }).then(function(){
+          mirroring=false;
+          if(dirty){ dirty=false; setTimeout(mirror,1000); }
+        });
+      }
+      try{
+        ['put','delete','clear'].forEach(function(name){
+          var orig=IDBObjectStore.prototype[name];
+          if(typeof orig!=='function') return;
+          IDBObjectStore.prototype[name]=function(){
+            var r=orig.apply(this,arguments);
+            try{ if(!importing) scheduleMirror(); }catch(e){}
+            return r;
+          };
+        });
+      }catch(e){}
+      document.addEventListener('visibilitychange',function(){ if(document.hidden) mirror(); },false);
+      document.addEventListener('pause',function(){ mirror(); },false);
+      function boot(){
+        if(started) return; started=true;
+        var guard=setTimeout(done,3000);
+        if(!lf){ clearTimeout(guard); done(); return; }
+        readFile().then(importFrom).then(function(){ return mirror(); }).catch(function(){})
+          .then(function(){ clearTimeout(guard); done(); });
+      }
+      if(window.cordova) document.addEventListener('deviceready',boot,false); else boot();
+      setTimeout(function(){ if(!started) boot(); },3500);
+    })();
+    </script>
+    <script>
     (function(){
       var KEY='用户信息';
       var KEYS=['用户名','多多号','密码','达斯特入侵','亚比背包','挑战之路','王牌风暴','亚比仓库','天启星盘'];
@@ -148,7 +271,7 @@
       function init(){
         var lf=window.localforage;
         if(!lf){ setTimeout(init,100); return; }
-        lf.getItem(KEY).then(function(v){
+        (window.__tqSaveReady||Promise.resolve()).then(function(){ return lf.getItem(KEY); }).then(function(v){
           if(v){
             try{
               var o=(typeof v==='string')?JSON.parse(v):v;
@@ -350,6 +473,19 @@
     <script src="bundle.js"></script>
     <script src="spine-fix.js"></script>
     <script src="face-fix.js?v=2"></script>
+    <script>
+    /* 等存档文件导入完成后再创建游戏运行时，保证读到的是 autosave0.dat 里的进度 */
+    (function(){
+      var ready=window.__tqSaveReady||Promise.resolve();
+      var orig=window.cr_createRuntime;
+      if(typeof orig!=='function') return;
+      window.cr_createRuntime=function(){
+        var self=this, args=arguments;
+        ready.then(function(){ return orig.apply(self,args); });
+        return {__tqPending:true};
+      };
+    })();
+    </script>
 </head>
 <body>
 </body>
