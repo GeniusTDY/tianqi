@@ -798,10 +798,11 @@
 <style>
 /* 星盘挑战：点击挑战后立即覆盖的加载蒙版（转圈素材取自游戏内“加载圆形进度条”） */
 #tq-star-mask{position:fixed;left:0;top:0;right:0;bottom:0;z-index:100000;display:none;
-  background:rgba(0,0,0,.5)}
+  background:rgba(0,0,0,.45)}
 #tq-star-mask.tq-on{display:block}
-#tq-star-spin{position:absolute;left:50%;top:50%;width:96px;height:96px;margin:-48px 0 0 -48px;
+#tq-star-spin{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;
   background:url(assets/images/tq_star_spin.png) center/contain no-repeat;
+  filter:drop-shadow(0 2px 5px rgba(0,0,0,.65));
   animation:tq-star-rotate .9s linear infinite;will-change:transform}
 @keyframes tq-star-rotate{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
 </style>
