@@ -795,4 +795,64 @@
 })();
 
 </script>
+<style>
+/* 星盘挑战：点击挑战后立即覆盖的加载蒙版（转圈素材取自游戏内“加载圆形进度条”） */
+#tq-star-mask{position:fixed;left:0;top:0;right:0;bottom:0;z-index:100000;display:none;
+  background:rgba(0,0,0,.5)}
+#tq-star-mask.tq-on{display:block}
+#tq-star-spin{position:absolute;left:50%;top:50%;width:96px;height:96px;margin:-48px 0 0 -48px;
+  background:url(assets/images/tq_star_spin.png) center/contain no-repeat;
+  animation:tq-star-rotate .9s linear infinite;will-change:transform}
+@keyframes tq-star-rotate{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+</style>
+<div id="tq-star-mask"><div id="tq-star-spin"></div></div>
+<script>
+/* 点击“BOSS选择框”时先显示蒙版，再把点击事件推迟 120ms 执行，
+   确保蒙版先绘制出来，遮住随后的资源加载卡顿。
+   转圈动画走 CSS transform，主线程被卡住时仍由合成线程继续旋转。 */
+(function(){
+  var mask=document.getElementById('tq-star-mask');
+  var loading=false,tmr=null;
+  function show(){
+    loading=true;
+    mask.className='tq-on';
+    clearTimeout(tmr);
+    tmr=setTimeout(hide,4000);
+  }
+  function hide(){
+    loading=false;
+    mask.className='';
+    clearTimeout(tmr);
+  }
+  function hook(){
+    try{
+      var rt=window.xfruntime;
+      var P=window.drama&&drama.plugins_&&drama.plugins_.xfButton&&drama.plugins_.xfButton.prototype;
+      if(!rt||rt.__tqStarMask||!P||!P.cnds||!P.cnds.OnClicked) return;
+      var cnd=P.cnds.OnClicked,orig=rt.trigger;
+      if(typeof orig!=='function') return;
+      rt.__tqStarMask=1;
+      rt.trigger=function(cond,inst){
+        if(cond===cnd&&inst&&inst.type&&inst.type.name==='BOSS选择框'&&!loading){
+          show();
+          var self=this,args=arguments;
+          setTimeout(function(){
+            try{
+              orig.apply(self,args);
+            }catch(e){
+              hide();
+              throw e;
+            }
+            requestAnimationFrame(function(){ requestAnimationFrame(hide); });
+          },120);
+          return;
+        }
+        return orig.apply(this,arguments);
+      };
+    }catch(e){}
+  }
+  setInterval(hook,200);
+  hook();
+})();
+</script>
 </html>
