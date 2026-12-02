@@ -807,8 +807,8 @@
 </style>
 <div id="tq-star-mask"><div id="tq-star-spin"></div></div>
 <script>
-/* 点击“BOSS选择框”时先显示蒙版，再把点击事件推迟 120ms 执行，
-   确保蒙版先绘制出来，遮住随后的资源加载卡顿。
+/* 点击“BOSS选择框”时先显示蒙版，等浏览器把蒙版绘制上屏后再执行原点击逻辑。
+   同一 JS 任务内改 DOM 不会中途绘制，所以必须让出一帧，否则蒙版会被 1~2 秒的同步加载挡住。
    转圈动画走 CSS transform，主线程被卡住时仍由合成线程继续旋转。 */
 (function(){
   var mask=document.getElementById('tq-star-mask');
@@ -835,8 +835,10 @@
       rt.trigger=function(cond,inst){
         if(cond===cnd&&inst&&inst.type&&inst.type.name==='BOSS选择框'&&!loading){
           show();
-          var self=this,args=arguments;
-          setTimeout(function(){
+          var self=this,args=arguments,done=false;
+          function run(){
+            if(done)return;
+            done=true;
             try{
               orig.apply(self,args);
             }catch(e){
@@ -844,7 +846,10 @@
               throw e;
             }
             requestAnimationFrame(function(){ requestAnimationFrame(hide); });
-          },120);
+          }
+          /* 等蒙版绘制一帧后再执行；600ms 兜底，防止 rAF 被系统节流时点击丢失 */
+          requestAnimationFrame(function(){ requestAnimationFrame(run); });
+          setTimeout(run,600);
           return;
         }
         return orig.apply(this,arguments);
