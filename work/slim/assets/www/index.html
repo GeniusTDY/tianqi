@@ -218,8 +218,8 @@
          所有文本输入框共用同一个 DOM <input>。引擎 focus() 在同一帧内完成
          resize→写值→focus→setSelectionRange；Android WebView 首次聚焦时
          文本布局/IME 尚未就绪，光标可能停在非 0 位置。这里在聚焦后跨帧
-         多次按实例权威状态校正，并顺带做一次自诊断（左下角绿色数字 +
-         输入框品红描边），用来确认补丁是否真的生效、输入框真实位置。 */
+         多次按实例权威状态校正，并顺带做一次自诊断（左下角绿色数字，
+         约 6 秒后自动消失），用来确认补丁是否真的生效、输入框真实位置。 */
       var TQ_DBG = true;
       function findInputProxy(){
         try{
@@ -302,7 +302,10 @@
                 '\noffL='+el.offsetLeft+' rectL='+Math.round(r.left-dcRect.left)+' expL='+(exp==null?'?':Math.round(exp))+
                 '\nfont='+cs.fontFamily+' '+cs.fontSize;
               d.style.display='block';
-              el.style.outline='1px solid #f0f';
+              if(window.__tqDbgHide) clearTimeout(window.__tqDbgHide);
+              window.__tqDbgHide=setTimeout(function(){
+                var dd=document.getElementById('tq-inp-dbg'); if(dd) dd.style.display='none';
+              },6000);
             }catch(e4){}
           }
         }catch(e){}
