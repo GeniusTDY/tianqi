@@ -1240,7 +1240,7 @@
     var a=insts([ctype]);
     return a.length?a[0].layer:null;
   }
-  function hit(px,py){
+  function hitInst(px,py){
     var a=insts([ctype]),i,o,L,w,h,left,top,lx,ly;
     for(i=0;i<a.length;i++){
       o=a[i];L=o.layer;
@@ -1251,9 +1251,18 @@
       if(!w||!h) continue;
       left=o.x-w*(typeof o.hotspotX==='number'?o.hotspotX:0.5);
       top=o.y-h*(typeof o.hotspotY==='number'?o.hotspotY:0.5);
-      if(lx>=left&&lx<=left+w&&ly>=top&&ly<=top+h) return true;
+      if(lx>=left&&lx<=left+w&&ly>=top&&ly<=top+h) return o;
     }
-    return false;
+    return null;
+  }
+  /* 换地图/重进游戏后，碰撞体的“对应唯一性序号”会被重置为 0，
+     显示事件要求它非空，导致事件不执行、面板不摆位。点击时补回。 */
+  function repair(o){
+    var v=o&&o.instance_vars;
+    if(!v||v.length<2) return;
+    if(v[1]) return;
+    var s=Number(v[0]);
+    v[1]=(s&&isFinite(s))?s:1;
   }
   function setAll(v){
     var a=insts(ptypes),i;
@@ -1279,9 +1288,11 @@
       var c=rt.canvas;
       var px=t.pageX-c.offsetLeft,py=t.pageY-c.offsetTop;
       if(px<0||py<0||px>c.clientWidth||py>c.clientHeight) return;
-      if(box) box.textContent=info(px,py,L);
+      var o=hitInst(px,py);
+      if(o) repair(o);
+      if(box) box.textContent=info(px,py,L,o);
       if(!L||!L.visible) return;
-      if(hit(px,py)){
+      if(o){
         setAll(!inView());
       }else if(inView()){
         setAll(false);
@@ -1313,13 +1324,13 @@
     }catch(e){}
     return out.join(' ')||'none';
   }
-  function info(px,py,L){
+  function info(px,py,L,o){
     var a=insts([ctype]),c=a[0],bg=null,i,p,ar=insts(ptypes);
     for(i=0;i<ar.length;i++) if(ar[i].type&&ar[i].type.name==='孵化亚比信息界面'){bg=ar[i];break;}
     var lines=[];
-    lines.push('tap '+Math.round(px)+','+Math.round(py)+' hit='+hit(px,py));
+    lines.push('tap '+Math.round(px)+','+Math.round(py)+' hit='+(o?'true':'false'));
     lines.push('layer vis='+(L?(L.visible?'1':'0'):'null')+' colliders='+a.length);
-    if(c) lines.push('1735 @'+Math.round(c.x)+','+Math.round(c.y)+' '+Math.round(c.width||0)+'x'+Math.round(c.height||0)+' vis='+(c.visible?'1':'0'));
+    if(o) lines.push('hit1735 @'+Math.round(o.x)+','+Math.round(o.y)+' vars='+(o.instance_vars?('['+o.instance_vars.join(',')+']'):'-'));
     lines.push('1735vars '+dumpVars(c));
     if(bg) lines.push('bg @'+Math.round(bg.x)+','+Math.round(bg.y)+' vis='+(bg.visible?'1':'0')+' inView='+inView());
     var g=rt.globalVars||rt.globalvars||rt.global_var;
