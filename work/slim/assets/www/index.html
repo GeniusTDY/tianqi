@@ -220,7 +220,7 @@
          文本布局/IME 尚未就绪，光标可能停在非 0 位置（第二次聚焦才正常）。
          这里：① 聚焦后跨帧持续复位；② 空内容时用引擎 API 做一次
          blur→focus（等价于“关掉再打开”）；③ 左下角绿色数字自诊断。 */
-      var TQ_VER='3.11.120';
+      var TQ_VER='3.11.121';
       var TQ_DBG = true;
       /* 启动标记：不依赖运行时，用来确认 index.html 的补丁确实被执行 */
       (function(){
@@ -272,6 +272,20 @@
         var q=document.querySelector('input.xfplugin,textarea.xfplugin');
         return q||null;
       }
+      function findBoxInst(){
+        try{
+          var list=(window.xfruntime&&window.xfruntime.types_by_index)||[];
+          for(var i=0;i<list.length;i++){
+            var ty=list[i];
+            if(!ty||!ty.instances||ty.name!=='批量使用界面') continue;
+            for(var j=0;j<ty.instances.length;j++){
+              var o=ty.instances[j];
+              if(o&&!o.isDestroyed&&o.visible&&o.layer&&o.layer.visible) return o;
+            }
+          }
+        }catch(e){}
+        return null;
+      }
       function dbgEl(){
         var d=document.getElementById('tq-inp-dbg');
         if(d) return d;
@@ -287,6 +301,7 @@
       function hideDbg(){
         try{
           var d=document.getElementById('tq-inp-dbg'); if(d) d.style.display='none';
+          var ll=document.getElementById('tq-box-line'); if(ll) ll.style.display='none';
           var t=document.getElementById('tq-inp-outline'); if(t&&t.parentNode) t.parentNode.removeChild(t);
         }catch(e){}
       }
@@ -359,16 +374,42 @@
               if(inst){ try{ exp=inst.layer.layerToCanvas(inst.x+((prop&&prop.marginLeft)||0), inst.y, true); }catch(e3){} }
               var dcRect=(document.getElementById('domContainer')||el.offsetParent||document.body).getBoundingClientRect();
               var r=el.getBoundingClientRect(), cs=getComputedStyle(el);
+              /* 找到白框精灵，按图片内缘比例算出“白框左内缘”的屏幕坐标，
+                 用红线画出来，一眼判断光标在框内还是框外。 */
+              var box=findBoxInst(), boxL=null, bmeta='';
+              if(box){
+                try{
+                  var bx=box.x-box.width/2+(161/418)*box.width;
+                  boxL=box.layer.layerToCanvas(bx,box.y,true).x;
+                  bmeta=' bx='+Math.round(box.x)+' bw='+Math.round(box.width)+' bL='+Math.round(boxL);
+                }catch(e5){}
+              }
               var d=dbgEl();
               d.textContent=TQ_VER+' rt='+(window.xfruntime?1:0)+' inst='+(inst?1:0)+
+                ' x='+(inst?Math.round(inst.x):'?')+' ml='+(prop?(prop.marginLeft||0):'?')+
                 ' val=['+el.value+'] sel='+el.selectionStart+' sl='+el.scrollLeft+
-                '\nta='+cs.textAlign+' pad='+cs.paddingLeft+' indent='+cs.textIndent+
+                '\nta='+cs.textAlign+' pad='+cs.paddingLeft+' indent='+cs.textIndent+bmeta+
                 '\noffL='+el.offsetLeft+' rectL='+Math.round(r.left-dcRect.left)+' expL='+(exp==null?'?':Math.round(exp))+
                 '\nfont='+cs.fontFamily+' '+cs.fontSize;
               d.style.display='block';
+              try{
+                var ln=document.getElementById('tq-box-line');
+                if(!ln){
+                  ln=document.createElement('div'); ln.id='tq-box-line';
+                  ln.style.cssText='position:fixed;width:1px;z-index:2147483647;pointer-events:none;background:#f00';
+                  document.body.appendChild(ln);
+                }
+                if(boxL!=null){
+                  ln.style.left=(dcRect.left+boxL)+'px';
+                  ln.style.top=r.top+'px';
+                  ln.style.height=r.height+'px';
+                  ln.style.display='block';
+                }else{ ln.style.display='none'; }
+              }catch(e6){}
               if(window.__tqDbgHide) clearTimeout(window.__tqDbgHide);
               window.__tqDbgHide=setTimeout(function(){
                 var dd=document.getElementById('tq-inp-dbg'); if(dd) dd.style.display='none';
+                var ll=document.getElementById('tq-box-line'); if(ll) ll.style.display='none';
               },8000);
             }catch(e4){}
           }
