@@ -220,7 +220,7 @@
          文本布局/IME 尚未就绪，光标可能停在非 0 位置（第二次聚焦才正常）。
          这里：① 聚焦后跨帧持续复位；② 空内容时用引擎 API 做一次
          blur→focus（等价于“关掉再打开”）；③ 左下角绿色数字自诊断。 */
-      var TQ_VER='3.11.121';
+      var TQ_VER='3.11.122';
       var TQ_DBG = true;
       /* 启动标记：不依赖运行时，用来确认 index.html 的补丁确实被执行 */
       (function(){
@@ -347,6 +347,14 @@
                 if(cv.style.marginTop) dc.style.marginTop=cv.style.marginTop;
               }
             }catch(e){}
+            /* 根因：marginLeft/marginTop 是创建时用“子对象世界坐标差”算出来的，
+               首次打开面板还在入场动画/未稳定，会被算成 10；第二次打开则是 0。
+               引擎用 left=layerToCanvas(x+marginLeft) 定位 DOM，所以首次会右偏。
+               这里把瞬时算出的 margin 归零，使首次与第二次一致。 */
+            if(prop){
+              try{ if(prop.marginLeft) prop.marginLeft=0; }catch(e){}
+              try{ if(prop.marginTop) prop.marginTop=0; }catch(e){}
+            }
             if(typeof p.resize==='function') p.resize(true);
           }
           /* 硬同步：对齐取实例权威值；内边距/缩进/方向清零；空内容时光标/滚动归 0 */
