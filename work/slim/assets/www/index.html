@@ -250,12 +250,17 @@
           var el=(inst.prop&&inst.prop.inputType===1)?p.textarea:p.text;
           if(!el||el.value!=='') return;
           window.__tqRefocusing=true;
+          if(inst.prop){
+            try{ if(inst.prop.marginLeft) inst.prop.marginLeft=0; }catch(e){}
+            try{ if(inst.prop.marginTop) inst.prop.marginTop=0; }catch(e){}
+          }
           try{
             p.focusInst=null;
             inst.focus();
           }catch(e){ try{ p.focusInst=inst; }catch(e2){} }
           setTimeout(function(){ window.__tqRefocusing=false; },400);
           setTimeout(syncInputCaret,60);
+          setTimeout(syncInputCaret,200);
         }catch(e){ window.__tqRefocusing=false; }
       }
       var refocusTimer=null;
@@ -280,6 +285,33 @@
             }
           }catch(e){}
           if(typeof p.resize==='function') p.resize(true);
+          /* 对齐/内边距/缩进/方向复位；空内容时光标与滚动归 0。
+             首次聚焦时共用 DOM <input> 可能残留上一次的内联样式或光标位置，
+             这一步在 margin 归零、位置重算之后执行，保证与第二次一致。 */
+          var el=document.activeElement;
+          if(!el||!/INPUT|TEXTAREA/.test(el.tagName)){
+            el=(prop&&prop.inputType===1)?p.textarea:p.text;
+          }
+          if(el){
+            try{
+              if(prop&&prop.horizontalAlign) el.style.textAlign=prop.horizontalAlign;
+              el.style.padding='0';
+              el.style.paddingLeft='0';
+              el.style.textIndent='0';
+              el.style.direction='ltr';
+              if(el.value===''){
+                el.scrollLeft=0;
+                try{ el.setSelectionRange(0,0); }catch(e2){}
+              }
+            }catch(e){}
+            if(document.fonts&&document.fonts.ready){
+              try{
+                document.fonts.ready.then(function(){
+                  try{ if(el.value===''){ el.scrollLeft=0; el.setSelectionRange(0,0); } }catch(e){}
+                });
+              }catch(e){}
+            }
+          }
         }catch(e){}
       }
       function scheduleInputSync(){
