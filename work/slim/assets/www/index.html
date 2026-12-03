@@ -1271,20 +1271,64 @@
   }
   function down(e){
     try{
-      if(!collect()) return;
+      var box=dbg();
+      if(!collect()){if(box)box.textContent='collect fail';return;}
       var L=colliderLayer();
-      if(!L||!L.visible) return;
       var t=(e.changedTouches&&e.changedTouches[0])||e;
       if(t.pageX===undefined||t.pageY===undefined) return;
       var c=rt.canvas;
       var px=t.pageX-c.offsetLeft,py=t.pageY-c.offsetTop;
       if(px<0||py<0||px>c.clientWidth||py>c.clientHeight) return;
+      if(box) box.textContent=info(px,py,L);
+      if(!L||!L.visible) return;
       if(hit(px,py)){
         setAll(!inView());
       }else if(inView()){
         setAll(false);
       }
     }catch(err){}
+  }
+  /* ==== 临时调试面板（定位换图/重进后点不开的原因，定位完删除） ==== */
+  var _dbg=null;
+  function dbg(){
+    if(_dbg) return _dbg;
+    try{
+      _dbg=document.createElement('div');
+      _dbg.style.cssText='position:fixed;left:6px;top:6px;z-index:99999;background:rgba(0,0,0,.78);color:#7fff7f;font:11px/1.35 monospace;padding:6px 8px;white-space:pre;pointer-events:none;max-width:96vw;';
+      document.body.appendChild(_dbg);
+    }catch(e){_dbg=null;}
+    return _dbg;
+  }
+  function dumpVars(o){
+    if(!o) return '-';
+    var out=[],ks,k,i;
+    try{
+      for(k in o){ if(!Object.prototype.hasOwnProperty.call(o,k)) continue;
+        if(!/var/i.test(k)) continue;
+        var v=o[k];
+        if(v===null||typeof v!=='object') out.push(k+'='+String(v));
+        else if(Array.isArray(v)) out.push(k+'=['+v.map(function(x){return String(x);}).join(',')+']');
+        else out.push(k+'={..}');
+      }
+    }catch(e){}
+    return out.join(' ')||'none';
+  }
+  function info(px,py,L){
+    var a=insts([ctype]),c=a[0],bg=null,i,p,ar=insts(ptypes);
+    for(i=0;i<ar.length;i++) if(ar[i].type&&ar[i].type.name==='孵化亚比信息界面'){bg=ar[i];break;}
+    var lines=[];
+    lines.push('tap '+Math.round(px)+','+Math.round(py)+' hit='+hit(px,py));
+    lines.push('layer vis='+(L?(L.visible?'1':'0'):'null')+' colliders='+a.length);
+    if(c) lines.push('1735 @'+Math.round(c.x)+','+Math.round(c.y)+' '+Math.round(c.width||0)+'x'+Math.round(c.height||0)+' vis='+(c.visible?'1':'0'));
+    lines.push('1735vars '+dumpVars(c));
+    if(bg) lines.push('bg @'+Math.round(bg.x)+','+Math.round(bg.y)+' vis='+(bg.visible?'1':'0')+' inView='+inView());
+    var g=rt.globalVars||rt.globalvars||rt.global_var;
+    if(g) lines.push('globals '+JSON.stringify(g).slice(0,300));
+    else{
+      var kk=[];for(var q in rt){ if(/global|^var/i.test(q)) kk.push(q); }
+      lines.push('rtKeys '+kk.join(','));
+    }
+    return lines.join('\n');
   }
   document.addEventListener('touchstart',down,{capture:true,passive:true});
   document.addEventListener('mousedown',down,true);
