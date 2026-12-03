@@ -197,7 +197,9 @@
           for(var i=0;i<list.length&&!hit;i++){
             var ty=list[i];
             if(!ty||!ty.instances) continue;
-            for(var j=0;j<ty.instances.length;j++){
+            /* 实例按创建顺序排列，后创建的在上面；取最上面的命中项，
+               避免命中并聚焦到残留的旧输入框（位置不同→光标跑偏） */
+            for(var j=ty.instances.length-1;j>=0;j--){
               var o=ty.instances[j];
               if(!o||o.isDestroyed||!o.inputProxy||!o.visible||!o.layer||!o.layer.visible) continue;
               if(!o.layer.layout||o.layer.layout!==rt.running_layout) continue;
@@ -207,9 +209,78 @@
           if(!hit) return;
           if(ev.cancelable) ev.preventDefault();
           hit.focus();
+          scheduleInputSync();
         }catch(e){}
       }
       document.addEventListener('touchstart',focusAt,{capture:true,passive:false});
+
+      /* ===== 输入框首次聚焦光标校正 =====
+         所有文本输入框共用同一个 DOM <input>。引擎 focus() 里
+         resize(true)→设置 value→focus→setSelectionRange 全在同一帧内完成；
+         启动后第一次聚焦时，该元素刚从 display:none 显示出来，Android WebView
+         还没完成文本布局/IME 尚未挂载，随后的 setSelectionRange 被 IME 覆盖，
+         光标就停在旧状态（不顶格）。等一次 blur→focus 后才恢复。
+         这里在聚焦后跨帧重新按实例几何定位，并在内容为空时把滚动/光标复位到 0，
+         使“第一次”和“第二次”表现一致。 */
+      function findInputProxy(){
+        try{
+          var rt=window.xfruntime, list=(rt&&rt.types_by_index)||[];
+          for(var i=0;i<list.length;i++){
+            var ty=list[i];
+            if(!ty||!ty.plugin||ty.plugin.id!==19||!ty.instances) continue;
+            for(var j=ty.instances.length-1;j>=0;j--){
+              var o=ty.instances[j];
+              if(o&&!o.isDestroyed&&o.inputProxy) return o.inputProxy;
+            }
+          }
+        }catch(e){}
+        return null;
+      }
+      function syncInputCaret(){
+        try{
+          var p=findInputProxy();
+          if(!p||!p.focusInst||p.focusInst.isDestroyed) return;
+          /* 画布可能因刘海屏/宽屏被 letterbox 居中（canvas 带 margin），
+             DOM 覆盖层必须与画布保持同一原点；引擎只在 setSize 里同步，
+             而输入框聚焦期间 setSize 会直接 return，这里补同步。 */
+          try{
+            var cv=window.xfruntime&&window.xfruntime.canvas,
+                dc=document.getElementById('domContainer');
+            if(cv&&dc){
+              if(cv.style.marginLeft) dc.style.marginLeft=cv.style.marginLeft;
+              if(cv.style.marginTop) dc.style.marginTop=cv.style.marginTop;
+            }
+          }catch(e){}
+          if(typeof p.resize==='function') p.resize(true);
+          var el=document.activeElement;
+          if(!el||!/INPUT|TEXTAREA/.test(el.tagName)){
+            el=(p.focusInst.prop&&p.focusInst.prop.inputType===1)?p.textarea:p.text;
+          }
+          if(!el) return;
+          if(el.value===''){
+            try{ el.scrollLeft=0; }catch(e){}
+            try{ el.setSelectionRange(0,0); }catch(e){}
+          }
+        }catch(e){}
+      }
+      function scheduleInputSync(){
+        try{ requestAnimationFrame(function(){ syncInputCaret(); requestAnimationFrame(syncInputCaret); }); }
+        catch(e){ syncInputCaret(); }
+        setTimeout(syncInputCaret,80);
+        setTimeout(syncInputCaret,260);
+        setTimeout(syncInputCaret,520);
+      }
+      /* 引擎自身路径（非本脚本兜底）也会触发 focus，用 focusin 统一接住 */
+      document.addEventListener('focusin',function(e){
+        var t=e.target;
+        if(t&&t.classList&&t.classList.contains('xfplugin')) scheduleInputSync();
+      },true);
+      /* 软键盘弹出/收起会改变窗口尺寸；此期间引擎 setSize 会直接 return，
+         这里补一次跨帧校正 */
+      window.addEventListener('resize',function(){
+        var a=document.activeElement;
+        if(a&&/INPUT|TEXTAREA/.test(a.tagName)) scheduleInputSync();
+      });
     })();
     </script>
     <script>
