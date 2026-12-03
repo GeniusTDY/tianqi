@@ -1203,4 +1203,83 @@
   document.addEventListener('mouseup',end,true);
 })();
 </script>
+<script>
+/* 孵化器详情：点击亚比切换显示/收起，点击其他区域收起。
+   闪烁根因：显示事件与收起事件都按“鼠标悬停”逐帧判定，并各带 TriggerOnce，
+   两者在帧间互相打架，导致面板每帧被摆进来又被移出去。
+   这里已把收起事件的动作清空（不再逐帧移出），改为由点击显式控制 visible，
+   位置与文字仍由游戏原有显示事件负责。 */
+(function(){
+  var PANEL=['孵化亚比信息界面','孵化天赋','孵化天赋文本','孵化性格文本','孵化亚比名文本',
+             '孵化能力值文本','孵化天赋星级','孵化系别文字','孵化界面系别图标'];
+  var COLLIDER='孵化信息查看碰撞';
+  var rt=null,ptypes=[],ctype=null,shown=false;
+  function collect(){
+    var r=window.xfruntime;
+    if(!r||!r.types_by_index) return false;
+    var arr=r.types_by_index,ps=[],c=null,i,t;
+    for(i=0;i<arr.length;i++){
+      t=arr[i];
+      if(!t||!t.name) continue;
+      if(t.name===COLLIDER) c=t;
+      else if(PANEL.indexOf(t.name)>=0) ps.push(t);
+    }
+    if(!c||!ps.length) return false;
+    rt=r;ptypes=ps;ctype=c;
+    return true;
+  }
+  function insts(ts){
+    var a=[],i,j,x;
+    for(i=0;i<ts.length;i++){
+      x=ts[i].instances||[];
+      for(j=0;j<x.length;j++) a.push(x[j]);
+    }
+    return a;
+  }
+  function colliderLayer(){
+    var a=insts([ctype]);
+    return a.length?a[0].layer:null;
+  }
+  function hit(px,py){
+    var a=insts([ctype]),i,o,L,w,h,left,top,lx,ly;
+    for(i=0;i<a.length;i++){
+      o=a[i];L=o.layer;
+      if(!L||!L.visible||!L.canvasToLayer) continue;
+      lx=L.canvasToLayer(px,py,true);
+      ly=L.canvasToLayer(px,py,false);
+      w=o.width||0;h=o.height||0;
+      if(!w||!h) continue;
+      left=o.x-w*(typeof o.hotspotX==='number'?o.hotspotX:0.5);
+      top=o.y-h*(typeof o.hotspotY==='number'?o.hotspotY:0.5);
+      if(lx>=left&&lx<=left+w&&ly>=top&&ly<=top+h) return true;
+    }
+    return false;
+  }
+  function setAll(v){
+    var a=insts(ptypes),i;
+    for(i=0;i<a.length;i++) a[i].visible=v;
+  }
+  function down(e){
+    try{
+      if(!collect()) return;
+      var L=colliderLayer();
+      if(!L||!L.visible) return;
+      var t=(e.changedTouches&&e.changedTouches[0])||e;
+      if(t.pageX===undefined||t.pageY===undefined) return;
+      var c=rt.canvas;
+      var px=t.pageX-c.offsetLeft,py=t.pageY-c.offsetTop;
+      if(px<0||py<0||px>c.clientWidth||py>c.clientHeight) return;
+      if(hit(px,py)){
+        shown=!shown;
+        setAll(shown);
+      }else if(shown){
+        shown=false;
+        setAll(false);
+      }
+    }catch(err){}
+  }
+  document.addEventListener('touchstart',down,{capture:true,passive:true});
+  document.addEventListener('mousedown',down,true);
+})();
+</script>
 </html>
