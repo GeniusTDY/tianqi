@@ -297,7 +297,10 @@
             try{
               if(prop&&prop.horizontalAlign) el.style.textAlign=prop.horizontalAlign;
               el.style.padding='0';
-              el.style.paddingLeft='0';
+              /* 经验/批量使用输入框（唯一使用 simsun 的输入框）：光标起始再右移 2px */
+              var _tqPad=(prop&&prop.contentFontFamily==='simsun.ttf');
+              el.style.paddingLeft=_tqPad?'2px':'0';
+              el.style.boxSizing=_tqPad?'border-box':'content-box';
               el.style.textIndent='0';
               el.style.direction='ltr';
               if(el.value===''){
