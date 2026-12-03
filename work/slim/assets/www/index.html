@@ -257,10 +257,20 @@
             el=(p.focusInst.prop&&p.focusInst.prop.inputType===1)?p.textarea:p.text;
           }
           if(!el) return;
-          if(el.value===''){
-            try{ el.scrollLeft=0; }catch(e){}
-            try{ el.setSelectionRange(0,0); }catch(e){}
-          }
+          /* 这个 DOM 元素是所有输入框共用的，首次显示时可能仍带着上一个
+             输入框的 text-align / 内容（例如居中对齐→空光标停在中间、残留
+             一个空格→光标右移一格）。这里按当前实例的权威状态硬同步一次：
+             对齐方式取实例属性；实例值为空时清掉残留并把光标复位到 0。 */
+          try{
+            var prop=p.focusInst.prop||{};
+            if(prop.horizontalAlign) el.style.textAlign=prop.horizontalAlign;
+            var iv=(p.focusInst.value==null?'':String(p.focusInst.value));
+            if(iv===''){
+              if(el.value!=='') el.value='';
+              el.scrollLeft=0;
+              el.setSelectionRange(0,0);
+            }
+          }catch(e){}
         }catch(e){}
       }
       function scheduleInputSync(){
