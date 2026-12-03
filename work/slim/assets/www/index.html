@@ -237,6 +237,28 @@
         }catch(e){}
         return null;
       }
+      /* 空内容时把焦点缓存清空后重新走一遍引擎 focus()：
+         绕过 focus() 的 early-return，让 setStyle→resize→写值→setSelectionRange
+         在 margin 归零之后重新执行一次，保证首次聚焦与“关掉再打开”一致。 */
+      function engineRefocus(){
+        try{
+          var p=findInputProxy(); if(!p||!p.focusInst||p.focusInst.isDestroyed) return;
+          var inst=p.focusInst;
+          var iv=(inst.value==null?'':String(inst.value));
+          if(iv!=='') return;
+          if(window.__tqRefocusing) return;
+          var el=(inst.prop&&inst.prop.inputType===1)?p.textarea:p.text;
+          if(!el||el.value!=='') return;
+          window.__tqRefocusing=true;
+          try{
+            p.focusInst=null;
+            inst.focus();
+          }catch(e){ try{ p.focusInst=inst; }catch(e2){} }
+          setTimeout(function(){ window.__tqRefocusing=false; },400);
+          setTimeout(syncInputCaret,60);
+        }catch(e){ window.__tqRefocusing=false; }
+      }
+      var refocusTimer=null;
       function syncInputCaret(){
         try{
           var p=findInputProxy();
@@ -266,9 +288,13 @@
         /* 面板入场/键盘弹出后位置还会变，持续校正一段时间 */
         var delays=[60,140,260,420,650,900,1300,1800,2400,3000];
         for(var i=0;i<delays.length;i++) setTimeout(syncInputCaret,delays[i]);
+        if(!refocusTimer){
+          refocusTimer=setTimeout(function(){ refocusTimer=null; engineRefocus(); },170);
+        }
       }
       /* 引擎自身路径（非本脚本兜底）也会触发 focus，用 focusin 统一接住 */
       document.addEventListener('focusin',function(e){
+        if(window.__tqRefocusing) return;
         var t=e.target;
         if(t&&t.classList&&t.classList.contains('xfplugin')) scheduleInputSync();
       },true);
