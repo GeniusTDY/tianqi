@@ -214,26 +214,63 @@
       }
       document.addEventListener('touchstart',focusAt,{capture:true,passive:false});
 
-      /* ===== 输入框光标/对齐校正（v3.11.119） =====
+      /* ===== 输入框光标/对齐校正（v3.11.120） =====
          所有文本输入框共用同一个 DOM <input>。引擎 focus() 在同一帧内完成
          resize→写值→focus→setSelectionRange；Android WebView 首次聚焦时
-         文本布局/IME 尚未就绪，光标可能停在非 0 位置。这里在聚焦后跨帧
-         多次按实例权威状态校正，并顺带做一次自诊断（左下角绿色数字，
-         约 6 秒后自动消失），用来确认补丁是否真的生效、输入框真实位置。 */
+         文本布局/IME 尚未就绪，光标可能停在非 0 位置（第二次聚焦才正常）。
+         这里：① 聚焦后跨帧持续复位；② 空内容时用引擎 API 做一次
+         blur→focus（等价于“关掉再打开”）；③ 左下角绿色数字自诊断。 */
+      var TQ_VER='3.11.120';
       var TQ_DBG = true;
+      /* 启动标记：不依赖运行时，用来确认 index.html 的补丁确实被执行 */
+      (function(){
+        try{
+          var b=document.createElement('div');
+          b.textContent=TQ_VER;
+          b.style.cssText='position:fixed;left:6px;top:6px;z-index:2147483646;'+
+            'font:11px/1 monospace;color:#0ff;background:rgba(0,0,0,.55);'+
+            'padding:3px 5px;border-radius:3px;pointer-events:none';
+          (document.body||document.documentElement).appendChild(b);
+          setTimeout(function(){
+            b.style.transition='opacity .6s'; b.style.opacity='0';
+            setTimeout(function(){ if(b.parentNode) b.parentNode.removeChild(b); },800);
+          },5000);
+        }catch(e){}
+      })();
+      function xfInputPlugin(){
+        try{ return window.drama && window.drama.plugins_ && window.drama.plugins_.xfInput; }catch(e){ return null; }
+      }
       function findInputProxy(){
         try{
+          var P=xfInputPlugin();
           var rt=window.xfruntime, list=(rt&&rt.types_by_index)||[];
           for(var i=0;i<list.length;i++){
             var ty=list[i];
-            if(!ty||!ty.plugin||ty.plugin.id!==19||!ty.instances) continue;
+            if(!ty||!ty.instances||!ty.instances.length) continue;
+            /* 优先用插件对象比对；拿不到插件时退化为“有 inputProxy 就是输入框” */
+            if(P && ty.plugin && ty.plugin!==P) continue;
             for(var j=ty.instances.length-1;j>=0;j--){
               var o=ty.instances[j];
               if(o&&!o.isDestroyed&&o.inputProxy) return o.inputProxy;
             }
           }
+          /* 兜底：不按类型过滤，直接找带 inputProxy 的实例 */
+          for(var k=0;k<list.length;k++){
+            var t2=list[k]; if(!t2||!t2.instances) continue;
+            for(var m=t2.instances.length-1;m>=0;m--){
+              var o2=t2.instances[m];
+              if(o2&&!o2.isDestroyed&&o2.inputProxy) return o2.inputProxy;
+            }
+          }
         }catch(e){}
         return null;
+      }
+      function focusedEl(p,inst){
+        var el=document.activeElement;
+        if(el&&/INPUT|TEXTAREA/.test(el.tagName)) return el;
+        if(inst&&p) return (inst.prop&&inst.prop.inputType===1)?p.textarea:p.text;
+        var q=document.querySelector('input.xfplugin,textarea.xfplugin');
+        return q||null;
       }
       function dbgEl(){
         var d=document.getElementById('tq-inp-dbg');
@@ -253,51 +290,78 @@
           var t=document.getElementById('tq-inp-outline'); if(t&&t.parentNode) t.parentNode.removeChild(t);
         }catch(e){}
       }
+      function engineRefocus(){
+        try{
+          var p=findInputProxy(); if(!p||!p.focusInst||p.focusInst.isDestroyed) return;
+          var inst=p.focusInst;
+          var iv=(inst.value==null?'':String(inst.value));
+          if(iv!=='') return;                       // 仅空内容时重走一次聚焦初始化
+          if(window.__tqRefocusing) return;
+          var el=(inst.prop&&inst.prop.inputType===1)?p.textarea:p.text;
+          if(!el||el.value!=='') return;
+          window.__tqRefocusing=true;
+          try{
+            /* 清掉焦点缓存，绕过 focus() 的 early-return，重新完整执行
+               setStyle→resize→写值→focus→setSelectionRange；
+               不真正 blur，避免软键盘闪一下/触发额外滚动。 */
+            p.focusInst=null;
+            inst.focus();
+          }catch(e){ try{ p.focusInst=inst; }catch(e2){} }
+          setTimeout(function(){ window.__tqRefocusing=false; syncInputCaret(); },400);
+          setTimeout(syncInputCaret,60);
+          setTimeout(syncInputCaret,200);
+        }catch(e){ window.__tqRefocusing=false; }
+      }
+      var refocusTimer=null;
       function syncInputCaret(){
         try{
           var p=findInputProxy();
-          if(!p||!p.focusInst||p.focusInst.isDestroyed){ hideDbg(); return; }
-          var inst=p.focusInst, prop=inst.prop||{};
-          /* 画布可能因刘海屏/宽屏被 letterbox 居中（canvas 带 margin），
-             DOM 覆盖层必须与画布保持同一原点；引擎只在 setSize 里同步，
-             而输入框聚焦期间 setSize 会直接 return，这里补同步。 */
-          try{
-            var cv=window.xfruntime&&window.xfruntime.canvas,
-                dc=document.getElementById('domContainer');
-            if(cv&&dc){
-              if(cv.style.marginLeft) dc.style.marginLeft=cv.style.marginLeft;
-              if(cv.style.marginTop) dc.style.marginTop=cv.style.marginTop;
-            }
-          }catch(e){}
-          if(typeof p.resize==='function') p.resize(true);
-          var el=document.activeElement;
-          if(!el||!/INPUT|TEXTAREA/.test(el.tagName)){
-            el=(prop.inputType===1)?p.textarea:p.text;
+          var inst=(p&&p.focusInst&&!p.focusInst.isDestroyed)?p.focusInst:null;
+          var prop=(inst&&inst.prop)?inst.prop:null;
+          var el=focusedEl(p,inst);
+          if(!el||!el.classList||!el.classList.contains('xfplugin')){ hideDbg(); return; }
+          if(inst){
+            /* 画布可能被 letterbox 居中（canvas 带 margin），DOM 覆盖层必须与
+               画布同一原点；引擎只在 setSize 里同步，聚焦期间 setSize 会直接
+               return，这里补同步。 */
+            try{
+              var cv=window.xfruntime&&window.xfruntime.canvas,
+                  dc=document.getElementById('domContainer');
+              if(cv&&dc){
+                if(cv.style.marginLeft) dc.style.marginLeft=cv.style.marginLeft;
+                if(cv.style.marginTop) dc.style.marginTop=cv.style.marginTop;
+              }
+            }catch(e){}
+            if(typeof p.resize==='function') p.resize(true);
           }
-          if(!el) return;
-          /* 硬同步：对齐、内边距、缩进、方向全部按实例权威值复位；
-             实例值为空时清掉共用元素上可能残留的内容并把光标/滚动复位到 0。 */
+          /* 硬同步：对齐取实例权威值；内边距/缩进/方向清零；空内容时光标/滚动归 0 */
           try{
-            el.style.textAlign=prop.horizontalAlign||'left';
+            if(prop&&prop.horizontalAlign) el.style.textAlign=prop.horizontalAlign;
             el.style.padding='0';
             el.style.paddingLeft='0';
             el.style.textIndent='0';
             el.style.direction='ltr';
-            var iv=(inst.value==null?'':String(inst.value));
-            if(iv===''){
-              if(el.value!=='') el.value='';
+            if(el.value===''){
               el.scrollLeft=0;
               try{ el.setSelectionRange(0,0); }catch(e2){}
             }
           }catch(e){}
+          if(document.fonts&&document.fonts.ready){
+            try{
+              document.fonts.ready.then(function(){
+                try{ if(el.value===''){ el.scrollLeft=0; el.setSelectionRange(0,0); } }catch(e){}
+              });
+            }catch(e){}
+          }
           if(TQ_DBG){
             try{
               var exp=null;
-              try{ exp=inst.layer.layerToCanvas(inst.x+(prop.marginLeft||0), inst.y, true); }catch(e3){}
+              if(inst){ try{ exp=inst.layer.layerToCanvas(inst.x+((prop&&prop.marginLeft)||0), inst.y, true); }catch(e3){} }
               var dcRect=(document.getElementById('domContainer')||el.offsetParent||document.body).getBoundingClientRect();
               var r=el.getBoundingClientRect(), cs=getComputedStyle(el);
               var d=dbgEl();
-              d.textContent='v3.11.119  val=['+el.value+'] sel='+el.selectionStart+' sl='+el.scrollLeft+
+              d.textContent=TQ_VER+' rt='+(window.xfruntime?1:0)+' inst='+(inst?1:0)+
+                ' val=['+el.value+'] sel='+el.selectionStart+' sl='+el.scrollLeft+
                 '\nta='+cs.textAlign+' pad='+cs.paddingLeft+' indent='+cs.textIndent+
                 '\noffL='+el.offsetLeft+' rectL='+Math.round(r.left-dcRect.left)+' expL='+(exp==null?'?':Math.round(exp))+
                 '\nfont='+cs.fontFamily+' '+cs.fontSize;
@@ -305,7 +369,7 @@
               if(window.__tqDbgHide) clearTimeout(window.__tqDbgHide);
               window.__tqDbgHide=setTimeout(function(){
                 var dd=document.getElementById('tq-inp-dbg'); if(dd) dd.style.display='none';
-              },6000);
+              },8000);
             }catch(e4){}
           }
         }catch(e){}
@@ -316,9 +380,14 @@
         /* IME/键盘在 1~2 秒内才稳定：持续校正一段时间，而不是只补几次 */
         var delays=[60,140,260,420,650,900,1300,1800,2400,3000];
         for(var i=0;i<delays.length;i++) setTimeout(syncInputCaret,delays[i]);
+        /* 空内容时用引擎 API 做一次 blur→focus，等价于用户“关掉再打开” */
+        if(!refocusTimer){
+          refocusTimer=setTimeout(function(){ refocusTimer=null; engineRefocus(); },170);
+        }
       }
       /* 引擎自身路径（非本脚本兜底）也会触发 focus，用 focusin 统一接住 */
       document.addEventListener('focusin',function(e){
+        if(window.__tqRefocusing) return;
         var t=e.target;
         if(t&&t.classList&&t.classList.contains('xfplugin')) scheduleInputSync();
       },true);
@@ -349,9 +418,9 @@
             var rt=window.xfruntime, list=(rt&&rt.types_by_index)||[];
             for(var i=0;i<list.length;i++){
               var ty=list[i];
-              if(!ty||!ty.plugin||ty.plugin.id!==19||!ty.instances) continue;
+              if(!ty||!ty.instances) continue;
               for(var j=0;j<ty.instances.length;j++){
-                var o=ty.instances[j]; if(!o||!o.prop) continue;
+                var o=ty.instances[j]; if(!o||!o.prop||!o.inputProxy) continue;
                 var pr=o.prop; done=true;
                 if(document.fonts&&document.fonts.load){
                   if(pr.contentFontFamily) document.fonts.load((pr.contentFontSize||18)+'px '+String(pr.contentFontFamily).replace(/\.ttf$/,''))['catch'](function(){});
