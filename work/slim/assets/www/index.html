@@ -214,14 +214,13 @@
       }
       document.addEventListener('touchstart',focusAt,{capture:true,passive:false});
 
-      /* ===== 输入框首次聚焦光标校正 =====
-         所有文本输入框共用同一个 DOM <input>。引擎 focus() 里
-         resize(true)→设置 value→focus→setSelectionRange 全在同一帧内完成；
-         启动后第一次聚焦时，该元素刚从 display:none 显示出来，Android WebView
-         还没完成文本布局/IME 尚未挂载，随后的 setSelectionRange 被 IME 覆盖，
-         光标就停在旧状态（不顶格）。等一次 blur→focus 后才恢复。
-         这里在聚焦后跨帧重新按实例几何定位，并在内容为空时把滚动/光标复位到 0，
-         使“第一次”和“第二次”表现一致。 */
+      /* ===== 输入框光标/对齐校正（v3.11.119） =====
+         所有文本输入框共用同一个 DOM <input>。引擎 focus() 在同一帧内完成
+         resize→写值→focus→setSelectionRange；Android WebView 首次聚焦时
+         文本布局/IME 尚未就绪，光标可能停在非 0 位置。这里在聚焦后跨帧
+         多次按实例权威状态校正，并顺带做一次自诊断（左下角绿色数字 +
+         输入框品红描边），用来确认补丁是否真的生效、输入框真实位置。 */
+      var TQ_DBG = true;
       function findInputProxy(){
         try{
           var rt=window.xfruntime, list=(rt&&rt.types_by_index)||[];
@@ -236,10 +235,29 @@
         }catch(e){}
         return null;
       }
+      function dbgEl(){
+        var d=document.getElementById('tq-inp-dbg');
+        if(d) return d;
+        d=document.createElement('div');
+        d.id='tq-inp-dbg';
+        d.style.cssText='position:fixed;left:4px;bottom:4px;z-index:2147483647;'+
+          'font:11px/1.35 monospace;color:#0f0;background:rgba(0,0,0,.72);'+
+          'padding:3px 5px;border-radius:3px;pointer-events:none;white-space:pre;'+
+          'max-width:96vw;display:none';
+        document.body.appendChild(d);
+        return d;
+      }
+      function hideDbg(){
+        try{
+          var d=document.getElementById('tq-inp-dbg'); if(d) d.style.display='none';
+          var t=document.getElementById('tq-inp-outline'); if(t&&t.parentNode) t.parentNode.removeChild(t);
+        }catch(e){}
+      }
       function syncInputCaret(){
         try{
           var p=findInputProxy();
-          if(!p||!p.focusInst||p.focusInst.isDestroyed) return;
+          if(!p||!p.focusInst||p.focusInst.isDestroyed){ hideDbg(); return; }
+          var inst=p.focusInst, prop=inst.prop||{};
           /* 画布可能因刘海屏/宽屏被 letterbox 居中（canvas 带 margin），
              DOM 覆盖层必须与画布保持同一原点；引擎只在 setSize 里同步，
              而输入框聚焦期间 setSize 会直接 return，这里补同步。 */
@@ -254,36 +272,63 @@
           if(typeof p.resize==='function') p.resize(true);
           var el=document.activeElement;
           if(!el||!/INPUT|TEXTAREA/.test(el.tagName)){
-            el=(p.focusInst.prop&&p.focusInst.prop.inputType===1)?p.textarea:p.text;
+            el=(prop.inputType===1)?p.textarea:p.text;
           }
           if(!el) return;
-          /* 这个 DOM 元素是所有输入框共用的，首次显示时可能仍带着上一个
-             输入框的 text-align / 内容（例如居中对齐→空光标停在中间、残留
-             一个空格→光标右移一格）。这里按当前实例的权威状态硬同步一次：
-             对齐方式取实例属性；实例值为空时清掉残留并把光标复位到 0。 */
+          /* 硬同步：对齐、内边距、缩进、方向全部按实例权威值复位；
+             实例值为空时清掉共用元素上可能残留的内容并把光标/滚动复位到 0。 */
           try{
-            var prop=p.focusInst.prop||{};
-            if(prop.horizontalAlign) el.style.textAlign=prop.horizontalAlign;
-            var iv=(p.focusInst.value==null?'':String(p.focusInst.value));
+            el.style.textAlign=prop.horizontalAlign||'left';
+            el.style.padding='0';
+            el.style.paddingLeft='0';
+            el.style.textIndent='0';
+            el.style.direction='ltr';
+            var iv=(inst.value==null?'':String(inst.value));
             if(iv===''){
               if(el.value!=='') el.value='';
               el.scrollLeft=0;
-              el.setSelectionRange(0,0);
+              try{ el.setSelectionRange(0,0); }catch(e2){}
             }
           }catch(e){}
+          if(TQ_DBG){
+            try{
+              var exp=null;
+              try{ exp=inst.layer.layerToCanvas(inst.x+(prop.marginLeft||0), inst.y, true); }catch(e3){}
+              var dcRect=(document.getElementById('domContainer')||el.offsetParent||document.body).getBoundingClientRect();
+              var r=el.getBoundingClientRect(), cs=getComputedStyle(el);
+              var d=dbgEl();
+              d.textContent='v3.11.119  val=['+el.value+'] sel='+el.selectionStart+' sl='+el.scrollLeft+
+                '\nta='+cs.textAlign+' pad='+cs.paddingLeft+' indent='+cs.textIndent+
+                '\noffL='+el.offsetLeft+' rectL='+Math.round(r.left-dcRect.left)+' expL='+(exp==null?'?':Math.round(exp))+
+                '\nfont='+cs.fontFamily+' '+cs.fontSize;
+              d.style.display='block';
+              el.style.outline='1px solid #f0f';
+            }catch(e4){}
+          }
         }catch(e){}
       }
       function scheduleInputSync(){
         try{ requestAnimationFrame(function(){ syncInputCaret(); requestAnimationFrame(syncInputCaret); }); }
         catch(e){ syncInputCaret(); }
-        setTimeout(syncInputCaret,80);
-        setTimeout(syncInputCaret,260);
-        setTimeout(syncInputCaret,520);
+        /* IME/键盘在 1~2 秒内才稳定：持续校正一段时间，而不是只补几次 */
+        var delays=[60,140,260,420,650,900,1300,1800,2400,3000];
+        for(var i=0;i<delays.length;i++) setTimeout(syncInputCaret,delays[i]);
       }
       /* 引擎自身路径（非本脚本兜底）也会触发 focus，用 focusin 统一接住 */
       document.addEventListener('focusin',function(e){
         var t=e.target;
         if(t&&t.classList&&t.classList.contains('xfplugin')) scheduleInputSync();
+      },true);
+      document.addEventListener('focusout',function(e){
+        var t=e.target;
+        if(!t||!t.classList||!t.classList.contains('xfplugin')) return;
+        setTimeout(function(){
+          var a=document.activeElement;
+          if(!a||!/INPUT|TEXTAREA/.test(a.tagName)){
+            try{ t.style.outline=''; }catch(x){}
+            hideDbg();
+          }
+        },60);
       },true);
       /* 软键盘弹出/收起会改变窗口尺寸；此期间引擎 setSize 会直接 return，
          这里补一次跨帧校正 */
@@ -291,6 +336,31 @@
         var a=document.activeElement;
         if(a&&/INPUT|TEXTAREA/.test(a.tagName)) scheduleInputSync();
       });
+      /* 预加载输入框字体：首次聚焦时字体若尚未就绪，文本度量/光标可能出现
+         与第二次不同的表现。提前让浏览器把字体加载进来。 */
+      (function preloadInputFonts(){
+        var tries=0;
+        function run(){
+          var done=false;
+          try{
+            var rt=window.xfruntime, list=(rt&&rt.types_by_index)||[];
+            for(var i=0;i<list.length;i++){
+              var ty=list[i];
+              if(!ty||!ty.plugin||ty.plugin.id!==19||!ty.instances) continue;
+              for(var j=0;j<ty.instances.length;j++){
+                var o=ty.instances[j]; if(!o||!o.prop) continue;
+                var pr=o.prop; done=true;
+                if(document.fonts&&document.fonts.load){
+                  if(pr.contentFontFamily) document.fonts.load((pr.contentFontSize||18)+'px '+String(pr.contentFontFamily).replace(/\.ttf$/,''))['catch'](function(){});
+                  if(pr.placeholderFontFamily) document.fonts.load((pr.placeholderFontSize||12)+'px '+String(pr.placeholderFontFamily).replace(/\.ttf$/,''))['catch'](function(){});
+                }
+              }
+            }
+          }catch(e){}
+          if(!done && tries++<60) setTimeout(run,500);
+        }
+        run();
+      })();
     })();
     </script>
     <script>
