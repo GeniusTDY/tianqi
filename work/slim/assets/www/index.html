@@ -1205,27 +1205,28 @@
 </script>
 <script>
 /* 孵化器详情：点击亚比切换显示/收起，点击其他区域收起。
-   闪烁根因：显示事件与收起事件都按“鼠标悬停”逐帧判定，并各带 TriggerOnce，
-   两者在帧间互相打架，导致面板每帧被摆进来又被移出去。
-   这里已把收起事件的动作清空（不再逐帧移出），改为由点击显式控制 visible，
-   位置与文字仍由游戏原有显示事件负责。 */
+   收起事件的动作已在 data.json 中清空（逐帧显隐交替会造成闪烁），
+   这里只负责：点击切换 visible、修复换图后被重置的碰撞体变量、
+   隐藏“系别文字”（只保留系别图标）。 */
 (function(){
   var PANEL=['孵化亚比信息界面','孵化天赋','孵化天赋文本','孵化性格文本','孵化亚比名文本',
-             '孵化能力值文本','孵化天赋星级','孵化系别文字','孵化界面系别图标'];
+             '孵化能力值文本','孵化天赋星级','孵化界面系别图标'];
+  var HIDE=['孵化系别文字'];
   var COLLIDER='孵化信息查看碰撞';
-  var rt=null,ptypes=[],ctype=null;
+  var rt=null,ptypes=[],htypes=[],ctype=null;
   function collect(){
     var r=window.xfruntime;
     if(!r||!r.types_by_index) return false;
-    var arr=r.types_by_index,ps=[],c=null,i,t;
+    var arr=r.types_by_index,ps=[],hs=[],c=null,i,t;
     for(i=0;i<arr.length;i++){
       t=arr[i];
       if(!t||!t.name) continue;
       if(t.name===COLLIDER) c=t;
       else if(PANEL.indexOf(t.name)>=0) ps.push(t);
+      else if(HIDE.indexOf(t.name)>=0) hs.push(t);
     }
     if(!c||!ps.length) return false;
-    rt=r;ptypes=ps;ctype=c;
+    rt=r;ptypes=ps;htypes=hs;ctype=c;
     return true;
   }
   function insts(ts){
@@ -1267,6 +1268,8 @@
   function setAll(v){
     var a=insts(ptypes),i;
     for(i=0;i<a.length;i++) a[i].visible=v;
+    a=insts(htypes);
+    for(i=0;i<a.length;i++) a[i].visible=false;
   }
   /* 以“背景是否真的在画面内且可见”判断当前是否展开，
      这样换地图/重进游戏（对象被重建、位置回默认）后状态不会错乱 */
@@ -1280,9 +1283,9 @@
   }
   function down(e){
     try{
-      var box=dbg();
-      if(!collect()){if(box)box.textContent='collect fail';return;}
+      if(!collect()) return;
       var L=colliderLayer();
+      if(!L||!L.visible) return;
       var t=(e.changedTouches&&e.changedTouches[0])||e;
       if(t.pageX===undefined||t.pageY===undefined) return;
       var c=rt.canvas;
@@ -1290,56 +1293,12 @@
       if(px<0||py<0||px>c.clientWidth||py>c.clientHeight) return;
       var o=hitInst(px,py);
       if(o) repair(o);
-      if(box) box.textContent=info(px,py,L,o);
-      if(!L||!L.visible) return;
       if(o){
         setAll(!inView());
       }else if(inView()){
         setAll(false);
       }
     }catch(err){}
-  }
-  /* ==== 临时调试面板（定位换图/重进后点不开的原因，定位完删除） ==== */
-  var _dbg=null;
-  function dbg(){
-    if(_dbg) return _dbg;
-    try{
-      _dbg=document.createElement('div');
-      _dbg.style.cssText='position:fixed;left:6px;top:6px;z-index:99999;background:rgba(0,0,0,.78);color:#7fff7f;font:11px/1.35 monospace;padding:6px 8px;white-space:pre;pointer-events:none;max-width:96vw;';
-      document.body.appendChild(_dbg);
-    }catch(e){_dbg=null;}
-    return _dbg;
-  }
-  function dumpVars(o){
-    if(!o) return '-';
-    var out=[],ks,k,i;
-    try{
-      for(k in o){ if(!Object.prototype.hasOwnProperty.call(o,k)) continue;
-        if(!/var/i.test(k)) continue;
-        var v=o[k];
-        if(v===null||typeof v!=='object') out.push(k+'='+String(v));
-        else if(Array.isArray(v)) out.push(k+'=['+v.map(function(x){return String(x);}).join(',')+']');
-        else out.push(k+'={..}');
-      }
-    }catch(e){}
-    return out.join(' ')||'none';
-  }
-  function info(px,py,L,o){
-    var a=insts([ctype]),c=a[0],bg=null,i,p,ar=insts(ptypes);
-    for(i=0;i<ar.length;i++) if(ar[i].type&&ar[i].type.name==='孵化亚比信息界面'){bg=ar[i];break;}
-    var lines=[];
-    lines.push('tap '+Math.round(px)+','+Math.round(py)+' hit='+(o?'true':'false'));
-    lines.push('layer vis='+(L?(L.visible?'1':'0'):'null')+' colliders='+a.length);
-    if(o) lines.push('hit1735 @'+Math.round(o.x)+','+Math.round(o.y)+' vars='+(o.instance_vars?('['+o.instance_vars.join(',')+']'):'-'));
-    lines.push('1735vars '+dumpVars(c));
-    if(bg) lines.push('bg @'+Math.round(bg.x)+','+Math.round(bg.y)+' vis='+(bg.visible?'1':'0')+' inView='+inView());
-    var g=rt.globalVars||rt.globalvars||rt.global_var;
-    if(g) lines.push('globals '+JSON.stringify(g).slice(0,300));
-    else{
-      var kk=[];for(var q in rt){ if(/global|^var/i.test(q)) kk.push(q); }
-      lines.push('rtKeys '+kk.join(','));
-    }
-    return lines.join('\n');
   }
   document.addEventListener('touchstart',down,{capture:true,passive:true});
   document.addEventListener('mousedown',down,true);
