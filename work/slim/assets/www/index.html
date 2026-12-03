@@ -223,12 +223,13 @@
          这里在聚焦后把瞬时 margin 归零并 resize(true)，使首次与后续一致。 */
       function findInputProxy(){
         try{
-          var P=window.drama&&window.drama.plugins_&&window.drama.plugins_.xfInput;
+          /* 不按插件对象/类型过滤：任何实例上有 inputProxy 就是输入框。
+             （运行时 type.plugin 与 drama.plugins_.xfInput 未必严格相等，
+             加过滤会导致找不到实例，后面的校正全部空转。） */
           var rt=window.xfruntime, list=(rt&&rt.types_by_index)||[];
           for(var i=0;i<list.length;i++){
             var ty=list[i];
             if(!ty||!ty.instances||!ty.instances.length) continue;
-            if(P&&ty.plugin&&ty.plugin!==P) continue;
             for(var j=ty.instances.length-1;j>=0;j--){
               var o=ty.instances[j];
               if(o&&!o.isDestroyed&&o.inputProxy) return o.inputProxy;
