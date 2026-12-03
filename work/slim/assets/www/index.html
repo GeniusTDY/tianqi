@@ -1213,7 +1213,7 @@
   var PANEL=['孵化亚比信息界面','孵化天赋','孵化天赋文本','孵化性格文本','孵化亚比名文本',
              '孵化能力值文本','孵化天赋星级','孵化系别文字','孵化界面系别图标'];
   var COLLIDER='孵化信息查看碰撞';
-  var rt=null,ptypes=[],ctype=null,shown=false;
+  var rt=null,ptypes=[],ctype=null;
   function collect(){
     var r=window.xfruntime;
     if(!r||!r.types_by_index) return false;
@@ -1259,6 +1259,16 @@
     var a=insts(ptypes),i;
     for(i=0;i<a.length;i++) a[i].visible=v;
   }
+  /* 以“背景是否真的在画面内且可见”判断当前是否展开，
+     这样换地图/重进游戏（对象被重建、位置回默认）后状态不会错乱 */
+  function inView(){
+    var bg=null,a=insts(ptypes),o,L,lay,i;
+    for(i=0;i<a.length;i++) if(a[i].type&&a[i].type.name==='孵化亚比信息界面'){bg=a[i];break;}
+    if(!bg) return false;
+    o=bg;L=o.layer;lay=rt.running_layout;
+    if(!o.visible||!lay) return false;
+    return o.x>=-50&&o.x<=lay.width+50&&o.y>=-50&&o.y<=lay.height+50;
+  }
   function down(e){
     try{
       if(!collect()) return;
@@ -1270,10 +1280,8 @@
       var px=t.pageX-c.offsetLeft,py=t.pageY-c.offsetTop;
       if(px<0||py<0||px>c.clientWidth||py>c.clientHeight) return;
       if(hit(px,py)){
-        shown=!shown;
-        setAll(shown);
-      }else if(shown){
-        shown=false;
+        setAll(!inView());
+      }else if(inView()){
         setAll(false);
       }
     }catch(err){}
