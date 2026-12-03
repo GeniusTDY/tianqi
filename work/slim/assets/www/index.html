@@ -214,242 +214,63 @@
       }
       document.addEventListener('touchstart',focusAt,{capture:true,passive:false});
 
-      /* ===== 输入框光标/对齐校正（v3.11.120） =====
-         所有文本输入框共用同一个 DOM <input>。引擎 focus() 在同一帧内完成
-         resize→写值→focus→setSelectionRange；Android WebView 首次聚焦时
-         文本布局/IME 尚未就绪，光标可能停在非 0 位置（第二次聚焦才正常）。
-         这里：① 聚焦后跨帧持续复位；② 空内容时用引擎 API 做一次
-         blur→focus（等价于“关掉再打开”）；③ 左下角绿色数字自诊断。 */
-      var TQ_VER='3.11.122';
-      var TQ_DBG = true;
-      /* 启动标记：不依赖运行时，用来确认 index.html 的补丁确实被执行 */
-      (function(){
-        try{
-          var b=document.createElement('div');
-          b.textContent=TQ_VER;
-          b.style.cssText='position:fixed;left:6px;top:6px;z-index:2147483646;'+
-            'font:11px/1 monospace;color:#0ff;background:rgba(0,0,0,.55);'+
-            'padding:3px 5px;border-radius:3px;pointer-events:none';
-          (document.body||document.documentElement).appendChild(b);
-          setTimeout(function(){
-            b.style.transition='opacity .6s'; b.style.opacity='0';
-            setTimeout(function(){ if(b.parentNode) b.parentNode.removeChild(b); },800);
-          },5000);
-        }catch(e){}
-      })();
-      function xfInputPlugin(){
-        try{ return window.drama && window.drama.plugins_ && window.drama.plugins_.xfInput; }catch(e){ return null; }
-      }
+      /* ===== 输入框首次聚焦光标校正 =====
+         引擎在实例创建时用“子对象世界坐标差”计算 marginLeft：
+           this.marginLeft = floor(text.world.x - container.world.x + lineWidth/2)
+         并用 left = layerToCanvas(x + marginLeft) 定位 DOM。首次打开面板时入场
+         动画未结束、坐标差尚未稳定，会算出非 0 值（实测 10），导致光标右偏；
+         第二次打开已稳定为 0，所以表现正常。
+         这里在聚焦后把瞬时 margin 归零并 resize(true)，使首次与后续一致。 */
       function findInputProxy(){
         try{
-          var P=xfInputPlugin();
+          var P=window.drama&&window.drama.plugins_&&window.drama.plugins_.xfInput;
           var rt=window.xfruntime, list=(rt&&rt.types_by_index)||[];
           for(var i=0;i<list.length;i++){
             var ty=list[i];
             if(!ty||!ty.instances||!ty.instances.length) continue;
-            /* 优先用插件对象比对；拿不到插件时退化为“有 inputProxy 就是输入框” */
-            if(P && ty.plugin && ty.plugin!==P) continue;
+            if(P&&ty.plugin&&ty.plugin!==P) continue;
             for(var j=ty.instances.length-1;j>=0;j--){
               var o=ty.instances[j];
               if(o&&!o.isDestroyed&&o.inputProxy) return o.inputProxy;
             }
           }
-          /* 兜底：不按类型过滤，直接找带 inputProxy 的实例 */
-          for(var k=0;k<list.length;k++){
-            var t2=list[k]; if(!t2||!t2.instances) continue;
-            for(var m=t2.instances.length-1;m>=0;m--){
-              var o2=t2.instances[m];
-              if(o2&&!o2.isDestroyed&&o2.inputProxy) return o2.inputProxy;
-            }
-          }
         }catch(e){}
         return null;
       }
-      function focusedEl(p,inst){
-        var el=document.activeElement;
-        if(el&&/INPUT|TEXTAREA/.test(el.tagName)) return el;
-        if(inst&&p) return (inst.prop&&inst.prop.inputType===1)?p.textarea:p.text;
-        var q=document.querySelector('input.xfplugin,textarea.xfplugin');
-        return q||null;
-      }
-      function findBoxInst(){
-        try{
-          var list=(window.xfruntime&&window.xfruntime.types_by_index)||[];
-          for(var i=0;i<list.length;i++){
-            var ty=list[i];
-            if(!ty||!ty.instances||ty.name!=='批量使用界面') continue;
-            for(var j=0;j<ty.instances.length;j++){
-              var o=ty.instances[j];
-              if(o&&!o.isDestroyed&&o.visible&&o.layer&&o.layer.visible) return o;
-            }
-          }
-        }catch(e){}
-        return null;
-      }
-      function dbgEl(){
-        var d=document.getElementById('tq-inp-dbg');
-        if(d) return d;
-        d=document.createElement('div');
-        d.id='tq-inp-dbg';
-        d.style.cssText='position:fixed;left:4px;bottom:4px;z-index:2147483647;'+
-          'font:11px/1.35 monospace;color:#0f0;background:rgba(0,0,0,.72);'+
-          'padding:3px 5px;border-radius:3px;pointer-events:none;white-space:pre;'+
-          'max-width:96vw;display:none';
-        document.body.appendChild(d);
-        return d;
-      }
-      function hideDbg(){
-        try{
-          var d=document.getElementById('tq-inp-dbg'); if(d) d.style.display='none';
-          var ll=document.getElementById('tq-box-line'); if(ll) ll.style.display='none';
-          var t=document.getElementById('tq-inp-outline'); if(t&&t.parentNode) t.parentNode.removeChild(t);
-        }catch(e){}
-      }
-      function engineRefocus(){
-        try{
-          var p=findInputProxy(); if(!p||!p.focusInst||p.focusInst.isDestroyed) return;
-          var inst=p.focusInst;
-          var iv=(inst.value==null?'':String(inst.value));
-          if(iv!=='') return;                       // 仅空内容时重走一次聚焦初始化
-          if(window.__tqRefocusing) return;
-          var el=(inst.prop&&inst.prop.inputType===1)?p.textarea:p.text;
-          if(!el||el.value!=='') return;
-          window.__tqRefocusing=true;
-          try{
-            /* 清掉焦点缓存，绕过 focus() 的 early-return，重新完整执行
-               setStyle→resize→写值→focus→setSelectionRange；
-               不真正 blur，避免软键盘闪一下/触发额外滚动。 */
-            p.focusInst=null;
-            inst.focus();
-          }catch(e){ try{ p.focusInst=inst; }catch(e2){} }
-          setTimeout(function(){ window.__tqRefocusing=false; syncInputCaret(); },400);
-          setTimeout(syncInputCaret,60);
-          setTimeout(syncInputCaret,200);
-        }catch(e){ window.__tqRefocusing=false; }
-      }
-      var refocusTimer=null;
       function syncInputCaret(){
         try{
           var p=findInputProxy();
-          var inst=(p&&p.focusInst&&!p.focusInst.isDestroyed)?p.focusInst:null;
-          var prop=(inst&&inst.prop)?inst.prop:null;
-          var el=focusedEl(p,inst);
-          if(!el||!el.classList||!el.classList.contains('xfplugin')){ hideDbg(); return; }
-          if(inst){
-            /* 画布可能被 letterbox 居中（canvas 带 margin），DOM 覆盖层必须与
-               画布同一原点；引擎只在 setSize 里同步，聚焦期间 setSize 会直接
-               return，这里补同步。 */
-            try{
-              var cv=window.xfruntime&&window.xfruntime.canvas,
-                  dc=document.getElementById('domContainer');
-              if(cv&&dc){
-                if(cv.style.marginLeft) dc.style.marginLeft=cv.style.marginLeft;
-                if(cv.style.marginTop) dc.style.marginTop=cv.style.marginTop;
-              }
-            }catch(e){}
-            /* 根因：marginLeft/marginTop 是创建时用“子对象世界坐标差”算出来的，
-               首次打开面板还在入场动画/未稳定，会被算成 10；第二次打开则是 0。
-               引擎用 left=layerToCanvas(x+marginLeft) 定位 DOM，所以首次会右偏。
-               这里把瞬时算出的 margin 归零，使首次与第二次一致。 */
-            if(prop){
-              try{ if(prop.marginLeft) prop.marginLeft=0; }catch(e){}
-              try{ if(prop.marginTop) prop.marginTop=0; }catch(e){}
-            }
-            if(typeof p.resize==='function') p.resize(true);
+          if(!p||!p.focusInst||p.focusInst.isDestroyed) return;
+          var prop=p.focusInst.prop;
+          /* 瞬时 margin 归零，避免首次聚焦被加进 DOM 的 left */
+          if(prop){
+            try{ if(prop.marginLeft) prop.marginLeft=0; }catch(e){}
+            try{ if(prop.marginTop) prop.marginTop=0; }catch(e){}
           }
-          /* 硬同步：对齐取实例权威值；内边距/缩进/方向清零；空内容时光标/滚动归 0 */
+          /* 画布可能被 letterbox 居中（canvas 带 margin），DOM 覆盖层必须与画布
+             同一原点；引擎只在 setSize 里同步，聚焦期间 setSize 会直接 return。 */
           try{
-            if(prop&&prop.horizontalAlign) el.style.textAlign=prop.horizontalAlign;
-            el.style.padding='0';
-            el.style.paddingLeft='0';
-            el.style.textIndent='0';
-            el.style.direction='ltr';
-            if(el.value===''){
-              el.scrollLeft=0;
-              try{ el.setSelectionRange(0,0); }catch(e2){}
+            var cv=window.xfruntime&&window.xfruntime.canvas,
+                dc=document.getElementById('domContainer');
+            if(cv&&dc){
+              if(cv.style.marginLeft) dc.style.marginLeft=cv.style.marginLeft;
+              if(cv.style.marginTop) dc.style.marginTop=cv.style.marginTop;
             }
           }catch(e){}
-          if(document.fonts&&document.fonts.ready){
-            try{
-              document.fonts.ready.then(function(){
-                try{ if(el.value===''){ el.scrollLeft=0; el.setSelectionRange(0,0); } }catch(e){}
-              });
-            }catch(e){}
-          }
-          if(TQ_DBG){
-            try{
-              var exp=null;
-              if(inst){ try{ exp=inst.layer.layerToCanvas(inst.x+((prop&&prop.marginLeft)||0), inst.y, true); }catch(e3){} }
-              var dcRect=(document.getElementById('domContainer')||el.offsetParent||document.body).getBoundingClientRect();
-              var r=el.getBoundingClientRect(), cs=getComputedStyle(el);
-              /* 找到白框精灵，按图片内缘比例算出“白框左内缘”的屏幕坐标，
-                 用红线画出来，一眼判断光标在框内还是框外。 */
-              var box=findBoxInst(), boxL=null, bmeta='';
-              if(box){
-                try{
-                  var bx=box.x-box.width/2+(161/418)*box.width;
-                  boxL=box.layer.layerToCanvas(bx,box.y,true).x;
-                  bmeta=' bx='+Math.round(box.x)+' bw='+Math.round(box.width)+' bL='+Math.round(boxL);
-                }catch(e5){}
-              }
-              var d=dbgEl();
-              d.textContent=TQ_VER+' rt='+(window.xfruntime?1:0)+' inst='+(inst?1:0)+
-                ' x='+(inst?Math.round(inst.x):'?')+' ml='+(prop?(prop.marginLeft||0):'?')+
-                ' val=['+el.value+'] sel='+el.selectionStart+' sl='+el.scrollLeft+
-                '\nta='+cs.textAlign+' pad='+cs.paddingLeft+' indent='+cs.textIndent+bmeta+
-                '\noffL='+el.offsetLeft+' rectL='+Math.round(r.left-dcRect.left)+' expL='+(exp==null?'?':Math.round(exp))+
-                '\nfont='+cs.fontFamily+' '+cs.fontSize;
-              d.style.display='block';
-              try{
-                var ln=document.getElementById('tq-box-line');
-                if(!ln){
-                  ln=document.createElement('div'); ln.id='tq-box-line';
-                  ln.style.cssText='position:fixed;width:1px;z-index:2147483647;pointer-events:none;background:#f00';
-                  document.body.appendChild(ln);
-                }
-                if(boxL!=null){
-                  ln.style.left=(dcRect.left+boxL)+'px';
-                  ln.style.top=r.top+'px';
-                  ln.style.height=r.height+'px';
-                  ln.style.display='block';
-                }else{ ln.style.display='none'; }
-              }catch(e6){}
-              if(window.__tqDbgHide) clearTimeout(window.__tqDbgHide);
-              window.__tqDbgHide=setTimeout(function(){
-                var dd=document.getElementById('tq-inp-dbg'); if(dd) dd.style.display='none';
-                var ll=document.getElementById('tq-box-line'); if(ll) ll.style.display='none';
-              },8000);
-            }catch(e4){}
-          }
+          if(typeof p.resize==='function') p.resize(true);
         }catch(e){}
       }
       function scheduleInputSync(){
         try{ requestAnimationFrame(function(){ syncInputCaret(); requestAnimationFrame(syncInputCaret); }); }
         catch(e){ syncInputCaret(); }
-        /* IME/键盘在 1~2 秒内才稳定：持续校正一段时间，而不是只补几次 */
+        /* 面板入场/键盘弹出后位置还会变，持续校正一段时间 */
         var delays=[60,140,260,420,650,900,1300,1800,2400,3000];
         for(var i=0;i<delays.length;i++) setTimeout(syncInputCaret,delays[i]);
-        /* 空内容时用引擎 API 做一次 blur→focus，等价于用户“关掉再打开” */
-        if(!refocusTimer){
-          refocusTimer=setTimeout(function(){ refocusTimer=null; engineRefocus(); },170);
-        }
       }
       /* 引擎自身路径（非本脚本兜底）也会触发 focus，用 focusin 统一接住 */
       document.addEventListener('focusin',function(e){
-        if(window.__tqRefocusing) return;
         var t=e.target;
         if(t&&t.classList&&t.classList.contains('xfplugin')) scheduleInputSync();
-      },true);
-      document.addEventListener('focusout',function(e){
-        var t=e.target;
-        if(!t||!t.classList||!t.classList.contains('xfplugin')) return;
-        setTimeout(function(){
-          var a=document.activeElement;
-          if(!a||!/INPUT|TEXTAREA/.test(a.tagName)){
-            try{ t.style.outline=''; }catch(x){}
-            hideDbg();
-          }
-        },60);
       },true);
       /* 软键盘弹出/收起会改变窗口尺寸；此期间引擎 setSize 会直接 return，
          这里补一次跨帧校正 */
@@ -457,31 +278,8 @@
         var a=document.activeElement;
         if(a&&/INPUT|TEXTAREA/.test(a.tagName)) scheduleInputSync();
       });
-      /* 预加载输入框字体：首次聚焦时字体若尚未就绪，文本度量/光标可能出现
-         与第二次不同的表现。提前让浏览器把字体加载进来。 */
-      (function preloadInputFonts(){
-        var tries=0;
-        function run(){
-          var done=false;
-          try{
-            var rt=window.xfruntime, list=(rt&&rt.types_by_index)||[];
-            for(var i=0;i<list.length;i++){
-              var ty=list[i];
-              if(!ty||!ty.instances) continue;
-              for(var j=0;j<ty.instances.length;j++){
-                var o=ty.instances[j]; if(!o||!o.prop||!o.inputProxy) continue;
-                var pr=o.prop; done=true;
-                if(document.fonts&&document.fonts.load){
-                  if(pr.contentFontFamily) document.fonts.load((pr.contentFontSize||18)+'px '+String(pr.contentFontFamily).replace(/\.ttf$/,''))['catch'](function(){});
-                  if(pr.placeholderFontFamily) document.fonts.load((pr.placeholderFontSize||12)+'px '+String(pr.placeholderFontFamily).replace(/\.ttf$/,''))['catch'](function(){});
-                }
-              }
-            }
-          }catch(e){}
-          if(!done && tries++<60) setTimeout(run,500);
-        }
-        run();
-      })();
+
+
     })();
     </script>
     <script>
