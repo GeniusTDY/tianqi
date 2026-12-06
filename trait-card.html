@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1080px; }
+  body {
+    font-family: "Noto Sans CJK SC", "WenQuanYi Zen Hei", sans-serif;
+    color: #1f2a3a;
+    background:
+      radial-gradient(720px 400px at 92% -6%, rgba(255,226,160,.45), transparent 62%),
+      radial-gradient(680px 430px at 0% 20%, rgba(214,199,255,.38), transparent 64%),
+      linear-gradient(180deg, #fbfcfe 0%, #f5f8fc 55%, #eef3f9 100%);
+    padding: 42px 38px 28px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  header { padding: 2px 6px 22px; }
+  h1 { font-size: 58px; line-height: 1.1; font-weight: 900; letter-spacing: 1px; color: #17212f; }
+  .sub { margin-top: 12px; font-size: 22px; color: #7c8999; letter-spacing: .4px; }
+  .sub b { color: #8a6cc0; font-weight: 800; }
+  .sub i { font-style: normal; color: #b07a12; font-weight: 800; }
+
+  .panel {
+    margin-top: 20px; padding: 24px 24px 14px;
+    background: #fff;
+    border: 1px solid #e7ecf4;
+    border-radius: 24px;
+    box-shadow: 0 12px 34px rgba(31, 42, 58, .06);
+  }
+  .ph { display: flex; align-items: center; gap: 12px; padding: 0 4px 8px; }
+  .pill {
+    font-size: 19px; font-weight: 900; letter-spacing: 1px;
+    padding: 7px 13px; border-radius: 9px;
+  }
+  .pill.purple { color: #5d3798; background: #f2eaff; }
+  .pill.limit { color: #a33d5c; background: #ffeaf0; }
+  .cnt { margin-left: auto; font-size: 18px; color: #9aa5b4; }
+
+  .tr {
+    display: grid; grid-template-columns: 1fr 318px; gap: 22px;
+    padding: 20px 4px; align-items: center;
+    border-bottom: 1px solid #f0f3f8;
+  }
+  .tr:last-child { border-bottom: 0; }
+  .nm { font-size: 27px; font-weight: 900; color: #1c2736; letter-spacing: .3px; }
+  .ef { margin-top: 7px; font-size: 21px; line-height: 1.45; color: #5b6878; }
+  .ef b { color: #1f2a3a; font-weight: 800; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+  .c {
+    font-size: 18px; font-weight: 800; white-space: nowrap;
+    padding: 6px 10px; border-radius: 8px;
+  }
+  .c.gold { color: #8a6400; background: #fff2cf; }
+  .c.blue { color: #2168a8; background: #e8f2ff; }
+  .c.purple { color: #6a4aa8; background: #f2ecff; }
+
+  .limit-row { display: grid; grid-template-columns: 236px 1fr; gap: 22px; padding: 22px 4px; align-items: start; border-bottom: 1px solid #f0f3f8; }
+  .limit-row:last-child { border-bottom: 0; }
+  .limit-name { display: flex; flex-direction: column; gap: 9px; }
+  .badge { align-self: flex-start; font-size: 16px; font-weight: 900; padding: 5px 10px; border-radius: 7px; }
+  .badge.event { color: #a33d5c; background: #ffeaf0; }
+  .badge.link { color: #3560a8; background: #e9f1ff; }
+  .route { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+  .route-line { display: flex; gap: 10px; align-items: flex-start; font-size: 19px; line-height: 1.4; color: #4d5b6d; }
+  .tag { flex: 0 0 auto; font-size: 16px; font-weight: 900; padding: 3px 8px; border-radius: 6px; margin-top: 1px; }
+  .tag.origin { color: #6f5a2a; background: #fbf3df; }
+  .tag.patch { color: #2c6e5c; background: #e5f7f1; }
+  .route-line b { color: #1f2a3a; font-weight: 800; }
+
+  footer {
+    margin-top: 16px; text-align: center;
+    font-size: 17px; color: #98a4b4; letter-spacing: .4px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>紫色特性速查</h1>
+  <div class="sub"><b>10 条紫色特性</b> · <i>8 条常规</i> · 2 条限定</div>
+</header>
+
+<section class="panel">
+  <div class="ph"><span class="pill purple">普通紫色特性</span><span class="cnt">8 条</span></div>
+
+  <div class="tr">
+    <div><div class="nm">狂斗志</div><div class="ef">每回合末 <b>35%</b> 概率提升攻击 1 级</div></div>
+    <div class="chips"><span class="c gold">200 星币</span><span class="c blue">500 旧忆</span><span class="c purple">随机礼包</span></div>
+  </div>
+
+  <div class="tr">
+    <div><div class="nm">圣怒吼</div><div class="ef">每回合末 <b>35%</b> 概率提升特攻 1 级</div></div>
+    <div class="chips"><span class="c gold">200 星币</span><span class="c blue">500 旧忆</span><span class="c purple">随机礼包</span></div>
+  </div>
+
+  <div class="tr">
+    <div><div class="nm">破釜沉舟</div><div class="ef">血量低于 <b>50%</b> 时，25% 概率提升攻击、双防 1 级</div></div>
+    <div class="chips"><span class="c gold">200 星币</span><span class="c blue">500 旧忆</span><span class="c purple">随机礼包</span></div>
+  </div>
+
+  <div class="tr">
+    <div><div class="nm">背水一战</div><div class="ef">血量低于 <b>50%</b> 时，25% 概率提升特攻、双防 1 级</div></div>
+    <div class="chips"><span class="c gold">200 星币</span><span class="c blue">500 旧忆</span><span class="c purple">随机礼包</span></div>
+  </div>
+
+  <div class="tr">
+    <div><div class="nm">暴怒</div><div class="ef">每回合末 <b>35%</b> 概率提升暴击 1 级</div></div>
+    <div class="chips"><span class="c gold">200 星币</span><span class="c blue">500 旧忆</span><span class="c purple">随机礼包</span></div>
+  </div>
+
+  <div class="tr">
+    <div><div class="nm">霸体</div><div class="ef">每回合末 <b>35%</b> 概率提升双防 1 级</div></div>
+    <div class="chips"><span class="c blue">500 旧忆</span><span class="c purple">随机礼包</span></div>
+  </div>
+
+  <div class="tr">
+    <div><div class="nm">无畏</div><div class="ef">血量低于 <b>50%</b> 时，提高伤害抗性 30%</div></div>
+    <div class="chips"><span class="c blue">500 旧忆</span><span class="c purple">随机礼包</span></div>
+  </div>
+
+  <div class="tr">
+    <div><div class="nm">风隐</div><div class="ef">血量低于 <b>50%</b> 时，每回合 30% 概率提升闪避 1 级</div></div>
+    <div class="chips"><span class="c blue">500 旧忆</span><span class="c purple">随机礼包</span></div>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="ph"><span class="pill limit">活动 / 联动限定</span><span class="cnt">2 条</span></div>
+
+  <div class="limit-row">
+    <div class="limit-name"><div class="nm">端午之印</div><span class="badge event">活动限定</span></div>
+    <div>
+      <div class="ef">每回合末回复 <b>50~100</b> 点血量</div>
+      <div class="route">
+        <div class="route-line"><span class="tag origin">获取</span><span><b>端午节活动</b> · 粽子大图鉴点亮第 3 档（每存档 1 次）</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="limit-row">
+    <div class="limit-name"><div class="nm">灵锋之噬</div><span class="badge link">联动限定</span></div>
+    <div>
+      <div class="ef">吸血 <b>+15%</b> · 暴击伤害 <b>+8%</b> · 每回合末 35% 概率提升暴击、闪避 1 级</div>
+      <div class="route">
+        <div class="route-line"><span class="tag origin">原生</span><span><b>Hub 联动活动</b> → 18 位月光密码 + 联动兑换码（一次性）</span></div>
+        <div class="route-line"><span class="tag patch">补丁</span><span>星际兑换机输入 <b>「灵锋之噬」</b>（可无限领取）</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>两者均不在商店与随机紫色特性礼包池中 · 紫色共 10 条，无金 / 红特性</footer>
+
+<script>document.title = document.documentElement.scrollHeight;</script>
+</body>
+</html>
