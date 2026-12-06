@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1080px; background: #050b18; }
+  body {
+    font-family: "Noto Sans CJK SC", "WenQuanYi Zen Hei", sans-serif;
+    color: #e9f2ff;
+    background:
+      radial-gradient(900px 520px at 78% -6%, rgba(64,170,255,.22), transparent 62%),
+      radial-gradient(760px 500px at 8% 20%, rgba(120,80,255,.14), transparent 62%),
+      radial-gradient(900px 700px at 50% 108%, rgba(20,120,200,.16), transparent 65%),
+      linear-gradient(180deg, #061022 0%, #050b18 45%, #040814 100%);
+    padding: 42px 40px 30px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .grid-bg {
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(90,170,255,.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(90,170,255,.045) 1px, transparent 1px);
+    background-size: 54px 54px;
+    mask-image: radial-gradient(ellipse at 50% 30%, #000 30%, transparent 78%);
+    pointer-events: none;
+  }
+  header { position: relative; padding: 8px 4px 26px; }
+  .eyebrow {
+    font-size: 18px; letter-spacing: 6px; color: #6fa9d8;
+    font-weight: 700; margin-bottom: 14px;
+  }
+  .eyebrow span { color: #ffd479; }
+  h1 {
+    font-size: 62px; line-height: 1.08; font-weight: 900; letter-spacing: 2px;
+    background: linear-gradient(180deg, #ffffff 0%, #d9ecff 55%, #8fc2ee 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    text-shadow: 0 0 40px rgba(90,180,255,.18);
+  }
+  .subtitle {
+    margin-top: 16px; font-size: 24px; color: #9db9d8; letter-spacing: 1px;
+    display: flex; align-items: center; gap: 14px;
+  }
+  .subtitle b { color: #ffd479; font-weight: 700; }
+  .subtitle .divider { width: 1px; height: 22px; background: rgba(140,190,240,.35); }
+  .rule {
+    margin-top: 28px; height: 1px;
+    background: linear-gradient(90deg, rgba(255,212,121,.9), rgba(255,212,121,.15) 42%, transparent 75%);
+    position: relative;
+  }
+  .rule::after {
+    content: ""; position: absolute; left: 0; top: -3px; width: 7px; height: 7px;
+    background: #ffd479; transform: rotate(45deg); box-shadow: 0 0 12px rgba(255,212,121,.7);
+  }
+
+  .card {
+    position: relative; margin-top: 30px; padding: 24px 20px 18px;
+    border-radius: 26px;
+    background: linear-gradient(180deg, rgba(16,38,70,.86), rgba(9,22,42,.9));
+    border: 1px solid rgba(96,170,255,.20);
+    box-shadow: 0 22px 60px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.05);
+  }
+  .card.gold { border-color: rgba(255,212,121,.24); }
+  .card.purple { border-color: rgba(199,155,255,.24); }
+  .card::before {
+    content: ""; position: absolute; left: 26px; right: 26px; top: 0; height: 2px; border-radius: 2px;
+  }
+  .card.gold::before { background: linear-gradient(90deg, #ffd479, rgba(255,212,121,0) 70%); }
+  .card.purple::before { background: linear-gradient(90deg, #c79bff, rgba(199,155,255,0) 70%); }
+
+  .sec-head { display: flex; align-items: center; gap: 16px; margin-bottom: 8px; }
+  .badge {
+    font-size: 16px; font-weight: 900; letter-spacing: 2px; padding: 7px 12px; border-radius: 8px;
+  }
+  .badge.gold { color: #241a05; background: linear-gradient(180deg, #ffe6a8, #ffc94f); box-shadow: 0 0 24px rgba(255,201,79,.28); }
+  .badge.purple { color: #1b0c2e; background: linear-gradient(180deg, #e4ccff, #b985ff); box-shadow: 0 0 24px rgba(185,133,255,.26); }
+  .sec-title { font-size: 34px; font-weight: 900; letter-spacing: 1px; }
+  .sec-count { margin-left: auto; font-size: 19px; color: #8fb0d0; }
+  .sec-note { font-size: 18px; color: #7f9cbb; margin: 2px 0 16px 4px; }
+
+  .thead {
+    display: grid; grid-template-columns: 214px 304px 1fr; gap: 12px;
+    padding: 12px 14px; margin-top: 10px;
+    font-size: 19px; color: #7fa6cc; letter-spacing: 1px;
+    border-bottom: 1px solid rgba(110,170,230,.18);
+  }
+  .thead div:last-child { text-align: left; }
+
+  .row {
+    display: grid; grid-template-columns: 214px 304px 1fr; gap: 12px;
+    padding: 14px 14px; align-items: center;
+    border-bottom: 1px solid rgba(110,170,230,.10);
+  }
+  .row:nth-child(odd) { background: rgba(90,150,220,.035); }
+  .row:last-child { border-bottom: 0; }
+  .nm { font-size: 22px; font-weight: 800; letter-spacing: .5px; }
+  .sub { margin-top: 4px; font-size: 15px; color: #7f9cbb; letter-spacing: .5px; }
+  .tagline { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .tag {
+    font-size: 15px; color: #9fc2e4; padding: 2px 7px; border-radius: 5px;
+    background: rgba(90,160,230,.10); border: 1px solid rgba(90,160,230,.18);
+  }
+  .tag.gold { color: #ffd479; background: rgba(255,201,79,.08); border-color: rgba(255,201,79,.22); }
+  .tag.purple { color: #d3b0ff; background: rgba(185,133,255,.08); border-color: rgba(185,133,255,.22); }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 6px 7px; }
+  .s {
+    display: inline-flex; align-items: baseline; gap: 7px;
+    padding: 4px 7px; border-radius: 8px; font-size: 17.5px; white-space: nowrap;
+    background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.08);
+  }
+  .s b { font-size: 19px; font-weight: 900; color: #ffffff; }
+  .s em { font-style: normal; font-weight: 900; color: #ffe7a8; font-size: 18.5px; }
+  .s .lbl { color: #a9c2dc; }
+  .atk .lbl { color: #ff9d74; } .atk { border-color: rgba(255,138,92,.22); background: rgba(255,138,92,.06); }
+  .spatk .lbl { color: #c3a4ff; } .spatk { border-color: rgba(179,140,255,.22); background: rgba(179,140,255,.06); }
+  .def .lbl { color: #74ccff; } .def { border-color: rgba(92,200,255,.20); background: rgba(92,200,255,.05); }
+  .spdef .lbl { color: #6fe3ca; } .spdef { border-color: rgba(92,224,200,.20); background: rgba(92,224,200,.05); }
+  .hp .lbl { color: #9de86f; } .hp { border-color: rgba(143,227,106,.22); background: rgba(143,227,106,.06); }
+  .spd .lbl { color: #ffd45c; } .spd { border-color: rgba(255,212,92,.22); background: rgba(255,212,92,.06); }
+
+  .subcell .s { background: rgba(255,212,121,.045); border-color: rgba(255,212,121,.16); }
+  .subcell .s .lbl { color: #cdbf9a; }
+  .subcell .s em { color: #ffd479; }
+
+  .group-label {
+    display: flex; align-items: center; gap: 10px; margin: 20px 4px 2px;
+    font-size: 18px; color: #8fb0d0; letter-spacing: 1px;
+  }
+  .group-label::before { content: ""; width: 5px; height: 16px; border-radius: 2px; background: #ffd479; }
+  .group-label.p::before { background: #c79bff; }
+
+  footer {
+    margin-top: 30px; padding: 22px 26px; border-radius: 20px;
+    background: rgba(10,24,46,.72); border: 1px solid rgba(96,170,255,.14);
+    font-size: 18px; line-height: 1.75; color: #8aa7c4;
+  }
+  footer .t { color: #cfe4fa; font-weight: 700; }
+  footer .k { color: #ffd479; }
+  footer .foot-line { margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="grid-bg"></div>
+
+<header>
+  <div class="eyebrow">TIANQI <span>·</span> EQUIPMENT GUIDE</div>
+  <h1>亚比装备属性速查</h1>
+  <div class="subtitle">
+    <span><b>金色装备</b> · 金框 15 件</span>
+    <span class="divider"></span>
+    <span><b>普通紫装</b> · 紫框 10 件</span>
+    <span class="divider"></span>
+    <span>主属性 + 副属性范围</span>
+  </div>
+  <div class="rule"></div>
+</header>
+
+<section class="card gold">
+  <div class="sec-head">
+    <div class="badge gold">GOLD</div>
+    <div class="sec-title">金色装备</div>
+    <div class="sec-count">15 件 · 三主宠专属 12 + 通用 3</div>
+  </div>
+  <div class="sec-note">三主宠套装：炽魂帝吉拉 / 极武兔皇 / 御渊露龙王，同部位属性完全一致。</div>
+
+  <div class="thead"><div>装备</div><div>主属性（固定）</div><div>副属性（鉴定范围）</div></div>
+
+  <div class="row">
+    <div class="c-name"><div class="nm">战刃</div><div class="sub">炽魂 / 兔皇 / 御渊</div></div>
+    <div class="chips"><span class="s spatk"><span class="lbl">特攻</span><b>125</b></span><span class="s hp"><span class="lbl">体力</span><b>100</b></span><span class="s spd"><span class="lbl">速度</span><b>100</b></span></div>
+    <div class="chips subcell"><span class="s spatk"><span class="lbl">特攻</span><em>22–28</em></span><span class="s hp"><span class="lbl">体力</span><em>28–34</em></span><span class="s spd"><span class="lbl">速度</span><em>24–34</em></span></div>
+  </div>
+
+  <div class="row">
+    <div class="c-name"><div class="nm">护盾</div><div class="sub">炽魂 / 兔皇 / 御渊</div></div>
+    <div class="chips"><span class="s def"><span class="lbl">防御</span><b>90</b></span><span class="s spdef"><span class="lbl">特防</span><b>90</b></span><span class="s hp"><span class="lbl">体力</span><b>40</b></span></div>
+    <div class="chips subcell"><span class="s def"><span class="lbl">防御</span><em>14–21</em></span><span class="s spdef"><span class="lbl">特防</span><em>14–21</em></span><span class="s hp"><span class="lbl">体力</span><em>28–34</em></span></div>
+  </div>
+
+  <div class="row">
+    <div class="c-name"><div class="nm">护符</div><div class="sub">炽魂 / 兔皇 / 御渊</div></div>
+    <div class="chips"><span class="s hp"><span class="lbl">体力</span><b>135</b></span></div>
+    <div class="chips subcell"><span class="s hp"><span class="lbl">体力</span><em>28–34</em></span></div>
+  </div>
+
+  <div class="row">
+    <div class="c-name"><div class="nm">护靴</div><div class="sub">炽魂 / 兔皇 / 御渊</div></div>
+    <div class="chips"><span class="s spd"><span class="lbl">速度</span><b>125</b></span></div>
+    <div class="chips subcell"><span class="s spd"><span class="lbl">速度</span><em>24–34</em></span></div>
+  </div>
+
+  <div class="group-label">通用金装</div>
+
+  <div class="row">
+    <div class="c-name"><div class="nm">传说 · 端午战刃</div><div class="sub">战刃 · 通用</div></div>
+    <div class="chips"><span class="s atk"><span class="lbl">攻击</span><b>120</b></span><span class="s spatk"><span class="lbl">特攻</span><b>120</b></span><span class="s hp"><span class="lbl">体力</span><b>115</b></span></div>
+    <div class="chips subcell"><span class="s atk"><span class="lbl">攻击</span><em>22–28</em></span><span class="s spatk"><span class="lbl">特攻</span><em>22–28</em></span><span class="s hp"><span class="lbl">体力</span><em>28–34</em></span></div>
+  </div>
+
+  <div class="row">
+    <div class="c-name"><div class="nm">传说 · 热夏护符</div><div class="sub">护符 · 通用</div></div>
+    <div class="chips"><span class="s hp"><span class="lbl">体力</span><b>150</b></span></div>
+    <div class="chips subcell"><span class="s hp"><span class="lbl">体力</span><em>27–38</em></span></div>
+  </div>
+
+  <div class="row">
+    <div class="c-name"><div class="nm">传说 · 磐石护盾</div><div class="sub">护盾 · 通用</div></div>
+    <div class="chips"><span class="s def"><span class="lbl">防御</span><b>85</b></span><span class="s spdef"><span class="lbl">特防</span><b>85</b></span><span class="s hp"><span class="lbl">体力</span><b>65</b></span></div>
+    <div class="chips subcell"><span class="s def"><span class="lbl">防御</span><em>14–21</em></span><span class="s spdef"><span class="lbl">特防</span><em>14–21</em></span><span class="s hp"><span class="lbl">体力</span><em>28–34</em></span></div>
+  </div>
+</section>
+
+<section class="card purple">
+  <div class="sec-head">
+    <div class="badge purple">PURPLE</div>
+    <div class="sec-title">普通紫装</div>
+    <div class="sec-count">10 件 · 紫框传说</div>
+  </div>
+  <div class="sec-note">均为通用部位；主属性固定，副属性只在下列对应项上鉴定生成。</div>
+
+  <div class="thead"><div>装备</div><div>主属性（固定）</div><div>副属性（鉴定范围）</div></div>
+
+  <div class="row">
+    <div class="c-name"><div class="nm">传说 · 无双战刃</div><div class="sub">战刃</div></div>
+    <div class="chips"><span class="s atk"><span class="lbl">攻击</span><b>100</b></span><span class="s spd"><span class="lbl">速度</span><b>75</b></span></div>
+    <div class="chips subcell"><span class="s atk"><span class="lbl">攻击</span><em>22–28</em></span><span class="s spd"><span class="lbl">速度</span><em>21–25</em></span></div>
+  </div>
+
+  <div class="row">
+    <div class="c-name"><div class="nm">传说 · 烈阳战刃</div><div class="sub">战刃</div></div>
+    <div class="chips"><span class="s spatk"><span class="lbl">特攻</span><b>100</b></span><span class="s spd"><span class="lbl">速度</span><b>75</b></span></div>
+    <div class="chips subcell"><span class="s spatk"><span class="lbl">特攻</span><em>22–28</em></span><span class="s spd"><span class="lbl">速度</span><em>21–25</em></span></div>
+  </div>
+
+  <div class="row">
+    <div class="c-name"><div class="nm">传说 · 皓月战刃</div><div class="sub">战刃</div></div>
+    <div class="chips"><span class="s atk"><span class="lbl">攻击</span><b>100</b></span><span class="s hp"><span class="lbl">体力</span><b>100</b></span></div>
+    <div class="chips subcell"><span class="s atk"><span class="lbl">攻击</span><em>22–28</em></span><span class="s hp"><span class="lbl">体力</span><em>28–34</em></span></div>
+  </div>
+
+  <div class="row">
+    <div class="c-name"><div class="nm">传说 · 辰星战刃</div><div class="sub">战刃</div></div>
+    <div class="chips"><span class="s spatk"><span class="lbl">特攻</span><b>100</b></span><span class="s hp"><span class="lbl">体力</span><b>100</b></span></div>
+    <div class="chips subcell"><span class="s spatk"><span class="lbl">特攻</span><em>22–28</em></span><span class="s hp"><span class="lbl">体力</span><em>28–34</em></span></div>
+  </div>
+
+  <div class="row">
+    <div class="c-name"><div class="nm">传说 · 不朽护符</div><div class="sub">护符</div></div>
+    <div class="chips"><span class="s hp"><span class="lbl">体力</span><b>130</b></span></div>
+    <div class="chips subcell"><span class="s hp"><span class="lbl">体力</span><em>27–38</em></span></div>
+  </div>
+
+  <div class="row">
+    <div class="c-name"><div class="nm">传说 · 无疆护符</div><div class="sub">护符</div></div>
+    <div class="chips"><span class="s def"><span class="lbl">防御</span><b>35</b></span><span class="s spdef"><span class="lbl">特防</span><b>35</b></span><span class="s hp"><span class="lbl">体力</span><b>100</b></span></div>
+    <div class="chips subcell"><span class="s hp"><span class="lbl">体力</span><em>27–38</em></span></div>
+  </div>
+
+  <div class="row">
+    <div class="c-name"><div class="nm">传说 · 龙骨护盾</div><div class="sub">护盾</div></div>
+    <div class="chips"><span class="s def"><span class="lbl">防御</span><b>80</b></span><span class="s spdef"><span class="lbl">特防</span><b>80</b></span></div>
+    <div class="chips subcell"><span class="s def"><span class="lbl">防御</span><em>33–40</em></span><span class="s spdef"><span class="lbl">特防</span><em>33–40</em></span></div>
+  </div>
+
+  <div class="row">
+    <div class="c-name"><div class="nm">传说 · 骑士护盾</div><div class="sub">护盾</div></div>
+    <div class="chips"><span class="s def"><span class="lbl">防御</span><b>65</b></span><span class="s spdef"><span class="lbl">特防</span><b>65</b></span><span class="s hp"><span class="lbl">体力</span><b>40</b></span></div>
+    <div class="chips subcell"><span class="s def"><span class="lbl">防御</span><em>24–32</em></span><span class="s spdef"><span class="lbl">特防</span><em>24–32</em></span></div>
+  </div>
+
+  <div class="row">
+    <div class="c-name"><div class="nm">传说 · 神速护靴</div><div class="sub">护靴</div></div>
+    <div class="chips"><span class="s spd"><span class="lbl">速度</span><b>115</b></span></div>
+    <div class="chips subcell"><span class="s spd"><span class="lbl">速度</span><em>24–34</em></span></div>
+  </div>
+
+  <div class="row">
+    <div class="c-name"><div class="nm">传说 · 迅捷护靴</div><div class="sub">护靴</div></div>
+    <div class="chips"><span class="s hp"><span class="lbl">体力</span><b style="color:#ff8a8a">−30</b></span><span class="s spd"><span class="lbl">速度</span><b>135</b></span></div>
+    <div class="chips subcell"><span class="s spd"><span class="lbl">速度</span><em>24–34</em></span></div>
+  </div>
+</section>
+
+<footer>
+  <div class="t">阅读说明</div>
+  <div class="foot-line">· 副属性为鉴定时随机附加，范围<span class="k">含端点</span>；如 22–28 表示可掷出 22、23 … 28。</div>
+  <div class="foot-line">· 只有装备本身带有该主属性、且鉴定逻辑配置了该项时，才会生成对应副属性；未列出的属性不会出现。</div>
+  <div class="foot-line">· 主属性为固定值；同一件装备重复鉴定只会重掷副属性，不改变主属性。</div>
+  <div class="foot-line" style="margin-top:12px;color:#5f7d9b">数据来源：APK data.json · 亚比装备系统（鉴定装备 / 鉴定未鉴定装备）</div>
+</footer>
+
+</body>
+</html>
