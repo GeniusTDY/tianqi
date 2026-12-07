@@ -1,0 +1,419 @@
+/* 粽子大作战食材数量修复（v3.11.269）
+ * 不依赖读档缓存是否就绪：先初始化数组并刷新文本，再在存档缓存可用时合并真实数量。
+ */
+(function () {
+  var NAMES = ['糯米','粽叶','红枣','猪肉','鱼肉','辣椒','萝卜','金块','香菇','虾仁','蒲公英','数据流','可食用颜料','智能金属','大蒜','闪电石'];
+  var KNOWN = {};
+  for (var ni = 0; ni < NAMES.length; ni++) KNOWN[NAMES[ni]] = true;
+  var arrTypes = [], textTypes = [], lsType = null;
+  var inited = false, savedApplied = false, lastSave = '', startAt = Date.now(), toastShown = false;
+
+  function trim(s) { return String(s == null ? '' : s).replace(/^\s+|\s+$/g, ''); }
+  function pushUnique(arr, t) {
+    if (!t) return;
+    for (var i = 0; i < arr.length; i++) if (arr[i] === t) return;
+    arr.push(t);
+  }
+  function findTypes() {
+    var r = window.xfruntime;
+    if (!r || !r.types_by_index) return false;
+    var ts = r.types_by_index, i, t;
+    arrTypes = []; textTypes = []; lsType = null;
+    // 优先按数据里的对象类型索引找，避免重名/空名导致找不到
+    if (ts[2432]) pushUnique(arrTypes, ts[2432]);
+    if (ts[2445]) pushUnique(textTypes, ts[2445]);
+    if (ts[32]) lsType = ts[32];
+    for (i = 0; i < ts.length; i++) {
+      t = ts[i];
+      if (!t || !t.name) continue;
+      if (t.name === '食材数组') pushUnique(arrTypes, t);
+      else if (t.name === '材料数量文本') pushUnique(textTypes, t);
+      else if (t.name === '本地储存') lsType = t;
+    }
+    return arrTypes.length > 0;
+  }
+  function diag(msg) {
+    try {
+      var d = document.getElementById('tq269');
+      if (d) d.textContent = 'TQ269 ' + msg;
+    } catch (e) {}
+  }
+  var allArrs = [], arrStats = '', arrConfident = false;
+  function isArrObj(o) {
+    return !!(o && typeof o.setSize === 'function' && typeof o.set === 'function' && typeof o.at === 'function');
+  }
+  function collectArrs() {
+    allArrs = [];
+    var r = window.xfruntime, i, j, t, o, l;
+    var ts = (r && r.types_by_index) || [];
+    function add(x, ty) {
+      if (!isArrObj(x)) return;
+      for (var k = 0; k < allArrs.length; k++) if (allArrs[k].o === x) return;
+      allArrs.push({ o: x, t: ty || x.type || null });
+    }
+    for (i = 0; i < ts.length; i++) {
+      t = ts[i];
+      if (!t || !t.instances) continue;
+      for (j = 0; j < t.instances.length; j++) add(t.instances[j], t);
+    }
+    // 数组实例可能只挂在当前布局的图层上，不在 type.instances 里
+    var layers = (r && r.running_layout && r.running_layout.layers) || [];
+    for (i = 0; i < layers.length; i++) {
+      l = layers[i];
+      if (!l || !l.instances) continue;
+      for (j = 0; j < l.instances.length; j++) add(l.instances[j], l.instances[j].type || null);
+    }
+  }
+  function pickArr(list) {
+    var best = null, bestScore = -1, i, j, o, s, cx, cy, n;
+    for (i = 0; i < list.length; i++) {
+      o = list[i];
+      cx = Number(o.cx); cy = Number(o.cy);
+      if (!(cx > 0 && cy > 0)) continue;
+      s = 0;
+      if (cx === 2 && cy >= 17) s += 100;   // 食材数组：2 列 × 17 行
+      if (cx === 2) s += 10;
+      if (cy >= 3) s += 1;
+      try {
+        for (j = 1; j < cy && j <= 16; j++) {
+          n = trim(o.at(0, j, 0));
+          if (KNOWN[n]) s += 50;           // 行首是已知食材名，强特征
+        }
+      } catch (e) {}
+      if (s > bestScore) { bestScore = s; best = o; }
+    }
+    return best;
+  }
+  function textOf(o) {
+    var v = null;
+    try { if (o.layout && o.layout.text != null) v = o.layout.text; } catch (e) {}
+    if (v == null) v = o.text;
+    return v == null ? '' : String(v);
+  }
+  function textValueMap(texts) {
+    var m = {}, i, o, idx, n;
+    for (i = 0; i < texts.length; i++) {
+      o = texts[i];
+      if (!o.instance_vars || !o.instance_vars.length) continue;
+      idx = Number(o.instance_vars[0]);
+      if (!(idx >= 1 && idx <= 16)) continue;
+      n = Number(textOf(o));
+      if (isFinite(n)) m[idx] = n;
+    }
+    return m;
+  }
+  function arrayMatch(o, map) {
+    var i, n, v, hits = 0, names = 0;
+    for (i = 1; i <= 16; i++) {
+      if (map[i] == null) continue;
+      n = Number(o.at(1, i, 0));
+      if (isFinite(n) && n === map[i]) hits++;
+      v = trim(o.at(0, i, 0));
+      if (KNOWN[v]) names++;
+    }
+    return { hits: hits, names: names, score: hits * 10 + names * 2 };
+  }
+  function getArr(texts) {
+    collectArrs();
+    var i, e, named = [], typed = [], all = [];
+    arrConfident = false;
+    for (i = 0; i < allArrs.length; i++) {
+      e = allArrs[i];
+      all.push(e.o);
+      if (e.t && e.t.name === '食材数组') named.push(e.o);
+      for (var k = 0; k < arrTypes.length; k++) {
+        if (e.t === arrTypes[k]) { typed.push(e.o); break; }
+      }
+    }
+    var a = named.length ? pickArr(named) : null;
+    if (a) { arrConfident = true; return a; }
+    a = typed.length ? pickArr(typed) : null;
+    if (a) { arrConfident = true; return a; }
+
+    // 没有类型名匹配时，用画面上 16 个数字作为指纹，找数值最吻合的 2×17 数组
+    var map = textValueMap(texts || []);
+    var best = null, bestScore = -1, bestHits = 0, bestNames = 0;
+    for (i = 0; i < all.length; i++) {
+      a = all[i];
+      if (Number(a.cx) !== 2 || Number(a.cy) < 17) continue;
+      var r = arrayMatch(a, map);
+      if (r.score > bestScore) { bestScore = r.score; best = a; bestHits = r.hits; bestNames = r.names; }
+    }
+    arrStats = 'named=' + named.length + ' typed=' + typed.length + ' all=' + all.length +
+      ' best=' + bestHits + '/16 names=' + bestNames;
+    // 画面文本可能全是默认 20（事件没刷新），所以不能只靠数字吻合。
+    // 行首 16 个食材名全对，已经足以确认这是食材数组。
+    if (best && (bestHits >= 8 || bestNames >= 12)) { arrConfident = true; return best; }
+    return null;
+  }  function getLS() {
+    if (!lsType || !lsType.instances || !lsType.instances.length) return null;
+    return lsType.instances[0];
+  }
+  function getCache(ls, key) {
+    if (!ls || !ls.storageCache) return null;
+    if (ls.storageCache[key] != null) return ls.storageCache[key];
+    for (var k in ls.storageCache) {
+      if (k.length >= key.length && k.slice(-key.length) === key) return ls.storageCache[k];
+    }
+    return null;
+  }
+  function cacheReady(ls) {
+    if (!ls || !ls.storageCache || ls.localForageInitFailed) return false;
+    for (var k in ls.storageCache) return true;
+    return false;
+  }
+  function readSaved() {
+    var out = { byName: {} };
+    try {
+      var ls = getLS();
+      var raw = getCache(ls, '端午食材');
+      if (!raw && window.localStorage) raw = localStorage.getItem('端午食材');
+      if (!raw) return out;
+      var j = JSON.parse(raw);
+      if (!j || !j.size || !j.data) return out;
+      var cx = j.size[0], cy = j.size[1], data = j.data, x, y, name, n, anyName = false;
+      if (cx >= 2 && cy >= 2) {
+        for (y = 1; y < cy; y++) {
+          if (!data[0] || !data[0][y]) continue;
+          name = trim(data[0][y][0]);
+          n = Number(data[1] && data[1][y] ? data[1][y][0] : NaN);
+          if (name && KNOWN[name]) {
+            anyName = true;
+            if (isFinite(n)) out.byName[name] = n;
+          }
+        }
+      }
+      if (cx >= 17 && cy >= 2) {
+        for (x = 1; x < cx; x++) {
+          if (!data[x] || !data[x][0]) continue;
+          name = trim(data[x][0][0]);
+          n = Number(data[x][1] ? data[x][1][0] : NaN);
+          if (name && KNOWN[name]) {
+            anyName = true;
+            if (isFinite(n)) out.byName[name] = n;
+          }
+        }
+      }
+      if (!anyName && data[1] && cy >= 2) {
+        var fallback = ['红枣', '粽叶', '糯米'];
+        for (y = 1; y <= 3 && y < cy; y++) {
+          n = Number(data[1][y] ? data[1][y][0] : NaN);
+          if (isFinite(n)) out.byName[fallback[y - 1]] = n;
+        }
+      }
+    } catch (e) {}
+    return out;
+  }
+  function applySaved(a) {
+    var saved = readSaved(), i, name, any = false;
+    for (i = 1; i < 17; i++) {
+      name = NAMES[i - 1];
+      if (saved.byName.hasOwnProperty(name)) {
+        a.set(1, i, 0, saved.byName[name]);
+        any = true;
+      }
+    }
+    return any;
+  }
+  function initArr(a) {
+    if (!a || !a.setSize || !a.set) return false;
+    var saved = readSaved(), i, name, n, existing;
+    if (a.cx >= 17 && a.cy >= 2) {
+      // 兼容旧版 17×2 转置数组
+      var old = a.arr;
+      a.setSize(2, 17, 1);
+      for (i = 1; i < 17; i++) {
+        n = old[i] && old[i][1] ? Number(old[i][1][0]) : NaN;
+        existing = old[i] && old[i][0] ? trim(old[i][0][0]) : '';
+        name = KNOWN[existing] ? existing : NAMES[i - 1];
+        if (!isFinite(n)) n = 0;
+        if (saved.byName.hasOwnProperty(name)) n = saved.byName[name];
+        a.set(0, i, 0, name);
+        a.set(1, i, 0, n);
+      }
+      return true;
+    }
+    if (a.cx !== 2 || !a.cy || a.cy < 17) a.setSize(2, 17, 1);
+    for (i = 1; i < 17; i++) {
+      existing = trim(a.at(0, i, 0));
+      name = KNOWN[existing] ? existing : NAMES[i - 1];
+      n = Number(a.at(1, i, 0));
+      if (!isFinite(n)) n = 0;
+      if (saved.byName.hasOwnProperty(name)) n = saved.byName[name];
+      a.set(0, i, 0, name);
+      a.set(1, i, 0, n);
+    }
+    return true;
+  }  function saveArr(a) {
+    try {
+      var js = JSON.stringify({ xfarray: true, size: [a.cx, a.cy, a.cz], data: a.arr });
+      if (js === lastSave) return;
+      lastSave = js;
+      var ls = getLS();
+      if (ls && ls.storageCache) {
+        var ck = '端午食材';
+        for (var k in ls.storageCache) {
+          if (k.length >= ck.length && k.slice(-ck.length) === ck) { ck = k; break; }
+        }
+        ls.storageCache[ck] = js;
+      }
+      if (window.localStorage) localStorage.setItem('端午食材', js);
+      if (ls && !ls.localForageInitFailed && window.drama && drama.plugins_ && drama.plugins_.LocalStorage) {
+        var acts = drama.plugins_.LocalStorage.prototype.acts;
+        if (acts && acts.SetItem) acts.SetItem.call(ls, '端午食材', js);
+      }
+    } catch (e) {}
+  }
+  function setText(o, s) {
+    try { if (o.layout) o.layout.text = s; } catch (e) {}
+    try { o.text = s; } catch (e) {}
+    try { o.text_changed = true; o.need_text_redraw = true; } catch (e) {}
+    try { if (o.set_bbox_changed) o.set_bbox_changed(); } catch (e) {}
+    try { if (o.updateTextLayout) o.updateTextLayout(); } catch (e) {}
+    try { if (o.runtime) o.runtime.redraw = true; } catch (e) {}
+  }
+  function looksNumeric(o) {
+    var v = null;
+    try { if (o.layout && o.layout.text != null) v = o.layout.text; } catch (e) {}
+    if (v == null) v = o.text;
+    if (v == null || v === '') return true;
+    return /^\s*\d+\s*$/.test(String(v));
+  }
+  function numberTextDump() {
+    var out = [], r = window.xfruntime, ts = (r && r.types_by_index) || [], i, j, t, o, v;
+    function scan(x, ty) {
+      if (!x || x.isDestroyed) return;
+      var s = null;
+      try { if (x.layout && x.layout.text != null) s = x.layout.text; } catch (e) {}
+      if (s == null) s = x.text;
+      if (s == null || !/^\s*\d+\s*$/.test(String(s))) return;
+      var tn = (ty && ty.name) || (x.type && x.type.name) || '?';
+      var ln = (x.layer && x.layer.name) || '?';
+      out.push(tn + '/' + ln + '=' + String(s).trim());
+    }
+    for (i = 0; i < ts.length; i++) {
+      t = ts[i];
+      if (!t || !t.instances) continue;
+      for (j = 0; j < t.instances.length; j++) scan(t.instances[j], t);
+    }
+    var layers = (r && r.running_layout && r.running_layout.layers) || [];
+    for (i = 0; i < layers.length; i++) {
+      if (!layers[i] || !layers[i].instances) continue;
+      for (j = 0; j < layers[i].instances.length; j++) scan(layers[i].instances[j], null);
+    }
+    return out;
+  }
+  function textInstances() {
+    var out = [], r = window.xfruntime, ts = (r && r.types_by_index) || [], i, j, t, o, v, idx;
+    var rl = r && r.running_layout;
+    function add(x, ty) {
+      if (!x || x.isDestroyed) return;
+      // 不按图层名/布局过滤：同一界面可能同时存在旧布局的副本和当前可见副本
+      v = x.instance_vars;
+      if (!v || !v.length) return;
+      idx = Number(v[0]);
+      if (!(idx >= 1 && idx <= 16)) return;
+      if (!looksNumeric(x)) return;
+      for (var k = 0; k < out.length; k++) if (out[k] === x) return;
+      out.push(x);
+    }
+    // 关键：数量文本实例可能只挂在图层上，不在 type.instances 里
+    var layers = (r && r.running_layout && r.running_layout.layers) || [];
+    for (i = 0; i < layers.length; i++) {
+      if (!layers[i] || !layers[i].instances) continue;
+      for (j = 0; j < layers[i].instances.length; j++) add(layers[i].instances[j], layers[i].instances[j].type || null);
+    }
+    // 再收“材料数量文本”类型的所有实例（不限定图层）
+    for (i = 0; i < textTypes.length; i++) {
+      t = textTypes[i];
+      if (!t || !t.instances) continue;
+      for (j = 0; j < t.instances.length; j++) add(t.instances[j], t);
+    }
+    // 再扫所有类型：可见的数字文本可能换了类型，只收 1~16 且当前布局的
+    for (i = 0; i < ts.length; i++) {
+      t = ts[i];
+      if (!t || !t.instances) continue;
+      for (j = 0; j < t.instances.length; j++) add(t.instances[j], t);
+    }
+    // 优先只保留“天启界主厨房”图层、当前布局的 16 个可见文本
+    var kitchen = [], activeKitchen = [], rl2 = r && r.running_layout;
+    for (i = 0; i < out.length; i++) {
+      o = out[i];
+      if (!o.layer || o.layer.name !== '天启界主厨房') continue;
+      kitchen.push(o);
+      if (!rl2 || !o.layer.layout || o.layer.layout === rl2) activeKitchen.push(o);
+    }
+    if (activeKitchen.length >= 16) return activeKitchen;
+    if (kitchen.length >= 16) return kitchen;
+    return out;
+  }  function toast(msg) {
+    try {
+      var d = document.createElement('div');
+      d.textContent = msg;
+      d.style.cssText = 'position:fixed;left:50%;top:8%;transform:translateX(-50%);z-index:2147483647;background:rgba(0,0,0,.82);color:#fff;padding:8px 14px;border-radius:8px;font:14px sans-serif;pointer-events:none';
+      document.body.appendChild(d);
+      setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 3000);
+    } catch (e) {}
+  }
+  setTimeout(function () { toast('TQ269 脚本执行'); }, 300);
+  function refresh() {
+    if (Date.now() - startAt < 1000) return;
+    if (!findTypes()) { diag('等待运行时'); return; }
+    var texts = textInstances();
+    if (!texts.length) { var nd = numberTextDump(); diag('arrObjs=' + allArrs.length + ' texts=0 num=' + (nd.length ? nd.slice(0, 2).join(',') : 'none')); return; }
+    var a = getArr(texts);
+    if (!a) { diag('arrObjs=' + allArrs.length + ' ' + arrStats); return; }
+    if (!arrConfident) { diag('数组未确认 ' + arrStats); return; }
+    if (!inited) {
+      initArr(a);
+      inited = true;
+      diag('已初始化 糯米=' + a.at(1, 1, 0) + ' t0=' + textOf(texts[0]) + ' i0=' + (texts[0].instance_vars ? texts[0].instance_vars[0] : '?'));
+      if (!toastShown) { toastShown = true; toast('端午修复已加载 糯米=' + a.at(1, 1, 0)); }
+    }
+    if (!savedApplied) {
+      var ls = getLS();
+      if (cacheReady(ls)) {
+        applySaved(a);
+        savedApplied = true;
+      } else if (Date.now() - startAt > 8000) {
+        savedApplied = true;
+      }
+    }
+    if (a.cx !== 2 || !a.cy || a.cy < 17 || String(a.at(0, 1, 0)) !== '糯米') initArr(a);
+    // 不依赖“序号”实例变量：按屏幕位置（先上后下、同排从左到右）映射到数组第 1~16 行
+    function tx(o) { var x = o.x; if (x == null && o.layout) x = o.layout.x; return Number(x); }
+    function ty(o) { var y = o.y; if (y == null && o.layout) y = o.layout.y; return Number(y); }
+    texts.sort(function (p, q) {
+      var py = ty(p), qy = ty(q);
+      if (!isFinite(py)) py = 0;
+      if (!isFinite(qy)) qy = 0;
+      if (Math.abs(py - qy) > 5) return py - qy;
+      var px = tx(p), qx = tx(q);
+      if (!isFinite(px)) px = 0;
+      if (!isFinite(qx)) qx = 0;
+      return px - qx;
+    });
+    var i, o, n, sv;
+    for (i = 0; i < texts.length && i < 16; i++) {
+      o = texts[i];
+      n = Number(a.at(1, i + 1, 0));
+      if (!isFinite(n)) n = 0;
+      sv = String(n);
+      setText(o, sv);
+    }
+    if (savedApplied) saveArr(a);
+  }
+  var lastFrame = 0;
+  function frame() {
+    var now = Date.now();
+    if (now - lastFrame >= 100) { lastFrame = now; refresh(); }
+    if (window.requestAnimationFrame) window.requestAnimationFrame(frame);
+  }
+  if (window.requestAnimationFrame) window.requestAnimationFrame(frame);
+  else setInterval(refresh, 100);
+  try {
+    window.__TQ_DRAGON_FIX__ = '2';
+    if (window.console && console.log) console.log('[TQ] 端午食材数量修复 v2 已加载');
+  } catch (e) {}
+})();
+
