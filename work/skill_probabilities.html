@@ -1,0 +1,698 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>技能概率整理</title><style>
+body{margin:0;background:#f9f7f2;color:#203335;font:14px/1.7 system-ui,"Microsoft YaHei",sans-serif}
+header{padding:26px 20px 10px;max-width:900px;margin:0 auto}
+h1{margin:0;font-size:23px;color:#1f3a3c} .sub{color:#7d8f8a;font-size:13px;margin:6px 0 14px}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+input{flex:1;min-width:180px;padding:10px 12px;border:1px solid #dde5dd;border-radius:10px;background:#fff;font-size:14px;outline:none}
+button{padding:9px 13px;border:1px solid #dde5dd;border-radius:10px;background:#fff;color:#3f6f5a;font-size:13px;cursor:pointer}
+button.on{background:#e6f0e8;border-color:#bcd4c2}
+.wrap{max-width:900px;margin:0 auto;padding:0 20px 40px}
+.stats{color:#7d8f8a;font-size:12px;margin:0 0 12px}
+.grid{display:grid;gap:10px}
+.card{background:#fff;border:1px solid #e5eae4;border-radius:13px;padding:13px 14px;box-shadow:0 3px 10px rgba(80,100,90,.04)}
+.card.dynamic{border-color:#e8d7a8;background:#fffdf6}
+.top{display:flex;align-items:center;gap:8px} .idx{color:#a8bfae;font-size:12px;font-weight:700}
+h3{margin:0;font-size:16px;color:#1f3a3c;font-weight:700;flex:1}
+.pill{font-size:12px;color:#2f6f5a;background:#e9f2ea;border-radius:20px;padding:2px 9px;white-space:nowrap}
+.pill.pd{color:#8a6418;background:#fbf1d8}
+.desc{margin:7px 0 3px;color:#526466;font-size:13px} .code{margin:0;color:#7d8f8a;font-size:12px}
+b{color:#3f6f5a}
+</style>
+<header><h1>技能概率整理</h1><div class="sub">技能描述含“概率”共 222 条 · 固定 215 条 · 动态 7 条</div>
+<div class="tools"><input id="q" placeholder="搜索技能名 / 描述 / 备注"><button class="on" data-f="all">全部</button><button data-f="fixed">固定</button><button data-f="dynamic">动态</button></div>
+<div class="stats" id="stats">显示 222 条</div></header>
+<div class="wrap"><div class="grid" id="grid"><article class="card " data-text="自然力量 30%概率令目标麻痹 描述固定值">
+<div class="top"><span class="idx">001</span><h3>自然力量</h3><span class="pill ">30%</span></div>
+<p class="desc">30%概率令目标麻痹</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="风影拳 20%概率令目标混乱 描述固定值">
+<div class="top"><span class="idx">002</span><h3>风影拳</h3><span class="pill ">20%</span></div>
+<p class="desc">20%概率令目标混乱</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="麻痹一击 30%概率令目标麻痹 描述固定值">
+<div class="top"><span class="idx">003</span><h3>麻痹一击</h3><span class="pill ">30%</span></div>
+<p class="desc">30%概率令目标麻痹</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="醉意连击 1回合内攻击对方单体4~7次，每次攻击均有5%概率令对方睡眠 描述固定值">
+<div class="top"><span class="idx">004</span><h3>醉意连击</h3><span class="pill ">5%</span></div>
+<p class="desc">1回合内攻击对方单体4~7次，每次攻击均有5%概率令对方睡眠</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="辟邪 命中后20%概率降低目标攻击、防御各1级 描述固定值">
+<div class="top"><span class="idx">005</span><h3>辟邪</h3><span class="pill ">20%</span></div>
+<p class="desc">命中后20%概率降低目标攻击、防御各1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="虚张声势 50%概率削弱目标命中1级 描述固定值">
+<div class="top"><span class="idx">006</span><h3>虚张声势</h3><span class="pill ">50%</span></div>
+<p class="desc">50%概率削弱目标命中1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="驱魔 命中后20%概率降低目标特攻和特防1级 描述固定值">
+<div class="top"><span class="idx">007</span><h3>驱魔</h3><span class="pill ">20%</span></div>
+<p class="desc">命中后20%概率降低目标特攻和特防1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="七十二变 75%概率提升自身双防、闪避各1级，否则扣除自身50点体力值 描述固定值">
+<div class="top"><span class="idx">008</span><h3>七十二变</h3><span class="pill ">75%</span></div>
+<p class="desc">75%概率提升自身双防、闪避各1级，否则扣除自身50点体力值</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="奥特射线 15%概率令目标害怕 描述固定值">
+<div class="top"><span class="idx">009</span><h3>奥特射线</h3><span class="pill ">15%</span></div>
+<p class="desc">15%概率令目标害怕</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="葵花点穴手 15%概率造成3倍伤害 描述固定值">
+<div class="top"><span class="idx">010</span><h3>葵花点穴手</h3><span class="pill ">15%</span></div>
+<p class="desc">15%概率造成3倍伤害</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="鸟神降临 蓄力1回合再攻击目标，容易暴击且30%概率令目标害怕 描述固定值">
+<div class="top"><span class="idx">011</span><h3>鸟神降临</h3><span class="pill ">30%</span></div>
+<p class="desc">蓄力1回合再攻击目标，容易暴击且30%概率令目标害怕</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="斩击 10%概率提升全属性1级 描述固定值">
+<div class="top"><span class="idx">012</span><h3>斩击</h3><span class="pill ">10%</span></div>
+<p class="desc">10%概率提升全属性1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="星辰力量 20%概率令目标麻痹 描述固定值">
+<div class="top"><span class="idx">013</span><h3>星辰力量</h3><span class="pill ">20%</span></div>
+<p class="desc">20%概率令目标麻痹</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="星辰爆破 50%概率提升自身双攻1级 描述固定值">
+<div class="top"><span class="idx">014</span><h3>星辰爆破</h3><span class="pill ">50%</span></div>
+<p class="desc">50%概率提升自身双攻1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card dynamic" data-text="星光奥义 一定概率秒杀等级小于等于自身的目标；对部分boss无效 等级判定，随机5~13；对boss无效，非固定百分比">
+<div class="top"><span class="idx">015</span><h3>星光奥义</h3><span class="pill pd">动态</span></div>
+<p class="desc">一定概率秒杀等级小于等于自身的目标；对部分BOSS无效</p>
+<p class="code"><b>代码：</b>等级判定，随机5~13；对BOSS无效，非固定百分比</p></article><article class="card " data-text="风暴盛宴 1回合内攻击对方单体4-9次，每次攻击有10%概率削弱对方特防等级1级，每次暴击将伤害的40%转化为体力值 描述固定值">
+<div class="top"><span class="idx">016</span><h3>风暴盛宴</h3><span class="pill ">10% / 40%</span></div>
+<p class="desc">1回合内攻击对方单体4-9次，每次攻击有10%概率削弱对方特防等级1级，每次暴击将伤害的40%转化为体力值</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="地神震怒 10%概率降低目标特防1级 描述固定值">
+<div class="top"><span class="idx">017</span><h3>地神震怒</h3><span class="pill ">10%</span></div>
+<p class="desc">10%概率降低目标特防1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="大地之力 10%概率提升自身全属性1级 描述固定值">
+<div class="top"><span class="idx">018</span><h3>大地之力</h3><span class="pill ">10%</span></div>
+<p class="desc">10%概率提升自身全属性1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="数码旋风 10%概率提升全属性1级 描述固定值">
+<div class="top"><span class="idx">019</span><h3>数码旋风</h3><span class="pill ">10%</span></div>
+<p class="desc">10%概率提升全属性1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="数码球 20%概率削弱目标特防1级 描述固定值">
+<div class="top"><span class="idx">020</span><h3>数码球</h3><span class="pill ">20%</span></div>
+<p class="desc">20%概率削弱目标特防1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card dynamic" data-text="清空回收站 一定概率秒杀等级小于等于自身的目标 等级判定，随机5~13；对boss无效，非固定百分比">
+<div class="top"><span class="idx">021</span><h3>清空回收站</h3><span class="pill pd">动态</span></div>
+<p class="desc">一定概率秒杀等级小于等于自身的目标</p>
+<p class="code"><b>代码：</b>等级判定，随机5~13；对BOSS无效，非固定百分比</p></article><article class="card " data-text="机械撞击 30%概率令目标害怕 描述固定值">
+<div class="top"><span class="idx">022</span><h3>机械撞击</h3><span class="pill ">30%</span></div>
+<p class="desc">30%概率令目标害怕</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="流星拳 使用后20%概率提升自身攻击1级 描述固定值">
+<div class="top"><span class="idx">023</span><h3>流星拳</h3><span class="pill ">20%</span></div>
+<p class="desc">使用后20%概率提升自身攻击1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="零式·爆破 10%概率削弱目标全属性1级 描述固定值">
+<div class="top"><span class="idx">024</span><h3>零式·爆破</h3><span class="pill ">10%</span></div>
+<p class="desc">10%概率削弱目标全属性1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="烈火强拥 10%概率令目标烧伤，解除自身冻伤状态 描述固定值">
+<div class="top"><span class="idx">025</span><h3>烈火强拥</h3><span class="pill ">10%</span></div>
+<p class="desc">10%概率令目标烧伤，解除自身冻伤状态</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="火焰牙 10%概率令目标害怕或烧伤 描述固定值">
+<div class="top"><span class="idx">026</span><h3>火焰牙</h3><span class="pill ">10%</span></div>
+<p class="desc">10%概率令目标害怕或烧伤</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="烈火拳 10%概率令目标烧伤 描述固定值">
+<div class="top"><span class="idx">027</span><h3>烈火拳</h3><span class="pill ">10%</span></div>
+<p class="desc">10%概率令目标烧伤</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="火云 30%概率令目标烧伤 描述固定值">
+<div class="top"><span class="idx">028</span><h3>火云</h3><span class="pill ">30%</span></div>
+<p class="desc">30%概率令目标烧伤</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="修罗流星 先发，攻击对方单体，30%概率令对方烧伤，命中则本回合受到伤害减半 描述固定值">
+<div class="top"><span class="idx">029</span><h3>修罗流星</h3><span class="pill ">30%</span></div>
+<p class="desc">先发，攻击对方单体，30%概率令对方烧伤，命中则本回合受到伤害减半</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="天堂圣焰 攻击对方单体，30%概率削弱对方特防等级1级，30%概率令对方烧伤 描述固定值">
+<div class="top"><span class="idx">030</span><h3>天堂圣焰</h3><span class="pill ">30%</span></div>
+<p class="desc">攻击对方单体，30%概率削弱对方特防等级1级，30%概率令对方烧伤</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="狂龙烈焰 攻击对方全场，10%令目标害怕，10%概率令目标睡眠 描述固定值">
+<div class="top"><span class="idx">031</span><h3>狂龙烈焰</h3><span class="pill ">10%</span></div>
+<p class="desc">攻击对方全场，10%令目标害怕，10%概率令目标睡眠</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="燃魂劫火 先发；80%概率令对方单体烧伤，对方每受到烧伤伤害1次，就提升自己命中和速度等级各1级 描述固定值">
+<div class="top"><span class="idx">032</span><h3>燃魂劫火</h3><span class="pill ">80%</span></div>
+<p class="desc">先发；80%概率令对方单体烧伤，对方每受到烧伤伤害1次，就提升自己命中和速度等级各1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="激流葬 10%概率降低目标速度1级 描述固定值">
+<div class="top"><span class="idx">033</span><h3>激流葬</h3><span class="pill ">10%</span></div>
+<p class="desc">10%概率降低目标速度1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="混沌海流 攻击敌方全场，30%概率降低对手命中1级 描述固定值">
+<div class="top"><span class="idx">034</span><h3>混沌海流</h3><span class="pill ">30%</span></div>
+<p class="desc">攻击敌方全场，30%概率降低对手命中1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="蔽日水弹 命中后50%概率降低目标命中1级 描述固定值">
+<div class="top"><span class="idx">035</span><h3>蔽日水弹</h3><span class="pill ">50%</span></div>
+<p class="desc">命中后50%概率降低目标命中1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="腐蚀之种 40%概率削弱目标特防2级 描述固定值">
+<div class="top"><span class="idx">036</span><h3>腐蚀之种</h3><span class="pill ">40%</span></div>
+<p class="desc">40%概率削弱目标特防2级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="绿野仙踪 20%概率提高闪避1级 描述固定值">
+<div class="top"><span class="idx">037</span><h3>绿野仙踪</h3><span class="pill ">20%</span></div>
+<p class="desc">20%概率提高闪避1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="雷光闪 70%概率提升特攻1级 描述固定值">
+<div class="top"><span class="idx">038</span><h3>雷光闪</h3><span class="pill ">70%</span></div>
+<p class="desc">70%概率提升特攻1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="闪电 10%概率令目标麻痹 描述固定值">
+<div class="top"><span class="idx">039</span><h3>闪电</h3><span class="pill ">10%</span></div>
+<p class="desc">10%概率令目标麻痹</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="雷劈 30%概率令目标麻痹 描述固定值">
+<div class="top"><span class="idx">040</span><h3>雷劈</h3><span class="pill ">30%</span></div>
+<p class="desc">30%概率令目标麻痹</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="电闪雷鸣 10%概率令目标麻痹 描述固定值">
+<div class="top"><span class="idx">041</span><h3>电闪雷鸣</h3><span class="pill ">10%</span></div>
+<p class="desc">10%概率令目标麻痹</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="连锁闪电 15%概率令目标麻痹 描述固定值">
+<div class="top"><span class="idx">042</span><h3>连锁闪电</h3><span class="pill ">15%</span></div>
+<p class="desc">15%概率令目标麻痹</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="新星 创造多个闪电新星攻击目标4~6次，每次有10%概率令目标麻痹 描述固定值">
+<div class="top"><span class="idx">043</span><h3>新星</h3><span class="pill ">10%</span></div>
+<p class="desc">创造多个闪电新星攻击目标4~6次，每次有10%概率令目标麻痹</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="十万伏特 50%概率令目标麻痹，次回合自身无法行动 描述固定值">
+<div class="top"><span class="idx">044</span><h3>十万伏特</h3><span class="pill ">50%</span></div>
+<p class="desc">50%概率令目标麻痹，次回合自身无法行动</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="百万伏特 30%概率令目标麻痹，次回合自身无法行动 描述固定值">
+<div class="top"><span class="idx">045</span><h3>百万伏特</h3><span class="pill ">30%</span></div>
+<p class="desc">30%概率令目标麻痹，次回合自身无法行动</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="千万伏特 10%概率令目标麻痹，次回合自身无法行动 描述固定值">
+<div class="top"><span class="idx">046</span><h3>千万伏特</h3><span class="pill ">10%</span></div>
+<p class="desc">10%概率令目标麻痹，次回合自身无法行动</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="思念头槌 20%概率令对手害怕 描述固定值">
+<div class="top"><span class="idx">047</span><h3>思念头槌</h3><span class="pill ">20%</span></div>
+<p class="desc">20%概率令对手害怕</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="寒冰环 10%概率令目标冰冻 描述固定值">
+<div class="top"><span class="idx">048</span><h3>寒冰环</h3><span class="pill ">10%</span></div>
+<p class="desc">10%概率令目标冰冻</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="冰霜冻结 50%概率令对方单体冰冻 描述固定值">
+<div class="top"><span class="idx">049</span><h3>冰霜冻结</h3><span class="pill ">50%</span></div>
+<p class="desc">50%概率令对方单体冰冻</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="寒气侵袭 攻击对方全体，20%概率令对方冰冻 描述固定值">
+<div class="top"><span class="idx">050</span><h3>寒气侵袭</h3><span class="pill ">20%</span></div>
+<p class="desc">攻击对方全体，20%概率令对方冰冻</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="霜冻牙 10%概率令目标冻伤或害怕 描述固定值">
+<div class="top"><span class="idx">051</span><h3>霜冻牙</h3><span class="pill ">10%</span></div>
+<p class="desc">10%概率令目标冻伤或害怕</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="急冻寒流 10%概率令目标冻伤 描述固定值">
+<div class="top"><span class="idx">052</span><h3>急冻寒流</h3><span class="pill ">10%</span></div>
+<p class="desc">10%概率令目标冻伤</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="冰瀑寒花 10%概率令目标冻伤 描述固定值">
+<div class="top"><span class="idx">053</span><h3>冰瀑寒花</h3><span class="pill ">10%</span></div>
+<p class="desc">10%概率令目标冻伤</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card dynamic" data-text="霜之哀伤 一定概率秒杀等级小于等于自己的目标 等级判定，随机5~13；对boss无效，非固定百分比">
+<div class="top"><span class="idx">054</span><h3>霜之哀伤</h3><span class="pill pd">动态</span></div>
+<p class="desc">一定概率秒杀等级小于等于自己的目标</p>
+<p class="code"><b>代码：</b>等级判定，随机5~13；对BOSS无效，非固定百分比</p></article><article class="card " data-text="弱化极光 10%概率削弱目标攻击1级 描述固定值">
+<div class="top"><span class="idx">055</span><h3>弱化极光</h3><span class="pill ">10%</span></div>
+<p class="desc">10%概率削弱目标攻击1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="寒冰暴弹 10%概率令目标冻伤，容易暴击 描述固定值">
+<div class="top"><span class="idx">056</span><h3>寒冰暴弹</h3><span class="pill ">10%</span></div>
+<p class="desc">10%概率令目标冻伤，容易暴击</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="海洋风暴 20%概率提升自己全属性等级1级 描述固定值">
+<div class="top"><span class="idx">057</span><h3>海洋风暴</h3><span class="pill ">20%</span></div>
+<p class="desc">20%概率提升自己全属性等级1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="升龙波 20%概率令目标害怕 描述固定值">
+<div class="top"><span class="idx">058</span><h3>升龙波</h3><span class="pill ">20%</span></div>
+<p class="desc">20%概率令目标害怕</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="上古气息 30%概率令目标麻痹 描述固定值">
+<div class="top"><span class="idx">059</span><h3>上古气息</h3><span class="pill ">30%</span></div>
+<p class="desc">30%概率令目标麻痹</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="天狗噬 20%概率令目标害怕 描述固定值">
+<div class="top"><span class="idx">060</span><h3>天狗噬</h3><span class="pill ">20%</span></div>
+<p class="desc">20%概率令目标害怕</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="战武遗魂 提升自己全属性1级，30%概率下回合自己停止行动 描述固定值">
+<div class="top"><span class="idx">061</span><h3>战武遗魂</h3><span class="pill ">30%</span></div>
+<p class="desc">提升自己全属性1级，30%概率下回合自己停止行动</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="战无落日 攻击对方单体，40％概率令对方混乱，并将伤害值的30％转化来回复自己的体力值 描述固定值">
+<div class="top"><span class="idx">062</span><h3>战无落日</h3><span class="pill ">40% / 30%</span></div>
+<p class="desc">攻击对方单体，40％概率令对方混乱，并将伤害值的30％转化来回复自己的体力值</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="神武噬月 攻击对方单体，30%概率令对方害怕，并将伤害值的30%转化来回复自己的体力值 描述固定值">
+<div class="top"><span class="idx">063</span><h3>神武噬月</h3><span class="pill ">30%</span></div>
+<p class="desc">攻击对方单体，30%概率令对方害怕，并将伤害值的30%转化来回复自己的体力值</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="落日吞天 攻击对方单体，削弱对方全属性1级并束缚对方2~5回合，25%概率下回合自己停止行动 描述固定值">
+<div class="top"><span class="idx">064</span><h3>落日吞天</h3><span class="pill ">25%</span></div>
+<p class="desc">攻击对方单体，削弱对方全属性1级并束缚对方2~5回合，25%概率下回合自己停止行动</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="噬月啸天 攻击对方单体，60%概率削弱对方全属性1级，30%概率令对方害怕 描述固定值">
+<div class="top"><span class="idx">065</span><h3>噬月啸天</h3><span class="pill ">60% / 30%</span></div>
+<p class="desc">攻击对方单体，60%概率削弱对方全属性1级，30%概率令对方害怕</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="见龙在田 50%概率自己免受特殊攻击造成的伤害，持续5回合，不能和技能“飞龙在天”效果同时存在 描述固定值">
+<div class="top"><span class="idx">066</span><h3>见龙在田</h3><span class="pill ">50%</span></div>
+<p class="desc">50%概率自己免受特殊攻击造成的伤害，持续5回合，不能和技能“飞龙在天”效果同时存在</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="飞龙在天 50%概率自己免受普通攻击造成的伤害，持续5回合，不能和技能“见龙在田”效果同时存在 描述固定值">
+<div class="top"><span class="idx">067</span><h3>飞龙在天</h3><span class="pill ">50%</span></div>
+<p class="desc">50%概率自己免受普通攻击造成的伤害，持续5回合，不能和技能“见龙在田”效果同时存在</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="神龙摆尾 攻击对方单体，20%概率提升自己全属性1级 描述固定值">
+<div class="top"><span class="idx">068</span><h3>神龙摆尾</h3><span class="pill ">20%</span></div>
+<p class="desc">攻击对方单体，20%概率提升自己全属性1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="苍雷 先发，攻击对方单体，40%概率清空对方提升的能力等级，命中后3回合内自身属性无法被削弱 描述固定值">
+<div class="top"><span class="idx">069</span><h3>苍雷</h3><span class="pill ">40%</span></div>
+<p class="desc">先发，攻击对方单体，40%概率清空对方提升的能力等级，命中后3回合内自身属性无法被削弱</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="玄灵甲 先发，使用后3回合内受伤减半；每次受到伤害有50%概率削弱攻击者全属性1级，不可叠加使用 描述固定值">
+<div class="top"><span class="idx">070</span><h3>玄灵甲</h3><span class="pill ">50%</span></div>
+<p class="desc">先发，使用后3回合内受伤减半；每次受到伤害有50%概率削弱攻击者全属性1级，不可叠加使用</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="灵之逆转 先发；30%概率复制目标的增益等级，之后必定清除目标所有增益属性 描述固定值">
+<div class="top"><span class="idx">071</span><h3>灵之逆转</h3><span class="pill ">30%</span></div>
+<p class="desc">先发；30%概率复制目标的增益等级，之后必定清除目标所有增益属性</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="暗射魔影 20%概率降低目标防御1级 描述固定值">
+<div class="top"><span class="idx">072</span><h3>暗射魔影</h3><span class="pill ">20%</span></div>
+<p class="desc">20%概率降低目标防御1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="恶之波动 20%概率令目标害怕 描述固定值">
+<div class="top"><span class="idx">073</span><h3>恶之波动</h3><span class="pill ">20%</span></div>
+<p class="desc">20%概率令目标害怕</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="闇魔闪 创造4~6个魔刃闪攻击目标，每个魔刃闪有10%概率令对手害怕 描述固定值">
+<div class="top"><span class="idx">074</span><h3>闇魔闪</h3><span class="pill ">10%</span></div>
+<p class="desc">创造4~6个魔刃闪攻击目标，每个魔刃闪有10%概率令对手害怕</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="虚空破 攻击对方全场，10%令目标害怕，10%概率令目标睡眠 描述固定值">
+<div class="top"><span class="idx">075</span><h3>虚空破</h3><span class="pill ">10%</span></div>
+<p class="desc">攻击对方全场，10%令目标害怕，10%概率令目标睡眠</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="黑暗波动 攻击对方全体，对方每个目标均有15%概率害怕，15%概率麻痹 描述固定值">
+<div class="top"><span class="idx">076</span><h3>黑暗波动</h3><span class="pill ">15%</span></div>
+<p class="desc">攻击对方全体，对方每个目标均有15%概率害怕，15%概率麻痹</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="无尽黑洞 先发，重置双方提升的能力等级，50%概率令对方当回合攻击难以命中 描述固定值">
+<div class="top"><span class="idx">077</span><h3>无尽黑洞</h3><span class="pill ">50%</span></div>
+<p class="desc">先发，重置双方提升的能力等级，50%概率令对方当回合攻击难以命中</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card dynamic" data-text="噩梦咒 攻击对方单体，一定概率令对方混乱和束缚2回合，命中等级越高，成功率越高 基础10%，命中等级越高成功率越高">
+<div class="top"><span class="idx">078</span><h3>噩梦咒</h3><span class="pill pd">动态</span></div>
+<p class="desc">攻击对方单体，一定概率令对方混乱和束缚2回合，命中等级越高，成功率越高</p>
+<p class="code"><b>代码：</b>基础10%，命中等级越高成功率越高</p></article><article class="card " data-text="暗之铁拳 削弱对方单体攻击等级1级，10%概率令目标害怕 描述固定值">
+<div class="top"><span class="idx">079</span><h3>暗之铁拳</h3><span class="pill ">10%</span></div>
+<p class="desc">削弱对方单体攻击等级1级，10%概率令目标害怕</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="无尽恐惧 攻击对方单体，25%概率令对方害怕，若暴击则将伤害的一半来回复自己并降低对方全属性1级 描述固定值">
+<div class="top"><span class="idx">080</span><h3>无尽恐惧</h3><span class="pill ">25%</span></div>
+<p class="desc">攻击对方单体，25%概率令对方害怕，若暴击则将伤害的一半来回复自己并降低对方全属性1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="烈阳净化 20%概率清空目标增益等级 描述固定值">
+<div class="top"><span class="idx">081</span><h3>烈阳净化</h3><span class="pill ">20%</span></div>
+<p class="desc">20%概率清空目标增益等级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="眩晕之光 15%概率降低目标命中1级 描述固定值">
+<div class="top"><span class="idx">082</span><h3>眩晕之光</h3><span class="pill ">15%</span></div>
+<p class="desc">15%概率降低目标命中1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="星光漫天 攻击敌方全场，10%概率降低目标命中1级 描述固定值">
+<div class="top"><span class="idx">083</span><h3>星光漫天</h3><span class="pill ">10%</span></div>
+<p class="desc">攻击敌方全场，10%概率降低目标命中1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="修罗裂空破 必定束缚对手5回合，40%概率清空对方增益能力效果 描述固定值">
+<div class="top"><span class="idx">084</span><h3>修罗裂空破</h3><span class="pill ">40%</span></div>
+<p class="desc">必定束缚对手5回合，40%概率清空对方增益能力效果</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="天地无极 30%概率令对方单体麻痹，并将伤害值的25%转化来回复自己 描述固定值">
+<div class="top"><span class="idx">085</span><h3>天地无极</h3><span class="pill ">30% / 25%</span></div>
+<p class="desc">30%概率令对方单体麻痹，并将伤害值的25%转化来回复自己</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="腾云 50%概率降低目标命中1级 描述固定值">
+<div class="top"><span class="idx">086</span><h3>腾云</h3><span class="pill ">50%</span></div>
+<p class="desc">50%概率降低目标命中1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="龙破甲 75%概率降低对方防御1级 描述固定值">
+<div class="top"><span class="idx">087</span><h3>龙破甲</h3><span class="pill ">75%</span></div>
+<p class="desc">75%概率降低对方防御1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="龙噬灵 75%概率降低对方特防1级 描述固定值">
+<div class="top"><span class="idx">088</span><h3>龙噬灵</h3><span class="pill ">75%</span></div>
+<p class="desc">75%概率降低对方特防1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="双龙集光咒 攻击对方单体，30%概率威力提升至1.5倍，10%概率威力提升至2倍 描述固定值">
+<div class="top"><span class="idx">089</span><h3>双龙集光咒</h3><span class="pill ">30% / 10%</span></div>
+<p class="desc">攻击对方单体，30%概率威力提升至1.5倍，10%概率威力提升至2倍</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="弦月之斩 攻击对方单体，并将伤害值的30%转化来回复自己，对方特防等级越低，令对方麻痹概率越高 描述固定值">
+<div class="top"><span class="idx">090</span><h3>弦月之斩</h3><span class="pill ">30%</span></div>
+<p class="desc">攻击对方单体，并将伤害值的30%转化来回复自己，对方特防等级越低，令对方麻痹概率越高</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="冷月 50%概率削弱对方单体防御等级1级 描述固定值">
+<div class="top"><span class="idx">091</span><h3>冷月</h3><span class="pill ">50%</span></div>
+<p class="desc">50%概率削弱对方单体防御等级1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="卷灵击 攻击对方单体，20%概率令对方睡眠，20%概率令对方混乱 描述固定值">
+<div class="top"><span class="idx">092</span><h3>卷灵击</h3><span class="pill ">20%</span></div>
+<p class="desc">攻击对方单体，20%概率令对方睡眠，20%概率令对方混乱</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="天堂契约 降低对方防御，闪避和速度等级1级，30%概率令对方害怕且削弱效果翻倍 描述固定值">
+<div class="top"><span class="idx">093</span><h3>天堂契约</h3><span class="pill ">30%</span></div>
+<p class="desc">降低对方防御，闪避和速度等级1级，30%概率令对方害怕且削弱效果翻倍</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="圣灵噬魂 75%概率削弱对方单体特防等级1级 描述固定值">
+<div class="top"><span class="idx">094</span><h3>圣灵噬魂</h3><span class="pill ">75%</span></div>
+<p class="desc">75%概率削弱对方单体特防等级1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="炼狱裁决 攻击对方单体，20%概率降低对方全属性等级1级 描述固定值">
+<div class="top"><span class="idx">095</span><h3>炼狱裁决</h3><span class="pill ">20%</span></div>
+<p class="desc">攻击对方单体，20%概率降低对方全属性等级1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="帝王翔龙刃 后发，攻击对方单体，若本回合未受到攻击则威力翻倍，25%概率提升自己全属性1级 描述固定值">
+<div class="top"><span class="idx">096</span><h3>帝王翔龙刃</h3><span class="pill ">25%</span></div>
+<p class="desc">后发，攻击对方单体，若本回合未受到攻击则威力翻倍，25%概率提升自己全属性1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="亢龙无悔 先发；连续攻击对方单体3回合，每回合威力增加75，每回合末均有20%概率令自己混乱 描述固定值">
+<div class="top"><span class="idx">097</span><h3>亢龙无悔</h3><span class="pill ">20%</span></div>
+<p class="desc">先发；连续攻击对方单体3回合，每回合威力增加75，每回合末均有20%概率令自己混乱</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="冰封三界 攻击对方单体，无视对方特防，自己最大体力值越高则造成伤害越大，30%概率令对方冰冻 描述固定值">
+<div class="top"><span class="idx">098</span><h3>冰封三界</h3><span class="pill ">30%</span></div>
+<p class="desc">攻击对方单体，无视对方特防，自己最大体力值越高则造成伤害越大，30%概率令对方冰冻</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="爆裂疾风弹 1回合内攻击对方4-8次，每次攻击都有10%概率令对方束缚 描述固定值">
+<div class="top"><span class="idx">099</span><h3>爆裂疾风弹</h3><span class="pill ">10%</span></div>
+<p class="desc">1回合内攻击对方4-8次，每次攻击都有10%概率令对方束缚</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="数据改造 40%概率削弱对方单体攻击和特攻的等级各1级 描述固定值">
+<div class="top"><span class="idx">100</span><h3>数据改造</h3><span class="pill ">40%</span></div>
+<p class="desc">40%概率削弱对方单体攻击和特攻的等级各1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="绝对防御 先发；每次受到伤害时，60%概率削弱对方攻击和特攻等级各1级，持续3回合 描述固定值">
+<div class="top"><span class="idx">101</span><h3>绝对防御</h3><span class="pill ">60%</span></div>
+<p class="desc">先发；每次受到伤害时，60%概率削弱对方攻击和特攻等级各1级，持续3回合</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="狂击 先发；50%概率令对方单体混乱1回合 描述固定值">
+<div class="top"><span class="idx">102</span><h3>狂击</h3><span class="pill ">50%</span></div>
+<p class="desc">先发；50%概率令对方单体混乱1回合</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="帝皇能量炮 攻击对方单体，30%概率提升自己攻击和速度等级1级，暴击则将伤害值的50%转化来回复自己体力值 描述固定值">
+<div class="top"><span class="idx">103</span><h3>帝皇能量炮</h3><span class="pill ">30% / 50%</span></div>
+<p class="desc">攻击对方单体，30%概率提升自己攻击和速度等级1级，暴击则将伤害值的50%转化来回复自己体力值</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="龙皇制裁 攻击对方单体5~10次，每次攻击有6%概率降低对方全属性等级1级，6%概率提升自身暴击等级1级 描述固定值">
+<div class="top"><span class="idx">104</span><h3>龙皇制裁</h3><span class="pill ">6%</span></div>
+<p class="desc">攻击对方单体5~10次，每次攻击有6%概率降低对方全属性等级1级，6%概率提升自身暴击等级1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="傲世龙啸 提升自己全属性1级，回合末有30%概率额外提升自己攻击等级1级，降低自己速度等级1级 描述固定值">
+<div class="top"><span class="idx">105</span><h3>傲世龙啸</h3><span class="pill ">30%</span></div>
+<p class="desc">提升自己全属性1级，回合末有30%概率额外提升自己攻击等级1级，降低自己速度等级1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="龙神霸绝击 1回合内攻击对方单体4~10次，每次攻击都有5%概率削弱对方全属性1级 描述固定值">
+<div class="top"><span class="idx">106</span><h3>龙神霸绝击</h3><span class="pill ">5%</span></div>
+<p class="desc">1回合内攻击对方单体4~10次，每次攻击都有5%概率削弱对方全属性1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="龙啸九天 提升自己全属性1级，50%概率扣除自己100体力值 描述固定值">
+<div class="top"><span class="idx">107</span><h3>龙啸九天</h3><span class="pill ">50%</span></div>
+<p class="desc">提升自己全属性1级，50%概率扣除自己100体力值</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="瞬灵逆转 先发，必定命中，30%概率复制对方提升的属性能力等级加给自己，之后必定清除对方提升的属性能力等级 描述固定值">
+<div class="top"><span class="idx">108</span><h3>瞬灵逆转</h3><span class="pill ">30%</span></div>
+<p class="desc">先发，必定命中，30%概率复制对方提升的属性能力等级加给自己，之后必定清除对方提升的属性能力等级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="追云逐电 攻击对方单体，30%概率提升自己攻击和速度等级1级 描述固定值">
+<div class="top"><span class="idx">109</span><h3>追云逐电</h3><span class="pill ">30%</span></div>
+<p class="desc">攻击对方单体，30%概率提升自己攻击和速度等级1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="玄雷甲 先发，使用后受到伤害则减半，每次受到伤害都有50%概率削弱对方全属性1级，20%概率令对方麻痹，持续3回合，不可叠加使用 描述固定值">
+<div class="top"><span class="idx">110</span><h3>玄雷甲</h3><span class="pill ">50% / 20%</span></div>
+<p class="desc">先发，使用后受到伤害则减半，每次受到伤害都有50%概率削弱对方全属性1级，20%概率令对方麻痹，持续3回合，不可叠加使用</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="虎咆 攻击对方单体，35%概率削弱对方单体防御1级；若自己速度快过对方，命中则100%削弱对方单体防御1级 描述固定值">
+<div class="top"><span class="idx">111</span><h3>虎咆</h3><span class="pill ">35% / 100%</span></div>
+<p class="desc">攻击对方单体，35%概率削弱对方单体防御1级；若自己速度快过对方，命中则100%削弱对方单体防御1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="古阳之力 先发，扣除自己200点体力值并提升自己全属性等级1级，使用后2回合末均有一定概率回复200点体力值。 阳炎圣域中保护自己属性等级2回合不被削弱 代码随机[0,30]判定">
+<div class="top"><span class="idx">112</span><h3>古阳之力</h3><span class="pill ">30%</span></div>
+<p class="desc">先发，扣除自己200点体力值并提升自己全属性等级1级，使用后2回合末均有一定概率回复200点体力值。 阳炎圣域中保护自己属性等级2回合不被削弱</p>
+<p class="code"><b>代码：</b>代码随机[0,30]判定</p></article><article class="card " data-text="真芒无双 攻击对方单体2-3次，每次攻击有50%概率提升自己特攻和暴击等级1级。 阳炎圣域中命中则必定提升自己特攻和暴击等级1级 描述固定值">
+<div class="top"><span class="idx">113</span><h3>真芒无双</h3><span class="pill ">50%</span></div>
+<p class="desc">攻击对方单体2-3次，每次攻击有50%概率提升自己特攻和暴击等级1级。 阳炎圣域中命中则必定提升自己特攻和暴击等级1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="超钢圣星 攻击对方单体，命中则令对方束缚，40%概率令对方混乱。 阳炎圣域中命中则回复1/4自己最大体力值 描述固定值">
+<div class="top"><span class="idx">114</span><h3>超钢圣星</h3><span class="pill ">40%</span></div>
+<p class="desc">攻击对方单体，命中则令对方束缚，40%概率令对方混乱。 阳炎圣域中命中则回复1/4自己最大体力值</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="王之降临 攻击对方单体，25%概率令对方害怕 描述固定值">
+<div class="top"><span class="idx">115</span><h3>王之降临</h3><span class="pill ">25%</span></div>
+<p class="desc">攻击对方单体，25%概率令对方害怕</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="王之剑 攻击对方单体，命中则50%概率提升自己攻击和命中等级1级 描述固定值">
+<div class="top"><span class="idx">116</span><h3>王之剑</h3><span class="pill ">50%</span></div>
+<p class="desc">攻击对方单体，命中则50%概率提升自己攻击和命中等级1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="天·斩 命中20%概率令对方停止行动2回合，每次使用概率提升10%，令对方停止行动后概率重置 君芒圣域中每次使用概率提升15% 基础20%，每次使用+10%；君芒圣域每次+15%">
+<div class="top"><span class="idx">117</span><h3>天·斩</h3><span class="pill ">20% / 10% / 15%</span></div>
+<p class="desc">命中20%概率令对方停止行动2回合，每次使用概率提升10%，令对方停止行动后概率重置 君芒圣域中每次使用概率提升15%</p>
+<p class="code"><b>代码：</b>基础20%，每次使用+10%；君芒圣域每次+15%</p></article><article class="card dynamic" data-text="王·盾 先发，本回合反弹所有伤害，使用越多成功概率越低 君芒圣域中反弹伤害翻倍 反弹成功概率随使用次数/剩余次数变化">
+<div class="top"><span class="idx">118</span><h3>王·盾</h3><span class="pill pd">动态</span></div>
+<p class="desc">先发，本回合反弹所有伤害，使用越多成功概率越低 君芒圣域中反弹伤害翻倍</p>
+<p class="code"><b>代码：</b>反弹成功概率随使用次数/剩余次数变化</p></article><article class="card " data-text="数码激光 先发，攻击对方单体，命中则本回合受到伤害降低50%，50%概率伤害翻倍。 月华圣域中伤害翻倍概率上升至80% 50%；月华圣域提升至80%">
+<div class="top"><span class="idx">119</span><h3>数码激光</h3><span class="pill ">50% / 80%</span></div>
+<p class="desc">先发，攻击对方单体，命中则本回合受到伤害降低50%，50%概率伤害翻倍。 月华圣域中伤害翻倍概率上升至80%</p>
+<p class="code"><b>代码：</b>50%；月华圣域提升至80%</p></article><article class="card " data-text="合金巨炮 攻击对方单体，命中则40%概率令对方害怕，10%概率回复自己1000点体力值。 月华圣域中害怕概率上升至60%，回复概率上升至15% 害怕40%、回血10%；月华圣域60%、15%">
+<div class="top"><span class="idx">120</span><h3>合金巨炮</h3><span class="pill ">40% / 10% / 60% / 15%</span></div>
+<p class="desc">攻击对方单体，命中则40%概率令对方害怕，10%概率回复自己1000点体力值。 月华圣域中害怕概率上升至60%，回复概率上升至15%</p>
+<p class="code"><b>代码：</b>害怕40%、回血10%；月华圣域60%、15%</p></article><article class="card " data-text="傲月之轮 攻击对方单体2-3次，每次攻击有50%概率削弱对方防御和闪避1级。 月华圣域中命中则必定削弱对方防御和闪避1级 描述固定值">
+<div class="top"><span class="idx">121</span><h3>傲月之轮</h3><span class="pill ">50%</span></div>
+<p class="desc">攻击对方单体2-3次，每次攻击有50%概率削弱对方防御和闪避1级。 月华圣域中命中则必定削弱对方防御和闪避1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="幽月之魂 先发，扣除自己200点体力值并提升自己全属性等级1级，使用后2回合末均有一定概率回复200点体力值。 月华圣域中保护自己属性等级2回合不被削弱 代码随机[0,30]判定">
+<div class="top"><span class="idx">122</span><h3>幽月之魂</h3><span class="pill ">30%</span></div>
+<p class="desc">先发，扣除自己200点体力值并提升自己全属性等级1级，使用后2回合末均有一定概率回复200点体力值。 月华圣域中保护自己属性等级2回合不被削弱</p>
+<p class="code"><b>代码：</b>代码随机[0,30]判定</p></article><article class="card " data-text="永夜天堂 先发，必中，降低对方命中、防御、闪避和速度等级1级，40%概率回合末令对方害怕 战王圣域中，对方削弱的属性转化为自己的属性等级 描述固定值">
+<div class="top"><span class="idx">123</span><h3>永夜天堂</h3><span class="pill ">40%</span></div>
+<p class="desc">先发，必中，降低对方命中、防御、闪避和速度等级1级，40%概率回合末令对方害怕 战王圣域中，对方削弱的属性转化为自己的属性等级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="夺魂闪 伤害值的30%转化回复自己，削弱对方双攻和命中1级，若暴击则削弱效果翻倍 战王圣域中，20%概率提升自己全属性1级 描述固定值">
+<div class="top"><span class="idx">124</span><h3>夺魂闪</h3><span class="pill ">30% / 20%</span></div>
+<p class="desc">伤害值的30%转化回复自己，削弱对方双攻和命中1级，若暴击则削弱效果翻倍 战王圣域中，20%概率提升自己全属性1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="煜阳神灭 命中后将伤害值的50%回复自己体力值并有概率令对方麻痹，自己特攻等级越高概率越高 战王圣域中，命中提升自己特攻1-2级 回血50%固定；麻痹概率随自身特攻等级提高">
+<div class="top"><span class="idx">125</span><h3>煜阳神灭</h3><span class="pill ">50%</span></div>
+<p class="desc">命中后将伤害值的50%回复自己体力值并有概率令对方麻痹，自己特攻等级越高概率越高 战王圣域中，命中提升自己特攻1-2级</p>
+<p class="code"><b>代码：</b>回血50%固定；麻痹概率随自身特攻等级提高</p></article><article class="card " data-text="天冕灭 必中，若对方麻痹，则50%概率削弱对方全属性1级 战王圣域中，若本回合未受到伤害则40%概率提升自己全属性1级 描述固定值">
+<div class="top"><span class="idx">126</span><h3>天冕灭</h3><span class="pill ">50% / 40%</span></div>
+<p class="desc">必中，若对方麻痹，则50%概率削弱对方全属性1级 战王圣域中，若本回合未受到伤害则40%概率提升自己全属性1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="傲视天下 提升自己全属性1级，本回合50%概率受到伤害减半 万王圣域中使用后2回合每次受到攻击提升攻击1级 描述固定值">
+<div class="top"><span class="idx">127</span><h3>傲视天下</h3><span class="pill ">50%</span></div>
+<p class="desc">提升自己全属性1级，本回合50%概率受到伤害减半 万王圣域中使用后2回合每次受到攻击提升攻击1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="雷镇山河 攻击对方2-3次，每次命中20%概率麻痹对方 万王圣域中首次命中已被麻痹的目标削弱对方防御数值40% 描述固定值">
+<div class="top"><span class="idx">128</span><h3>雷镇山河</h3><span class="pill ">20% / 40%</span></div>
+<p class="desc">攻击对方2-3次，每次命中20%概率麻痹对方 万王圣域中首次命中已被麻痹的目标削弱对方防御数值40%</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="圣王裁决 后发，50%概率重置对方属性，若本回合未受伤害则逼退对方 万王圣域中成功触发逼退效果则提升自己攻击和暴击2级 描述固定值">
+<div class="top"><span class="idx">129</span><h3>圣王裁决</h3><span class="pill ">50%</span></div>
+<p class="desc">后发，50%概率重置对方属性，若本回合未受伤害则逼退对方 万王圣域中成功触发逼退效果则提升自己攻击和暴击2级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="破邪显正 攻击对方单体5-10次，每次攻击有一定概率令自己的体力值、pp值全满并清空对方所有pp值，体力越低，概率越高 天武圣域中，每次有10%概率随机提升自己攻击，命中，闪避或速度中任意两项等级1级 天武圣域10%固定；主效果清空pp概率随体力降低而提高">
+<div class="top"><span class="idx">130</span><h3>破邪显正</h3><span class="pill ">10%</span></div>
+<p class="desc">攻击对方单体5-10次，每次攻击有一定概率令自己的体力值、PP值全满并清空对方所有PP值，体力越低，概率越高 天武圣域中，每次有10%概率随机提升自己攻击，命中，闪避或速度中任意两项等级1级</p>
+<p class="code"><b>代码：</b>天武圣域10%固定；主效果清空PP概率随体力降低而提高</p></article><article class="card " data-text="战争涡轮 攻击对方单体，一定概率清空对方提升的能力等级，自己血量越少清空对方提升的能力概率越高 圣战圣域中提升自己伤害抵抗能力50%，持续2回合 圣战圣域伤害抵抗50%；清空增益概率随血量降低而提高">
+<div class="top"><span class="idx">131</span><h3>战争涡轮</h3><span class="pill ">50%</span></div>
+<p class="desc">攻击对方单体，一定概率清空对方提升的能力等级，自己血量越少清空对方提升的能力概率越高 圣战圣域中提升自己伤害抵抗能力50%，持续2回合</p>
+<p class="code"><b>代码：</b>圣战圣域伤害抵抗50%；清空增益概率随血量降低而提高</p></article><article class="card " data-text="皇冠之墓 攻击对方单体2-3次，每次攻击有30%概率将对方攻击和命中等级1级转化给自己。 圣战圣域中若击败对方，则提升自己攻击数值15% 描述固定值">
+<div class="top"><span class="idx">132</span><h3>皇冠之墓</h3><span class="pill ">30% / 15%</span></div>
+<p class="desc">攻击对方单体2-3次，每次攻击有30%概率将对方攻击和命中等级1级转化给自己。 圣战圣域中若击败对方，则提升自己攻击数值15%</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="炎魔闪 攻击目标4~10次，每次攻击均有30%概率削弱目标双攻或双防1级 描述固定值">
+<div class="top"><span class="idx">133</span><h3>炎魔闪</h3><span class="pill ">30%</span></div>
+<p class="desc">攻击目标4~10次，每次攻击均有30%概率削弱目标双攻或双防1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="万物感召 命中后随机提升自身2项属性1级，50%概率给目标添加：中毒、衰弱、诅咒、麻痹、寄生中随机1个状态 描述固定值">
+<div class="top"><span class="idx">134</span><h3>万物感召</h3><span class="pill ">50%</span></div>
+<p class="desc">命中后随机提升自身2项属性1级，50%概率给目标添加：中毒、衰弱、诅咒、麻痹、寄生中随机1个状态</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="灭沙瀑葬 10%概率秒杀目标 描述固定值">
+<div class="top"><span class="idx">135</span><h3>灭沙瀑葬</h3><span class="pill ">10%</span></div>
+<p class="desc">10%概率秒杀目标</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="海神浪涛舞 1回合内攻击对方5-8次，每次攻击有10%概率削弱对方攻击和特攻等级1级 描述固定值">
+<div class="top"><span class="idx">136</span><h3>海神浪涛舞</h3><span class="pill ">10%</span></div>
+<p class="desc">1回合内攻击对方5-8次，每次攻击有10%概率削弱对方攻击和特攻等级1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="修罗王极阵 先发，每次受到攻击提升任意2项属性1级并有40%概率保护属性不被削弱，持续4回合 描述固定值">
+<div class="top"><span class="idx">137</span><h3>修罗王极阵</h3><span class="pill ">40%</span></div>
+<p class="desc">先发，每次受到攻击提升任意2项属性1级并有40%概率保护属性不被削弱，持续4回合</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="修罗战神诀 30%概率伤害翻倍并清空对方提升的属性等级 描述固定值">
+<div class="top"><span class="idx">138</span><h3>修罗战神诀</h3><span class="pill ">30%</span></div>
+<p class="desc">30%概率伤害翻倍并清空对方提升的属性等级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="神修斩 攻击对方单体2次，每次攻击有40%概率令对方衰弱 描述固定值">
+<div class="top"><span class="idx">139</span><h3>神修斩</h3><span class="pill ">40%</span></div>
+<p class="desc">攻击对方单体2次，每次攻击有40%概率令对方衰弱</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="★神修斩 攻击对方单体2次，每次攻击有50%概率令对方衰弱，若对方已衰弱则每次命中提升自己攻击和速度1级 描述固定值">
+<div class="top"><span class="idx">140</span><h3>★神修斩</h3><span class="pill ">50%</span></div>
+<p class="desc">攻击对方单体2次，每次攻击有50%概率令对方衰弱，若对方已衰弱则每次命中提升自己攻击和速度1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="★修罗战神诀 必定命中，容易暴击，50%概率伤害翻倍并清空对方提升的属性等级 描述固定值">
+<div class="top"><span class="idx">141</span><h3>★修罗战神诀</h3><span class="pill ">50%</span></div>
+<p class="desc">必定命中，容易暴击，50%概率伤害翻倍并清空对方提升的属性等级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="帝之怒 先发，每次受到攻击降低对方任意2项属性1级并有40%概率令对方混乱或睡眠，持续4回合 描述固定值">
+<div class="top"><span class="idx">142</span><h3>帝之怒</h3><span class="pill ">40%</span></div>
+<p class="desc">先发，每次受到攻击降低对方任意2项属性1级并有40%概率令对方混乱或睡眠，持续4回合</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="双影 提升自己速度、闪避和命中1级，4回合内有35%概率无法被击中 描述固定值">
+<div class="top"><span class="idx">143</span><h3>双影</h3><span class="pill ">35%</span></div>
+<p class="desc">提升自己速度、闪避和命中1级，4回合内有35%概率无法被击中</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="★双影 提升自己特攻、速度、闪避和命中1-2级，4回合内有40%概率无法被击中 描述固定值">
+<div class="top"><span class="idx">144</span><h3>★双影</h3><span class="pill ">40%</span></div>
+<p class="desc">提升自己特攻、速度、闪避和命中1-2级，4回合内有40%概率无法被击中</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="灵神乱舞 攻击对方4次，每次有20%概率令对方混乱 描述固定值">
+<div class="top"><span class="idx">145</span><h3>灵神乱舞</h3><span class="pill ">20%</span></div>
+<p class="desc">攻击对方4次，每次有20%概率令对方混乱</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="天地无光 必中，提升速度1级，20%概率秒杀对方，本回合出手时未受伤害则概率翻倍 描述固定值">
+<div class="top"><span class="idx">146</span><h3>天地无光</h3><span class="pill ">20%</span></div>
+<p class="desc">必中，提升速度1级，20%概率秒杀对方，本回合出手时未受伤害则概率翻倍</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="创圣逆转 先发（+2），必定命中，30%概率复制对方提升的属性等级加给自己，必定清除对方提升的属性等级且本回合无法提升 描述固定值">
+<div class="top"><span class="idx">147</span><h3>创圣逆转</h3><span class="pill ">30%</span></div>
+<p class="desc">先发（+2），必定命中，30%概率复制对方提升的属性等级加给自己，必定清除对方提升的属性等级且本回合无法提升</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="玄龙甲 先发（+2），使用后受到伤害减半，每次受到伤害50%概率削弱对方全属性1级并提升自己攻击1级，持续3回合 描述固定值">
+<div class="top"><span class="idx">148</span><h3>玄龙甲</h3><span class="pill ">50%</span></div>
+<p class="desc">先发（+2），使用后受到伤害减半，每次受到伤害50%概率削弱对方全属性1级并提升自己攻击1级，持续3回合</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="★玄龙甲 先发（+2），使用后受到伤害减半并免疫异常状态，每次受到伤害50%概率削弱对方全属性1级并提升自己攻击1级，持续3回合 描述固定值">
+<div class="top"><span class="idx">149</span><h3>★玄龙甲</h3><span class="pill ">50%</span></div>
+<p class="desc">先发（+2），使用后受到伤害减半并免疫异常状态，每次受到伤害50%概率削弱对方全属性1级并提升自己攻击1级，持续3回合</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="★创圣逆转 先发（+2），必定命中，40%概率复制对方提升的属性等级加给自己，必定清除对方提升的属性等级且2回合无法提升 描述固定值">
+<div class="top"><span class="idx">150</span><h3>★创圣逆转</h3><span class="pill ">40%</span></div>
+<p class="desc">先发（+2），必定命中，40%概率复制对方提升的属性等级加给自己，必定清除对方提升的属性等级且2回合无法提升</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="幻·月读 使用后2回合内，对方有50%概率攻击技能失效 描述固定值">
+<div class="top"><span class="idx">151</span><h3>幻·月读</h3><span class="pill ">50%</span></div>
+<p class="desc">使用后2回合内，对方有50%概率攻击技能失效</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="真寒之噬 伤害值的50%转化回复自己，50%概率伤害翻倍，对方冰冻则转化比例和翻倍概率翻倍。对boss白皇星焰必定造成4倍伤害 描述固定值">
+<div class="top"><span class="idx">152</span><h3>真寒之噬</h3><span class="pill ">50%</span></div>
+<p class="desc">伤害值的50%转化回复自己，50%概率伤害翻倍，对方冰冻则转化比例和翻倍概率翻倍。对BOSS白皇星焰必定造成4倍伤害</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="★蚀骨之锋 先发，清空对方最后使用的技能pp10点，30%概率清空对方所有技能pp值 描述固定值">
+<div class="top"><span class="idx">153</span><h3>★蚀骨之锋</h3><span class="pill ">30%</span></div>
+<p class="desc">先发，清空对方最后使用的技能PP10点，30%概率清空对方所有技能PP值</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="武阳升龙 攻击对方3次，每次命中20%概率削弱对方特防1级、20%概率提升自身特攻1级 描述固定值">
+<div class="top"><span class="idx">154</span><h3>武阳升龙</h3><span class="pill ">20%</span></div>
+<p class="desc">攻击对方3次，每次命中20%概率削弱对方特防1级、20%概率提升自身特攻1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="★武阳升龙 攻击对方3次，每次命中40%概率削弱对方特防1级、40%概率提升自身特攻1级 描述固定值">
+<div class="top"><span class="idx">155</span><h3>★武阳升龙</h3><span class="pill ">40%</span></div>
+<p class="desc">攻击对方3次，每次命中40%概率削弱对方特防1级、40%概率提升自身特攻1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="磁暴领域 先发，对方全场每回合均有50%概率麻痹，持续4回合 描述固定值">
+<div class="top"><span class="idx">156</span><h3>磁暴领域</h3><span class="pill ">50%</span></div>
+<p class="desc">先发，对方全场每回合均有50%概率麻痹，持续4回合</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="十方雷动 伤害的30%转化回复自己，20%概率吸取已麻痹单位500点体力值 描述固定值">
+<div class="top"><span class="idx">157</span><h3>十方雷动</h3><span class="pill ">30% / 20%</span></div>
+<p class="desc">伤害的30%转化回复自己，20%概率吸取已麻痹单位500点体力值</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="天罚之雷 命中50%概率令对方麻痹，对方已麻痹则附加固定伤害200点 描述固定值">
+<div class="top"><span class="idx">158</span><h3>天罚之雷</h3><span class="pill ">50%</span></div>
+<p class="desc">命中50%概率令对方麻痹，对方已麻痹则附加固定伤害200点</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="★龙光耀世 提升自己特攻2级和速度3级，使用后5回合均有50%概率免疫伤害 描述固定值">
+<div class="top"><span class="idx">159</span><h3>★龙光耀世</h3><span class="pill ">50%</span></div>
+<p class="desc">提升自己特攻2级和速度3级，使用后5回合均有50%概率免疫伤害</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="★磁暴领域 先发，提升自己命中和闪避2级，对方全场每回合均有50%概率麻痹，持续4回合 描述固定值">
+<div class="top"><span class="idx">160</span><h3>★磁暴领域</h3><span class="pill ">50%</span></div>
+<p class="desc">先发，提升自己命中和闪避2级，对方全场每回合均有50%概率麻痹，持续4回合</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="★十方雷动 伤害的50%转化回复自己，35%概率吸取已麻痹单位500点体力值 描述固定值">
+<div class="top"><span class="idx">161</span><h3>★十方雷动</h3><span class="pill ">50% / 35%</span></div>
+<p class="desc">伤害的50%转化回复自己，35%概率吸取已麻痹单位500点体力值</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="极灵碎无双 攻击对方单体4-8次，每次攻击将伤害的30%回复自身并有15%概率令对方处于异常状态 描述固定值">
+<div class="top"><span class="idx">162</span><h3>极灵碎无双</h3><span class="pill ">30% / 15%</span></div>
+<p class="desc">攻击对方单体4-8次，每次攻击将伤害的30%回复自身并有15%概率令对方处于异常状态</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="★极灵碎无双 攻击对方单体4-8次，每次攻击将伤害的40%回复自身并有20%概率令对方处于异常状态 描述固定值">
+<div class="top"><span class="idx">163</span><h3>★极灵碎无双</h3><span class="pill ">40% / 20%</span></div>
+<p class="desc">攻击对方单体4-8次，每次攻击将伤害的40%回复自身并有20%概率令对方处于异常状态</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="神谕烈阳 削弱对方特防1级，50%概率保护自身属性3回合并令对方烧伤 描述固定值">
+<div class="top"><span class="idx">164</span><h3>神谕烈阳</h3><span class="pill ">50%</span></div>
+<p class="desc">削弱对方特防1级，50%概率保护自身属性3回合并令对方烧伤</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="★净世 先发，清空对方提升的属性，每回合末50%概率再清空1次，持续3回合 描述固定值">
+<div class="top"><span class="idx">165</span><h3>★净世</h3><span class="pill ">50%</span></div>
+<p class="desc">先发，清空对方提升的属性，每回合末50%概率再清空1次，持续3回合</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="瞬杀风暴 出手时未受到伤害则50%概率秒杀对方,对boss单位变为：造成大量固伤 描述固定值">
+<div class="top"><span class="idx">166</span><h3>瞬杀风暴</h3><span class="pill ">50%</span></div>
+<p class="desc">出手时未受到伤害则50%概率秒杀对方,对BOSS单位变为：造成大量固伤</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="焚心 60%概率秒杀已烧伤的目标 描述固定值">
+<div class="top"><span class="idx">167</span><h3>焚心</h3><span class="pill ">60%</span></div>
+<p class="desc">60%概率秒杀已烧伤的目标</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="★瞬杀风暴 必中，出手时未受到伤害则80%概率秒杀对方 描述固定值">
+<div class="top"><span class="idx">168</span><h3>★瞬杀风暴</h3><span class="pill ">80%</span></div>
+<p class="desc">必中，出手时未受到伤害则80%概率秒杀对方</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="远古意志 先发，提升伤害抵抗能力40%，每回合令对方烧伤并有30%概率重生，持续5回合 描述固定值">
+<div class="top"><span class="idx">169</span><h3>远古意志</h3><span class="pill ">40% / 30%</span></div>
+<p class="desc">先发，提升伤害抵抗能力40%，每回合令对方烧伤并有30%概率重生，持续5回合</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="★焚心 20%概率令对方停止行动1回合，80%概率秒杀已烧伤的目标 描述固定值">
+<div class="top"><span class="idx">170</span><h3>★焚心</h3><span class="pill ">20% / 80%</span></div>
+<p class="desc">20%概率令对方停止行动1回合，80%概率秒杀已烧伤的目标</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="极玄领域 使用后4回合提升自己伤害抵抗和伤害能力20%，每次受到攻击50%概率提升命中1级 描述固定值">
+<div class="top"><span class="idx">171</span><h3>极玄领域</h3><span class="pill ">20% / 50%</span></div>
+<p class="desc">使用后4回合提升自己伤害抵抗和伤害能力20%，每次受到攻击50%概率提升命中1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card dynamic" data-text="极玄咆哮 一定概率令对方束缚、睡眠或冰冻 随机1~4，束缚/睡眠/冰冻各1/4">
+<div class="top"><span class="idx">172</span><h3>极玄咆哮</h3><span class="pill pd">动态</span></div>
+<p class="desc">一定概率令对方束缚、睡眠或冰冻</p>
+<p class="code"><b>代码：</b>随机1~4，束缚/睡眠/冰冻各1/4</p></article><article class="card " data-text="极玄绝灭 先发，本回合受到伤害降低40%，一定概率秒杀对方；玩家方使用该技能取消秒杀效果，额外造成威力350的水系技能伤害并有30%概率提升全属性1级 属性提升30%；秒杀为动态判定">
+<div class="top"><span class="idx">173</span><h3>极玄绝灭</h3><span class="pill ">40% / 30%</span></div>
+<p class="desc">先发，本回合受到伤害降低40%，一定概率秒杀对方；玩家方使用该技能取消秒杀效果，额外造成威力350的水系技能伤害并有30%概率提升全属性1级</p>
+<p class="code"><b>代码：</b>属性提升30%；秒杀为动态判定</p></article><article class="card " data-text="★极玄领域 使用后4回合提升自己伤害抵抗和伤害能力40%，每次受到攻击50%概率提升命中和双防1级 描述固定值">
+<div class="top"><span class="idx">174</span><h3>★极玄领域</h3><span class="pill ">40% / 50%</span></div>
+<p class="desc">使用后4回合提升自己伤害抵抗和伤害能力40%，每次受到攻击50%概率提升命中和双防1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="★极玄咆哮 命中后回复1/3最大体力值，一定概率令对方束缚、睡眠或冰冻 描述固定值">
+<div class="top"><span class="idx">175</span><h3>★极玄咆哮</h3><span class="pill ">—</span></div>
+<p class="desc">命中后回复1/3最大体力值，一定概率令对方束缚、睡眠或冰冻</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="★极玄绝灭 先发，本回合受到伤害降低60%，一定概率秒杀对方并提升自己全属性1级；玩家方使用该技能取消秒杀效果，额外造成威力350的水系技能伤害并有40%概率提升全属性1级 属性提升40%；秒杀为动态判定">
+<div class="top"><span class="idx">176</span><h3>★极玄绝灭</h3><span class="pill ">60% / 40%</span></div>
+<p class="desc">先发，本回合受到伤害降低60%，一定概率秒杀对方并提升自己全属性1级；玩家方使用该技能取消秒杀效果，额外造成威力350的水系技能伤害并有40%概率提升全属性1级</p>
+<p class="code"><b>代码：</b>属性提升40%；秒杀为动态判定</p></article><article class="card " data-text="万龙摄魂 25%概率发动双倍威力，15%概率3倍 描述固定值">
+<div class="top"><span class="idx">177</span><h3>万龙摄魂</h3><span class="pill ">25% / 15%</span></div>
+<p class="desc">25%概率发动双倍威力，15%概率3倍</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="★万龙摄魂 25%概率发动双倍威力，15%概率3倍，10%概率4倍，5%概率5倍 描述固定值">
+<div class="top"><span class="idx">178</span><h3>★万龙摄魂</h3><span class="pill ">25% / 15% / 10% / 5%</span></div>
+<p class="desc">25%概率发动双倍威力，15%概率3倍，10%概率4倍，5%概率5倍</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="天辰破 伤害值的40%转化回复自己，一定概率令对方进入异常状态 回血40%固定；异常状态概率未固定">
+<div class="top"><span class="idx">179</span><h3>天辰破</h3><span class="pill ">40%</span></div>
+<p class="desc">伤害值的40%转化回复自己，一定概率令对方进入异常状态</p>
+<p class="code"><b>代码：</b>回血40%固定；异常状态概率未固定</p></article><article class="card " data-text="破败烈刃 30%概率削弱对方全属性1级 描述固定值">
+<div class="top"><span class="idx">180</span><h3>破败烈刃</h3><span class="pill ">30%</span></div>
+<p class="desc">30%概率削弱对方全属性1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="★天辰破 伤害值的60%转化回复自己，一定概率令对方进入异常状态 回血60%固定；异常状态概率未固定">
+<div class="top"><span class="idx">181</span><h3>★天辰破</h3><span class="pill ">60%</span></div>
+<p class="desc">伤害值的60%转化回复自己，一定概率令对方进入异常状态</p>
+<p class="code"><b>代码：</b>回血60%固定；异常状态概率未固定</p></article><article class="card " data-text="★破败烈刃 必中，50%概率削弱对方全属性1级，必定吸取已中异常状态目标全属性1-2级 描述固定值">
+<div class="top"><span class="idx">182</span><h3>★破败烈刃</h3><span class="pill ">50%</span></div>
+<p class="desc">必中，50%概率削弱对方全属性1级，必定吸取已中异常状态目标全属性1-2级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="凤舞八方 命中后有50%概率令对方烧伤，有30%概率回复300点体力值 描述固定值">
+<div class="top"><span class="idx">183</span><h3>凤舞八方</h3><span class="pill ">50% / 30%</span></div>
+<p class="desc">命中后有50%概率令对方烧伤，有30%概率回复300点体力值</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="疾舞霸重击 攻击对方单体6~10次，每次攻击有8%概率令对方麻痹，若对方已麻痹则20%概率削弱防御和命中1级 描述固定值">
+<div class="top"><span class="idx">184</span><h3>疾舞霸重击</h3><span class="pill ">8% / 20%</span></div>
+<p class="desc">攻击对方单体6~10次，每次攻击有8%概率令对方麻痹，若对方已麻痹则20%概率削弱防御和命中1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="交织雷火 先发，伤害的30%用来回复自身体力值，命中后3回合内，每回合保护自身属性不能被降低并有60%概率免疫异常状态 描述固定值">
+<div class="top"><span class="idx">185</span><h3>交织雷火</h3><span class="pill ">30% / 60%</span></div>
+<p class="desc">先发，伤害的30%用来回复自身体力值，命中后3回合内，每回合保护自身属性不能被降低并有60%概率免疫异常状态</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="★凤舞八方 命中则令对方烧伤，有40%概率回复500点体力值，对方已烧伤则必定回复 描述固定值">
+<div class="top"><span class="idx">186</span><h3>★凤舞八方</h3><span class="pill ">40%</span></div>
+<p class="desc">命中则令对方烧伤，有40%概率回复500点体力值，对方已烧伤则必定回复</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="★疾舞霸重击 攻击对方单体6~10次，每次攻击有15%概率令对方麻痹，若对方已麻痹则30%概率吸取对方防御和命中1级 描述固定值">
+<div class="top"><span class="idx">187</span><h3>★疾舞霸重击</h3><span class="pill ">15% / 30%</span></div>
+<p class="desc">攻击对方单体6~10次，每次攻击有15%概率令对方麻痹，若对方已麻痹则30%概率吸取对方防御和命中1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="圣火震慑 攻击对方单体，30%概率提升自己攻击等级1级 描述固定值">
+<div class="top"><span class="idx">188</span><h3>圣火震慑</h3><span class="pill ">30%</span></div>
+<p class="desc">攻击对方单体，30%概率提升自己攻击等级1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="噬天火云 连续2~3个回合攻击对方单体，每次攻击均有40%概率降低对方防御等级1级 描述固定值">
+<div class="top"><span class="idx">189</span><h3>噬天火云</h3><span class="pill ">40%</span></div>
+<p class="desc">连续2~3个回合攻击对方单体，每次攻击均有40%概率降低对方防御等级1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="诸神黄昏 攻击对方单体3-9次，每次攻击都有10%概率随机削弱对方防御，特防或速度等级1级 描述固定值">
+<div class="top"><span class="idx">190</span><h3>诸神黄昏</h3><span class="pill ">10%</span></div>
+<p class="desc">攻击对方单体3-9次，每次攻击都有10%概率随机削弱对方防御，特防或速度等级1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="残烛明灭 使用后每次攻击有10%概率令对方害怕，并将伤害值的10%转化来回复自己，每回合结束时扣除自己100点体力值，持续4回合 描述固定值">
+<div class="top"><span class="idx">191</span><h3>残烛明灭</h3><span class="pill ">10%</span></div>
+<p class="desc">使用后每次攻击有10%概率令对方害怕，并将伤害值的10%转化来回复自己，每回合结束时扣除自己100点体力值，持续4回合</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="旋舞涛天 1回合内攻击对方3-15次，每次攻击有8%概率削弱对方特攻等级1级 描述固定值">
+<div class="top"><span class="idx">192</span><h3>旋舞涛天</h3><span class="pill ">8%</span></div>
+<p class="desc">1回合内攻击对方3-15次，每次攻击有8%概率削弱对方特攻等级1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card dynamic" data-text="风暴之瞳 攻击对方单体，一定概率令对方害怕；速度等级越高，令对方害怕概率越高，威力越大 基础20%，速度等级越高概率越高">
+<div class="top"><span class="idx">193</span><h3>风暴之瞳</h3><span class="pill pd">动态</span></div>
+<p class="desc">攻击对方单体，一定概率令对方害怕；速度等级越高，令对方害怕概率越高，威力越大</p>
+<p class="code"><b>代码：</b>基础20%，速度等级越高概率越高</p></article><article class="card " data-text="涤罪之焰 攻击对方单体，40%概率清空对方提升的攻击和特攻能力等级 描述固定值">
+<div class="top"><span class="idx">194</span><h3>涤罪之焰</h3><span class="pill ">40%</span></div>
+<p class="desc">攻击对方单体，40%概率清空对方提升的攻击和特攻能力等级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="★幻尊结界 先发，必中，命中后每回合有70%概率保护自身属性，30%概率免疫伤害，持续4回合 描述固定值">
+<div class="top"><span class="idx">195</span><h3>★幻尊结界</h3><span class="pill ">70% / 30%</span></div>
+<p class="desc">先发，必中，命中后每回合有70%概率保护自身属性，30%概率免疫伤害，持续4回合</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="封印幻剑击 攻击对方单体2-3次，每次命中50%概率提升自己特攻、双防各1级 描述固定值">
+<div class="top"><span class="idx">196</span><h3>封印幻剑击</h3><span class="pill ">50%</span></div>
+<p class="desc">攻击对方单体2-3次，每次命中50%概率提升自己特攻、双防各1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="爆阳天变 攻击对方单体，50％概率令对方烧伤 描述固定值">
+<div class="top"><span class="idx">197</span><h3>爆阳天变</h3><span class="pill ">50%</span></div>
+<p class="desc">攻击对方单体，50％概率令对方烧伤</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="灭世飓风 25%概率令对方处于异常状态，10%概率自己下回合停止行动 描述固定值">
+<div class="top"><span class="idx">198</span><h3>灭世飓风</h3><span class="pill ">25% / 10%</span></div>
+<p class="desc">25%概率令对方处于异常状态，10%概率自己下回合停止行动</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="众神之力 提升自己全属性1级，20%概率使自己下回合处于异常状态 描述固定值">
+<div class="top"><span class="idx">199</span><h3>众神之力</h3><span class="pill ">20%</span></div>
+<p class="desc">提升自己全属性1级，20%概率使自己下回合处于异常状态</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="破灵碎无双 1回合内攻击对方单体4-8次，每次攻击都有10%概率令对方处于异常状态 描述固定值">
+<div class="top"><span class="idx">200</span><h3>破灵碎无双</h3><span class="pill ">10%</span></div>
+<p class="desc">1回合内攻击对方单体4-8次，每次攻击都有10%概率令对方处于异常状态</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="无炎乱舞 30%概率令对方单体混乱 描述固定值">
+<div class="top"><span class="idx">201</span><h3>无炎乱舞</h3><span class="pill ">30%</span></div>
+<p class="desc">30%概率令对方单体混乱</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="★旭日初升 先发，扣除自己200点体力，提升全属性1级并清空对方提升的属性，回合末一定概率重复触发效果 代码随机[0,30]判定">
+<div class="top"><span class="idx">202</span><h3>★旭日初升</h3><span class="pill ">30%</span></div>
+<p class="desc">先发，扣除自己200点体力，提升全属性1级并清空对方提升的属性，回合末一定概率重复触发效果</p>
+<p class="code"><b>代码：</b>代码随机[0,30]判定</p></article><article class="card " data-text="战皇神威 先发，使用后保护自己属性不被削弱且有35%概率令对方技能失效，持续4回合 描述固定值">
+<div class="top"><span class="idx">203</span><h3>战皇神威</h3><span class="pill ">35%</span></div>
+<p class="desc">先发，使用后保护自己属性不被削弱且有35%概率令对方技能失效，持续4回合</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="流光溢彩 5%概率清除对方单体提升的属性能力等级，5%概率秒杀对方 描述固定值">
+<div class="top"><span class="idx">204</span><h3>流光溢彩</h3><span class="pill ">5%</span></div>
+<p class="desc">5%概率清除对方单体提升的属性能力等级，5%概率秒杀对方</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="光明切割 命中后3回合对方每次受到伤害都有40%概率清除提升的属性等级 描述固定值">
+<div class="top"><span class="idx">205</span><h3>光明切割</h3><span class="pill ">40%</span></div>
+<p class="desc">命中后3回合对方每次受到伤害都有40%概率清除提升的属性等级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="圣炎觉醒 先发，扣除自己300体力，每回合提升特攻和双防1级，每次被削弱时有50%概率免疫削弱，持续6回合 描述固定值">
+<div class="top"><span class="idx">206</span><h3>圣炎觉醒</h3><span class="pill ">50%</span></div>
+<p class="desc">先发，扣除自己300体力，每回合提升特攻和双防1级，每次被削弱时有50%概率免疫削弱，持续6回合</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="映象劫持 30％概率令对方单体麻痹 描述固定值">
+<div class="top"><span class="idx">207</span><h3>映象劫持</h3><span class="pill ">30%</span></div>
+<p class="desc">30％概率令对方单体麻痹</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="心焰焚烧 令对方单体烧伤，80%概率束缚对方单体2~5回合 描述固定值">
+<div class="top"><span class="idx">208</span><h3>心焰焚烧</h3><span class="pill ">80%</span></div>
+<p class="desc">令对方单体烧伤，80%概率束缚对方单体2~5回合</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="炽天使之力 先发，保护自己属性不被削弱10回合，每回合有30%概率清除自己不良状态 描述固定值">
+<div class="top"><span class="idx">209</span><h3>炽天使之力</h3><span class="pill ">30%</span></div>
+<p class="desc">先发，保护自己属性不被削弱10回合，每回合有30%概率清除自己不良状态</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="光焰之躯 提升自己特攻、命中、防御和特防1级，使用后4回合有20%概率将受到的伤害转化为自己体力值 描述固定值">
+<div class="top"><span class="idx">210</span><h3>光焰之躯</h3><span class="pill ">20%</span></div>
+<p class="desc">提升自己特攻、命中、防御和特防1级，使用后4回合有20%概率将受到的伤害转化为自己体力值</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="★光焰之躯 提升自己特攻、命中、防御、特防和速度1级，使用后4回合有30%概率将受到的伤害转化为自己体力值 描述固定值">
+<div class="top"><span class="idx">211</span><h3>★光焰之躯</h3><span class="pill ">30%</span></div>
+<p class="desc">提升自己特攻、命中、防御、特防和速度1级，使用后4回合有30%概率将受到的伤害转化为自己体力值</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="冰封禁制 3回合内，每回合均有1/3概率令对方单体无法使用技能 描述固定值">
+<div class="top"><span class="idx">212</span><h3>冰封禁制</h3><span class="pill ">1/3（33.3%）</span></div>
+<p class="desc">3回合内，每回合均有1/3概率令对方单体无法使用技能</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="精准压制 攻击对方单体，10%概率提升自己速度等级1级，必定命中 描述固定值">
+<div class="top"><span class="idx">213</span><h3>精准压制</h3><span class="pill ">10%</span></div>
+<p class="desc">攻击对方单体，10%概率提升自己速度等级1级，必定命中</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="统辖幻觉 必中，令对方束缚,并且50%概率令对方冰冻，对方每次受到冰冻伤害则削弱对方防御1级 描述固定值">
+<div class="top"><span class="idx">214</span><h3>统辖幻觉</h3><span class="pill ">50%</span></div>
+<p class="desc">必中，令对方束缚,并且50%概率令对方冰冻，对方每次受到冰冻伤害则削弱对方防御1级</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="月影无踪 攻击对方单体，1/3概率削弱对方全属性1级，1/3概率令对方害怕 描述固定值">
+<div class="top"><span class="idx">215</span><h3>月影无踪</h3><span class="pill ">1/3（33.3%）</span></div>
+<p class="desc">攻击对方单体，1/3概率削弱对方全属性1级，1/3概率令对方害怕</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="冷月凄风 攻击对方单体，40%概率令对方处于异常状态 描述固定值">
+<div class="top"><span class="idx">216</span><h3>冷月凄风</h3><span class="pill ">40%</span></div>
+<p class="desc">攻击对方单体，40%概率令对方处于异常状态</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="月悬碧空 攻击对方单体，20%概率发动2次攻击，10%概率发动3次攻击 描述固定值">
+<div class="top"><span class="idx">217</span><h3>月悬碧空</h3><span class="pill ">20% / 10%</span></div>
+<p class="desc">攻击对方单体，20%概率发动2次攻击，10%概率发动3次攻击</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="月出星隐 先发；将全场亚比的能力等级重置为0，50%概率本回合自己免受普通攻击造成的伤害 描述固定值">
+<div class="top"><span class="idx">218</span><h3>月出星隐</h3><span class="pill ">50%</span></div>
+<p class="desc">先发；将全场亚比的能力等级重置为0，50%概率本回合自己免受普通攻击造成的伤害</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="幻魔拳 攻击对方单体，20%概率令对方睡眠，10%概率令对方害怕 描述固定值">
+<div class="top"><span class="idx">219</span><h3>幻魔拳</h3><span class="pill ">20% / 10%</span></div>
+<p class="desc">攻击对方单体，20%概率令对方睡眠，10%概率令对方害怕</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="圣念破暗 攻击对方单体，命中后本回合有70%概率将受到伤害值的30%反还给对手，自己承受70% 描述固定值">
+<div class="top"><span class="idx">220</span><h3>圣念破暗</h3><span class="pill ">70% / 30%</span></div>
+<p class="desc">攻击对方单体，命中后本回合有70%概率将受到伤害值的30%反还给对手，自己承受70%</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="无念化境 先发，使用后若本回合被对方击败则满状态复活，否则有50%概率令对方害怕 描述固定值">
+<div class="top"><span class="idx">221</span><h3>无念化境</h3><span class="pill ">50%</span></div>
+<p class="desc">先发，使用后若本回合被对方击败则满状态复活，否则有50%概率令对方害怕</p>
+<p class="code"><b>代码：</b>描述固定值</p></article><article class="card " data-text="邪念俱灰 攻击对方单体3次，每次命中将伤害值的30%转化回复自己体力值，并有20%概率令对方害怕 描述固定值">
+<div class="top"><span class="idx">222</span><h3>邪念俱灰</h3><span class="pill ">30% / 20%</span></div>
+<p class="desc">攻击对方单体3次，每次命中将伤害值的30%转化回复自己体力值，并有20%概率令对方害怕</p>
+<p class="code"><b>代码：</b>描述固定值</p></article></div></div>
+<script>
+const q=document.getElementById('q'),grid=document.getElementById('grid'),stats=document.getElementById('stats');
+let filter='all';
+function apply(){const s=q.value.trim().toLowerCase();let n=0;for(const el of grid.children){const okText=!s||el.dataset.text.includes(s);const okF=filter==='all'||(filter==='dynamic'?el.classList.contains('dynamic'):!el.classList.contains('dynamic'));const show=okText&&okF;el.style.display=show?'':'none';if(show)n++;}stats.textContent='显示 '+n+' 条';}
+q.addEventListener('input',apply);
+for(const b of document.querySelectorAll('button[data-f]'))b.onclick=()=>{for(const x of document.querySelectorAll('button[data-f]'))x.classList.toggle('on',x===b);filter=b.dataset.f;apply();};
+</script>
