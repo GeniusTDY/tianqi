@@ -1,11 +1,11 @@
 import json, os, shutil, time
 
 SRC = '/workspace/work/tmp/out/data.json'
-IMG = '/workspace/work/tmp/pack/assets/www/assets/images/2761000010.webp'
-NEW_IMG_PATH = 'assets/images/2761000010.webp'
+IMG = '/workspace/work/tmp/pack/assets/www/assets/images/144028915.png'
+NEW_IMG_PATH = 'assets/images/144028915.png'
 OBJ_NAME = '王牌风暴已领取标识'
-W, H = 84, 36
-POS_X, POS_Y = 1042, 133
+W, H = 90, 39
+POS_X, POS_Y = 1040, 135
 ROWS = {'圣光修罗': 1, '暗影凯撒': 2, '苍炎战神': 3, '噬月武神': 4, '君焰狼王': 5, '冥焰夜王': 6}
 
 def is_block(x):
