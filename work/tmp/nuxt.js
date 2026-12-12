@@ -1,0 +1,1 @@
+{};window.__NUXT__.config={public:{enableEnvBadge:""},app:{baseURL:"/",buildId:"f022471c-e20a-4def-bc1e-9e87bb19eee0",buildAssetsDir:"/n-assets/",cdnURL:"https://qq-web.cdn-go.cn/monorepo/e40aec4c/qfile.qq.com_transfer"}}
