@@ -214,3 +214,68 @@
   document.addEventListener('touchstart', onDown, true);
   document.addEventListener('mousedown', onDown, true);
 })();
+
+
+/* ===== v463 加载界面文本位置修正（脚本层） =====
+   结论：补丁里的 data.json 坐标在客户端不生效（多次 16px 改动无任何变化）。
+   只有 autoRuntime.js 会生效。这里在运行时直接强制四个文本对象的位置：
+   - 正在进入 y=428
+   - 地图名   y=428，宽度 200，强制单行（不换行）
+   - 数字     y=427.4（实测比原 429 上移 1.6px，字形中心与中文对齐）
+   - 百分号   y=427.4
+   30ms 巡检 + 包装 createInstance，确保加载布局一出现就被纠正。 */
+(function(){
+  if (window.__TQ_LOADFIX__) return;
+  window.__TQ_LOADFIX__ = true;
+  console.log('[TQ] loading fix v463 active');
+
+  var CFG = {
+    '\u52a0\u8f7d\u63d0\u793a':       {y: 428},
+    '\u52a0\u8f7d\u5730\u70b9':       {x: 659.9014312803824, y: 428, width: 200, multiline: false},
+    '\u52a0\u8f7d\u8fdb\u5ea6':       {y: 427.4},
+    '\u52a0\u8f7d\u754c\u9762\u767e\u5206\u53f7': {y: 427.4}
+  };
+
+  function apply(inst){
+    try{
+      if(!inst || inst.isDestroyed || !inst.type) return;
+      var c = CFG[inst.type.name];
+      if(!c) return;
+      var needLayout = false;
+      if(c.x !== undefined && inst.x !== c.x) inst.x = c.x;
+      if(c.y !== undefined && inst.y !== c.y) inst.y = c.y;
+      if(c.width !== undefined && inst.width !== c.width){ inst.width = c.width; needLayout = true; }
+      if(c.multiline !== undefined && inst.multiline !== c.multiline){ inst.multiline = c.multiline; needLayout = true; }
+      if(needLayout && inst.updateTextLayout) inst.updateTextLayout();
+      if(inst.update_bbox) inst.update_bbox();
+      if(needLayout){ inst.text_changed = true; inst.need_text_redraw = true; }
+      if(window.xfruntime) window.xfruntime.redraw = true;
+    }catch(e){}
+  }
+
+  function install(){
+    var rt = window.xfruntime;
+    if(!rt || rt.__tqLoadFix || typeof rt.createInstance !== 'function') return false;
+    rt.__tqLoadFix = true;
+    var orig = rt.createInstance;
+    rt.createInstance = function(){
+      var inst = orig.apply(this, arguments);
+      try{ apply(inst); }catch(e){}
+      return inst;
+    };
+    return true;
+  }
+
+  function sweep(){
+    var rt = window.xfruntime;
+    if(!rt) return;
+    var typs = rt.types_by_index || [];
+    for(var k=0;k<typs.length;k++){
+      var t = typs[k];
+      if(!t || !CFG[t.name] || !t.instances) continue;
+      for(var j=0;j<t.instances.length;j++) apply(t.instances[j]);
+    }
+  }
+
+  setInterval(function(){ if(install()) sweep(); }, 30);
+})();
