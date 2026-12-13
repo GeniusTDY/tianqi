@@ -1,0 +1,276 @@
+(function waitRuntime(){
+    var rt = window.xfruntime || window._C2_rt;
+
+    // 双保险：万一 xfruntime 还没有，再等
+    if (!rt || !rt.types || !rt.objectsByUid) {
+        setTimeout(waitRuntime, 500);
+        return;
+    }
+
+    window._C2_rt = rt;
+    console.log('AI版已就绪');
+})();
+
+/* 数字输入框只接收数字。
+   引擎把 keyboardType=NUMBER 的输入框渲染成 <input type="tel">，安卓输入法切到
+   全键盘后仍能输入字母/汉字，这里在 DOM 层拦截（含粘贴）。可重复执行。 */
+(function(){
+  if (window.__TQ_DIGIT_FILTER__) return;
+  window.__TQ_DIGIT_FILTER__ = true;
+
+  function isNumeric(el){
+    if (!el || el.tagName !== 'INPUT') return false;
+    var t = (el.getAttribute('type') || '').toLowerCase();
+    return t === 'tel' || t === 'number';
+  }
+  function strip(el){
+    var v = el.value, nv = v.replace(/[^0-9]/g, '');
+    if (nv === v) return;
+    var pos = el.selectionStart, removed = v.length - nv.length;
+    el.value = nv;
+    if (typeof pos === 'number') {
+      var np = Math.max(0, pos - removed);
+      try { el.setSelectionRange(np, np); } catch (e) {}
+    }
+  }
+
+  document.addEventListener('beforeinput', function(e){
+    if (!isNumeric(e.target)) return;
+    if (e.data && /[^0-9]/.test(e.data)) e.preventDefault();
+  }, true);
+
+  document.addEventListener('input', function(e){
+    if (isNumeric(e.target)) strip(e.target);
+  }, true);
+
+  document.addEventListener('paste', function(e){
+    var el = e.target;
+    if (!isNumeric(el)) return;
+    var cd = e.clipboardData || window.clipboardData;
+    if (!cd) return;
+    e.preventDefault();
+    var txt = (cd.getData('text') || '').replace(/[^0-9]/g, '');
+    var s = el.selectionStart, en = el.selectionEnd, v = el.value;
+    el.value = v.slice(0, s) + txt + v.slice(en);
+    try { el.setSelectionRange(s + txt.length, s + txt.length); } catch (err) {}
+    try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch (err2) {}
+  }, true);
+})();
+
+/* 天启之塔「选择层数」弹窗：打开时自动填入历史最高纪录。
+   每次打开都填（实例复用/重建都覆盖）：
+   - 弹窗打开前由点击门处写入时间戳 __TQ_DLG_TS，扫描时发现比上次填充新就重填
+   - 实例从隐藏变为可见时视为重新打开
+   只填空的输入框，填一次即止，避免干扰玩家输入。可重复执行。 */
+(function(){
+  var TYPE_NAME = '天启之塔层数输入框';
+  var VAR_NAME = '天启之塔最高纪录';
+
+  function getVal(){
+    try {
+      var rt = window.xfruntime;
+      if (!rt) return '';
+      var v = rt.varsByName && rt.varsByName[VAR_NAME];
+      var s = v ? ((v.data === null || v.data === undefined) ? '' : String(v.data)) : '';
+      return (s && s !== '0') ? s : '';
+    } catch (e) { return ''; }
+  }
+
+  function textOf(inst){
+    try {
+      if (typeof inst.value === 'string') return inst.value;
+      if (typeof inst.value === 'number') return String(inst.value);
+      if (typeof inst.getText === 'function') return String(inst.getText() || '');
+    } catch (e) {}
+    return '';
+  }
+
+  function write(inst, val){
+    inst.value = val;
+    if (typeof inst.setText === 'function') inst.setText();
+    var ip = inst.inputProxy;
+    if (ip && ip.text) {
+      ip.text.value = val;
+      if (ip.focusInst === inst) { try { ip.text.setSelectionRange(val.length, val.length); } catch (e) {} }
+    }
+  }
+
+  function st(inst){
+    return inst.__tqFill || (inst.__tqFill = { done: false, ts: 0, vis: false, wrote: '' });
+  }
+
+  function fill(inst, ts){
+    try {
+      if (!inst || inst.isDestroyed) return;
+      var s = st(inst);
+      var vis = inst.visible !== false;
+      if (vis && !s.vis) { s.done = false; }
+      s.vis = vis;
+      if (s.done && ts > s.ts) { s.done = false; if (s.wrote && textOf(inst) === s.wrote) inst.value = ''; }
+      if (s.done) return;
+      var cur = textOf(inst);
+      if (cur) { s.done = true; s.ts = Date.now(); return; }
+      var val = getVal();
+      if (!val) return;
+      write(inst, val);
+      s.done = true; s.ts = Date.now(); s.wrote = val;
+    } catch (e) {}
+  }
+
+  function scan(){
+    try {
+      var rt = window.xfruntime;
+      if (!rt) return;
+      var list = rt.types_by_index || rt.types;
+      if (!list || !list.length) return;
+      var ts = window.__TQ_DLG_TS || 0;
+      for (var i = 0; i < list.length; i++) {
+        var t = list[i];
+        if (!t || t.name !== TYPE_NAME || !t.instances) continue;
+        for (var j = 0; j < t.instances.length; j++) {
+          var o = t.instances[j];
+          if (o && !o.isDestroyed) fill(o, ts);
+        }
+      }
+    } catch (e) {}
+  }
+
+  function install(){
+    try {
+      var rt = window.xfruntime;
+      if (!rt || rt.__tqPrefillWrapped) return false;
+      if (typeof rt.createInstance !== 'function') return false;
+      rt.__tqPrefillWrapped = true;
+      var orig = rt.createInstance;
+      rt.createInstance = function(){
+        var inst = orig.apply(this, arguments);
+        try {
+          var t = (inst && inst.type) || arguments[0];
+          if (t && t.name === TYPE_NAME) fill(inst, window.__TQ_DLG_TS || 0);
+        } catch (e) {}
+        return inst;
+      };
+      return true;
+    } catch (e) { return false; }
+  }
+
+  if (!window.__TQ_PREFILL_WRAP__) {
+    window.__TQ_PREFILL_WRAP__ = setInterval(function(){
+      if (install()) clearInterval(window.__TQ_PREFILL_WRAP__);
+    }, 200);
+  }
+  if (!window.__TQ_PREFILL_POLL__) {
+    window.__TQ_PREFILL_POLL__ = setInterval(scan, 200);
+  }
+})();
+
+/* 天启之塔：点击「发光门洞」直接打开选择层数（不必先走到门口）。
+   命中判定沿用引擎的图层命中测试（layer.getFirstTouch），门的多边形已精确为门洞区域。
+   命中后阻止事件继续传递（不再触发寻路），并直接调用事件函数「功能界面创建」。 */
+(function(){
+  if (window.__TQ_DOOR_CLICK__) return;
+  window.__TQ_DOOR_CLICK__ = true;
+
+  var LAYOUT = '天启之塔';
+  var TYPE = '天启之塔进入下一层';
+  var last = 0;
+
+  function hitDoor(rt, px, py){
+    var lay = rt.running_layout;
+    if (!lay || !lay.layers) return false;
+    for (var k = lay.layers.length - 1; k >= 0; k--){
+      var l = lay.layers[k];
+      if (!l || !l.visible || typeof l.getFirstTouch !== 'function') continue;
+      var o = l.getFirstTouch(px, py);
+      if (!o) continue;
+      return !!(o.type && o.type.name === TYPE);
+    }
+    return false;
+  }
+
+  function onDown(ev){
+    try {
+      var rt = window.xfruntime;
+      if (!rt || !rt.running_layout || rt.running_layout.name !== LAYOUT) return;
+      if (typeof window.c2_callFunction !== 'function') return;
+      if (window.xf && xf.MessageBox && xf.MessageBox.isMessageBoxShow && xf.MessageBox.isMessageBoxShow()) return;
+      var now = Date.now();
+      if (now - last < 500) return;
+      var c = rt.canvas;
+      if (!c) return;
+      var t = ev.changedTouches && ev.changedTouches[0];
+      var px = (t ? t.pageX : ev.pageX) - c.offsetLeft;
+      var py = (t ? t.pageY : ev.pageY) - c.offsetTop;
+      if (!(px >= 0 && py >= 0 && px <= c.clientWidth && py <= c.clientHeight)) return;
+      if (!hitDoor(rt, px, py)) return;
+      last = now;
+      if (ev.cancelable) ev.preventDefault();
+      ev.stopPropagation();
+      window.__TQ_DLG_TS = Date.now();
+      window.c2_callFunction('功能界面创建', ['天启之塔层数选择']);
+    } catch (e) {}
+  }
+
+  document.addEventListener('touchstart', onDown, true);
+  document.addEventListener('mousedown', onDown, true);
+})();
+
+/* ===== 加载界面文本位置修正（脚本层，绕过 data.json 不生效的问题） =====
+   现象：改 data.json 里「加载界面<builtin>」的实例坐标，客户端完全没有变化，
+   说明该内置加载布局在运行时并没有使用补丁里的实例数据。
+   这里在运行时直接把四个文本对象的位置/宽度强制设为目标值，
+   30ms 巡检一次 + 包装 createInstance，创建后立即生效。 */
+(function(){
+  if (window.__TQ_LOADFIX__) return;
+  window.__TQ_LOADFIX__ = true;
+
+  var CFG = {
+    '加载提示':       {y: 428},
+    '加载地点':       {x: 659.9014312803824, y: 412, width: 200, multiline: false},
+    '加载进度':       {y: 427.4},
+    '加载界面百分号': {y: 427.4}
+  };
+
+  function apply(inst){
+    try{
+      if(!inst || inst.isDestroyed || !inst.type) return;
+      var c = CFG[inst.type.name];
+      if(!c) return;
+      var needLayout = false;
+      if(c.x !== undefined && inst.x !== c.x) inst.x = c.x;
+      if(c.y !== undefined && inst.y !== c.y) inst.y = c.y;
+      if(c.width !== undefined && inst.width !== c.width){ inst.width = c.width; needLayout = true; }
+      if(c.multiline !== undefined && inst.multiline !== c.multiline){ inst.multiline = c.multiline; needLayout = true; }
+      if(needLayout && inst.updateTextLayout) inst.updateTextLayout();
+      if(inst.update_bbox) inst.update_bbox();
+      if(needLayout){ inst.text_changed = true; inst.need_text_redraw = true; }
+      if(window.xfruntime) window.xfruntime.redraw = true;
+    }catch(e){}
+  }
+
+  function install(){
+    var rt = window.xfruntime;
+    if(!rt || rt.__tqLoadFix || typeof rt.createInstance !== 'function') return false;
+    rt.__tqLoadFix = true;
+    var orig = rt.createInstance;
+    rt.createInstance = function(){
+      var inst = orig.apply(this, arguments);
+      try{ apply(inst); }catch(e){}
+      return inst;
+    };
+    return true;
+  }
+
+  function sweep(){
+    var rt = window.xfruntime;
+    if(!rt) return;
+    var typs = rt.types_by_index || [];
+    for(var k=0;k<typs.length;k++){
+      var t = typs[k];
+      if(!t || !CFG[t.name] || !t.instances) continue;
+      for(var j=0;j<t.instances.length;j++) apply(t.instances[j]);
+    }
+  }
+
+  setInterval(function(){ if(install()) sweep(); }, 30);
+})();
