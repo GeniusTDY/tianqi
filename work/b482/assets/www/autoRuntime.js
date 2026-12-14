@@ -881,9 +881,9 @@
 })();
 
 /* 商城（9 个商品）整体右移 5px、上移 20px：
-   商品方格=商城背景框，商品名/价格：/价格数字/货币图标/购买按钮 都是商城专用类型，
-   直接整体平移；商品图标是「背包道具」「亚比背包道具实例」，这两个类型背包界面也在用，
-   所以只平移「位置靠近某个商品方格」的那些，避免影响背包/其他界面。
+   - 商品方格=商城背景框，商品名/「价格：」/价格数字/货币图标/购买按钮 都是商城专用类型，按类型整体平移；
+   - 商品图标不是固定类型（走的是道具家族的动态图标），没法按名字认，改成按位置认：
+     凡是圆心落在某个商品方格 ±40px 内的实例，都和方格一起平移，背包等界面不在方格附近，天然不受影响。
    每帧以首次见到的坐标为基准重算，引擎重新摆位或翻页重建都能自动纠正。 */
 (function(){
   var DX = 5, DY = -20;
@@ -897,8 +897,7 @@
     '货币符号': 1,
     '购买按钮': 1
   };
-  var ICONS = { '背包道具': 1, '亚比背包道具实例': 1 };
-  var NEAR = 70;
+  var NEAR = 40;
 
   function R(){ return window.xfruntime; }
 
@@ -918,34 +917,49 @@
     var list = r.types_by_index || r.types;
     if (!list || !list.length) return;
 
-    var cells = [];
-    var i, j, t;
+    var cells = [], i, j, t, o;
     for (i = 0; i < list.length; i++){
       t = list[i];
       if (!t || t.name !== CELL || !t.instances) continue;
       for (j = 0; j < t.instances.length; j++){
-        var c = t.instances[j];
-        if (c && !c.isDestroyed && c.visible !== false) cells.push(c);
+        o = t.instances[j];
+        if (o && !o.isDestroyed && o.visible !== false) cells.push(o);
       }
     }
-    if (!cells.length) return;          // 商城没打开就不动
+    if (!cells.length) return;                 // 商城没打开就不动
 
     for (i = 0; i < list.length; i++){
       t = list[i];
-      if (!t || !t.instances) continue;
-      var isItem = ITEMS[t.name], isIcon = ICONS[t.name];
-      if (!isItem && !isIcon) continue;
+      if (!t || !t.instances || !ITEMS[t.name]) continue;
       for (j = 0; j < t.instances.length; j++){
-        var o = t.instances[j];
+        o = t.instances[j];
+        if (o && !o.isDestroyed && o.visible !== false) move(o);
+      }
+    }
+
+    // 网格区域（方格包围盒外扩 NEAR），先把范围外的实例快速排掉
+    var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (i = 0; i < cells.length; i++){
+      if (cells[i].x < x0) x0 = cells[i].x;
+      if (cells[i].y < y0) y0 = cells[i].y;
+      if (cells[i].x > x1) x1 = cells[i].x;
+      if (cells[i].y > y1) y1 = cells[i].y;
+    }
+    x0 -= NEAR + 20; y0 -= NEAR + 20; x1 += NEAR + 20; y1 += NEAR + 20;
+
+    for (i = 0; i < list.length; i++){
+      t = list[i];
+      if (!t || !t.instances || t.name === CELL || ITEMS[t.name]) continue;
+      for (j = 0; j < t.instances.length; j++){
+        o = t.instances[j];
         if (!o || o.isDestroyed || o.visible === false) continue;
-        if (isIcon){
-          var near = false;
-          for (var k = 0; k < cells.length; k++){
-            if (Math.abs(cells[k].x - o.x) <= NEAR && Math.abs(cells[k].y - o.y) <= NEAR){ near = true; break; }
+        if (o.x < x0 || o.x > x1 || o.y < y0 || o.y > y1) continue;
+        for (var k = 0; k < cells.length; k++){
+          if (Math.abs(cells[k].x - o.x) <= NEAR && Math.abs(cells[k].y - o.y) <= NEAR){
+            move(o);
+            break;
           }
-          if (!near) continue;
         }
-        move(o);
       }
     }
   }
