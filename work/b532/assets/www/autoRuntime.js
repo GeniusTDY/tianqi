@@ -996,7 +996,7 @@
   var UTIL = [
     ['副本背包按钮_挑战之路', 1325, 273,  61.7, 81.2,  3.25,  3.65],
     ['副本仓库按钮_挑战之路', 1325, 364,  61.7, 58.7,  2.37,  2.37],
-    ['副本治疗按钮_挑战之路', 1326, 455,  61.7, 64.5,  4.16,  3.12]
+    ['副本治疗按钮',         1326, 455,  61.7, 64.5,  4.16,  3.12]
   ];
   var PW = 1377, PH = 660;            // 面板底图素材尺寸
   var utilInst = [];
@@ -1358,7 +1358,12 @@
     var p = null;
     for (i = 0; i < list.length; i++){
       t = list[i];
-      if (t && t.name === PANEL && t.instances && t.instances.length){ p = t.instances[0]; break; }
+      if (!t || t.name !== PANEL || !t.instances) continue;
+      for (var pi = 0; pi < t.instances.length; pi++){
+        var cand = t.instances[pi];
+        if (cand && !cand.isDestroyed && cand.visible !== false){ p = cand; break; }
+      }
+      if (p) break;
     }
     if (p){
       var pVis = !(p.visible === false || (p.layer && p.layer.visible === false));
