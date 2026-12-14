@@ -879,3 +879,107 @@
     }, 100);
   }
 })();
+
+/* 商城（9 个商品）整体右移 5px、上移 20px：
+   商品方格=商城背景框，商品名/价格：/价格数字/货币图标/购买按钮 都是商城专用类型，
+   直接整体平移；商品图标是「背包道具」「亚比背包道具实例」，这两个类型背包界面也在用，
+   所以只平移「位置靠近某个商品方格」的那些，避免影响背包/其他界面。
+   每帧以首次见到的坐标为基准重算，引擎重新摆位或翻页重建都能自动纠正。 */
+(function(){
+  var DX = 5, DY = -20;
+  var CELL = '商城背景框';
+  var ITEMS = {
+    '商城背景框': 1,
+    '商品名称': 1,
+    '价格': 1,
+    '商品价格数字': 1,
+    '商品总价格数字': 1,
+    '货币符号': 1,
+    '购买按钮': 1
+  };
+  var ICONS = { '背包道具': 1, '亚比背包道具实例': 1 };
+  var NEAR = 70;
+
+  function R(){ return window.xfruntime; }
+
+  function move(o){
+    if (typeof o.__tqMX !== 'number' || Math.abs(o.x - (o.__tqMX + DX)) > 0.01) o.__tqMX = o.x;
+    if (typeof o.__tqMY !== 'number' || Math.abs(o.y - (o.__tqMY + DY)) > 0.01) o.__tqMY = o.y;
+    if (o.x !== o.__tqMX + DX || o.y !== o.__tqMY + DY) {
+      o.x = o.__tqMX + DX;
+      o.y = o.__tqMY + DY;
+      o.bbox_changed = true;
+    }
+  }
+
+  function sweep(){
+    var r = R();
+    if (!r) return;
+    var list = r.types_by_index || r.types;
+    if (!list || !list.length) return;
+
+    var cells = [];
+    var i, j, t;
+    for (i = 0; i < list.length; i++){
+      t = list[i];
+      if (!t || t.name !== CELL || !t.instances) continue;
+      for (j = 0; j < t.instances.length; j++){
+        var c = t.instances[j];
+        if (c && !c.isDestroyed && c.visible !== false) cells.push(c);
+      }
+    }
+    if (!cells.length) return;          // 商城没打开就不动
+
+    for (i = 0; i < list.length; i++){
+      t = list[i];
+      if (!t || !t.instances) continue;
+      var isItem = ITEMS[t.name], isIcon = ICONS[t.name];
+      if (!isItem && !isIcon) continue;
+      for (j = 0; j < t.instances.length; j++){
+        var o = t.instances[j];
+        if (!o || o.isDestroyed || o.visible === false) continue;
+        if (isIcon){
+          var near = false;
+          for (var k = 0; k < cells.length; k++){
+            if (Math.abs(cells[k].x - o.x) <= NEAR && Math.abs(cells[k].y - o.y) <= NEAR){ near = true; break; }
+          }
+          if (!near) continue;
+        }
+        move(o);
+      }
+    }
+  }
+
+  function install(r){
+    if (!r) return false;
+    if (!r.__tqMallCI && typeof r.createInstance === 'function'){
+      r.__tqMallCI = true;
+      var ci = r.createInstance;
+      r.createInstance = function(){
+        var inst = ci.apply(this, arguments);
+        try {
+          var nm = inst && inst.type && inst.type.name;
+          if (nm && ITEMS[nm]) move(inst);
+        } catch (e) {}
+        return inst;
+      };
+    }
+    if (!r.__tqMallTick && typeof r.tick === 'function'){
+      r.__tqMallTick = true;
+      var tk = r.tick;
+      r.tick = function(){
+        var out = tk.apply(this, arguments);
+        try { sweep(); } catch (e) {}
+        return out;
+      };
+    }
+    return !!(r.__tqMallCI && r.__tqMallTick);
+  }
+
+  if (!install(R())) {
+    var timer = setInterval(function(){
+      if (install(R())) { clearInterval(timer); return; }
+      try { sweep(); } catch (e) {}
+    }, 100);
+  }
+})();
