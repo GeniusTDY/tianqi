@@ -1234,7 +1234,8 @@
         var ty = utilFindType(r, u[0]);
         if (!ty) continue;
         var o = null;
-        if (proto && typeof r.createInstanceFromInit === 'function'){
+        if (typeof r.createInstance === 'function') o = r.createInstance(ty, lay, u[1], u[2]);
+        if (!o && proto && typeof r.createInstanceFromInit === 'function'){
           var init = proto.slice();
           init[0] = proto[0].slice();
           init[1] = ty.index;
@@ -1245,7 +1246,6 @@
           init[0][8] = 0.5;  init[0][9] = 0.5;
           o = r.createInstanceFromInit(init, lay, false, u[1], u[2], false, undefined, true);
         }
-        if (!o && typeof r.createInstance === 'function') o = r.createInstance(ty, lay, u[1], u[2]);
         if (!o) continue;
         o.width = u[3]; o.height = u[4]; o.bbox_changed = true;
         o.__tqUtil = u;
