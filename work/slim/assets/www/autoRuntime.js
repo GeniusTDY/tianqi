@@ -985,16 +985,30 @@
   function R(){ return window.xfruntime; }
   function fin(v){ return typeof v === 'number' && isFinite(v); }
 
-  /* 建实例的瞬间就把尺寸定死（基准存一次，之后一直按基准缩放） */
+  /* 建实例的瞬间就把尺寸定死。
+     【必须同时校验宽高】实例刚创建时引擎可能只写了宽、还没写高，
+     此时把 height 当基准存下来就是 undefined，乘 0.857 得 NaN ——
+     精灵的四边形退化成 NaN，画布上什么都不画（背景整块消失就是这个原因）。 */
   function sizeAt(o){
     if (!o || !o.type || !o.type.name) return;
     var n = o.type.name;
     if (n !== PANEL && !CHILD[n]) return;
-    if (!o.__tqSw || !fin(o.__tqSw)){ o.__tqSw = o.width; o.__tqSh = o.height; }
-    if (fin(o.__tqSw) && o.__tqSw > 0){
-      o.width = o.__tqSw * S;
-      o.height = o.__tqSh * S;
-      o.bbox_changed = true;
+
+    /* 宽高都必须是有效正数，否则这一帧不动，等引擎写好再来 */
+    if (!fin(o.width) || o.width <= 0 || !fin(o.height) || o.height <= 0) return;
+
+    /* 只要当前值不是我们自己算出来的缩放值（差超过 0.5），就视为引擎给的原始尺寸 */
+    var bw = o.__tqSw, bh = o.__tqSh;
+    if (!fin(bw) || bw <= 0 || !fin(bh) || bh <= 0 ||
+        Math.abs(o.width - bw * S) > 0.5 || Math.abs(o.height - bh * S) > 0.5){
+      bw = o.width; bh = o.height;
+      o.__tqSw = bw; o.__tqSh = bh;
+    }
+
+    var w = bw * S, h = bh * S;
+    if (!fin(w) || !fin(h) || w <= 1 || h <= 1) return;       /* 再兜一层，绝不写 NaN */
+    if (Math.abs(o.width - w) > 0.01 || Math.abs(o.height - h) > 0.01){
+      o.width = w; o.height = h; o.bbox_changed = true;
     }
   }
 
