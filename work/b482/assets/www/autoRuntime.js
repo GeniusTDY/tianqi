@@ -697,6 +697,12 @@
      热区是每帧各自的值（normal/hover/pressed 帧的热区可能不同），
      只对齐 y 而热区不同，画出来的垂直位置就会差几个像素。 */
   function sync(orig, clone){
+    /* 动画帧也要同步：normal/hover/pressed 每帧的裁切偏移与热区都可能不同，
+       帧不一致时同一张图会被画到相差几像素的位置。 */
+    if (orig.curAnimation && clone.curAnimation !== orig.curAnimation) clone.curAnimation = orig.curAnimation;
+    if (typeof orig.animFrame === 'number' && clone.animFrame !== orig.animFrame) clone.animFrame = orig.animFrame;
+    if (orig.curFrame && clone.curFrame !== orig.curFrame) clone.curFrame = orig.curFrame;
+    if (typeof orig.animPlaying === 'boolean' && clone.animPlaying !== orig.animPlaying) clone.animPlaying = orig.animPlaying;
     if (orig.hotspotX !== undefined && clone.hotspotX !== orig.hotspotX) clone.hotspotX = orig.hotspotX;
     if (orig.hotspotY !== undefined && clone.hotspotY !== orig.hotspotY) clone.hotspotY = orig.hotspotY;
     if (orig.width  && clone.width  !== orig.width ) clone.width  = orig.width;
