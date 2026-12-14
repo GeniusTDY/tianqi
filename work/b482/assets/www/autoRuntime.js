@@ -931,8 +931,15 @@
     return box;
   }
 
-  var PANEL = '商城背景';
-  var ALL = null;
+  /* 关键：只有“当前可见图层”上的实例才算数。
+     别的界面（亚比信息、仓库…）被关掉后，它上面的对象往往还活着、visible 仍为 true，
+     只是所在图层被隐藏了 —— v513 误伤就是因为没有判断图层可见性。 */
+  function layerOn(o){
+    var L = o.layer;
+    if (!L) return true;
+    if (L.visible === false) return false;
+    return true;
+  }
 
   function collect(){
     var r = R(), arr = [], map = r.objectsByUid, k, o;
@@ -953,79 +960,78 @@
     return arr;
   }
 
+  function alive(o){
+    if (!o || o.isDestroyed || !o.type) return false;
+    if (o.visible === false) return false;
+    if (typeof o.x !== 'number' || typeof o.y !== 'number' || !isFinite(o.x) || !isFinite(o.y)) return false;
+    return layerOn(o);
+  }
+
   function sweep(){
     var r = R();
     if (!r) return;
     var arr = collect(), i, o, t;
 
-    /* 商场面板：只认它里面的方格，避免池化残留的旧方格把别的界面算进来 */
-    var pr = null;
+    /* 1. 商城锚点：购买按钮 / 商品名称 / 货币符号 这些只有商城才有的对象。
+          必须在可见图层上，否则视为商城没开，整体不动。 */
+    var anchors = [], bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9;
     for (i = 0; i < arr.length; i++){
       o = arr[i]; t = o.type;
-      if (!t || t.name !== PANEL || o.visible === false) continue;
-      if (typeof o.x !== 'number' || !isFinite(o.x)) continue;
-      pr = geom(o);
-      break;
+      if (!t || t.name === CELL || !ITEMS[t.name] || !alive(o)) continue;
+      anchors.push(o);
+      if (o.x < bx0) bx0 = o.x;
+      if (o.y < by0) by0 = o.y;
+      if (o.x > bx1) bx1 = o.x;
+      if (o.y > by1) by1 = o.y;
     }
+    if (!anchors.length) return;
+    bx0 -= 170; by0 -= 170; bx1 += 170; by1 += 170;
 
-    var cells = [], crects = [];
+    /* 2. 方格：只认这附近的 商城背景框 */
+    var crects = [];
     for (i = 0; i < arr.length; i++){
       o = arr[i]; t = o.type;
-      if (!t || t.name !== CELL || o.visible === false) continue;
-      if (typeof o.x !== 'number' || !isFinite(o.x)) continue;
-      if (pr && !(o.x >= pr.l && o.x <= pr.r && o.y >= pr.t && o.y <= pr.b)) continue;
-      cells.push(o);
+      if (!t || t.name !== CELL || !alive(o)) continue;
+      if (o.x < bx0 || o.x > bx1 || o.y < by0 || o.y > by1) continue;
       crects.push(geom(o));
       move(o);
     }
-    if (!cells.length) return;
+    if (!crects.length) return;
 
+    /* 3. 商城自己的组件 */
+    for (i = 0; i < anchors.length; i++) move(anchors[i]);
+
+    /* 4. 商品图标等附属元素：与方格矩形相交、尺寸不超过 300，就在可见图层上跟着移 */
     for (i = 0; i < arr.length; i++){
       o = arr[i]; t = o.type;
-      if (!t || t.name === CELL || !ITEMS[t.name] || o.visible === false) continue;
-      if (typeof o.x !== 'number' || !isFinite(o.x)) continue;
-      if (pr && !(o.x >= pr.l && o.x <= pr.r && o.y >= pr.t && o.y <= pr.b)) continue;
-      move(o);
-    }
-
-    /* 商品图标等附属元素：中心点落在某个方格（72x72）±4px 内就跟着移。
-       面板没找到时不做这一步，宁可不动也不能误伤别的界面。 */
-    if (!pr) return;
-    for (i = 0; i < arr.length; i++){
-      o = arr[i]; t = o.type;
-      if (!t || t.name === CELL || ITEMS[t.name] || SKIP[t.name]) continue;
-      if (o.visible === false) continue;
-      if (typeof o.x !== 'number' || typeof o.y !== 'number' || !isFinite(o.x) || !isFinite(o.y)) continue;
+      if (!t || t.name === CELL || ITEMS[t.name] || SKIP[t.name] || !alive(o)) continue;
+      if (o.x < bx0 || o.x > bx1 || o.y < by0 || o.y > by1) continue;
       var gr = geom(o);
-      if (gr.w > 160 || gr.h > 160) continue;
-      var inCell = false;
+      if (gr.w > 300 || gr.h > 300) continue;
       for (var k = 0; k < crects.length; k++){
         var c = crects[k];
-        if (o.x >= c.l - 6 && o.x <= c.r + 6 && o.y >= c.t - 6 && o.y <= c.b + 6){ inCell = true; break; }
-        if (gr.w > 0 && gr.h > 0 && gr.l < c.r && gr.r > c.l && gr.t < c.b && gr.b > c.t){ inCell = true; break; }
+        if (gr.w > 0 && gr.h > 0 && gr.l < c.r && gr.r > c.l && gr.t < c.b && gr.b > c.t){ move(o); break; }
       }
-      if (inCell) move(o);
     }
 
     // ---- 诊断浮层 ----
     try {
-      var res = [], seen = {}, q, g;
+      var res = [], seen = {}, q;
       for (q = 0; q < arr.length; q++){
         o = arr[q]; t = o.type;
-        if (!t || o.visible === false) continue;
-        if (typeof o.x !== 'number' || typeof o.y !== 'number' || !isFinite(o.x) || !isFinite(o.y)) continue;
-        if (o.x < pr.l || o.x > pr.r || o.y < pr.t || o.y > pr.b) continue;
+        if (!t || !alive(o)) continue;
+        if (o.x < bx0 || o.x > bx1 || o.y < by0 || o.y > by1) continue;
         var hit = false;
         for (var m = 0; m < crects.length; m++){
           var c2 = crects[m];
-          if (o.x >= c2.l - 10 && o.x <= c2.r + 10 && o.y >= c2.t - 10 && o.y <= c2.b + 10){ hit = true; break; }
+          if (o.x >= c2.l - 12 && o.x <= c2.r + 12 && o.y >= c2.t - 12 && o.y <= c2.b + 12){ hit = true; break; }
         }
         if (!hit) continue;
-        g = geom(o);
+        var g2 = geom(o);
         var key = t.name + '@' + Math.round(o.x) + ',' + Math.round(o.y);
         if (seen[key]) continue;
         seen[key] = 1;
-        res.push(t.name + ' | ' + Math.round(o.x) + ',' + Math.round(o.y) + ' | ' + Math.round(g.w) + 'x' + Math.round(g.h));
+        res.push(t.name + ' | ' + Math.round(o.x) + ',' + Math.round(o.y) + ' | ' + Math.round(g2.w) + 'x' + Math.round(g2.h) + ' | L' + ((o.layer && o.layer.name) || '?'));
       }
       var txt = res.join('\n');
       if (txt !== lastTxt){ lastTxt = txt; boxEl().textContent = txt; }
