@@ -1056,41 +1056,11 @@
     if (ch) o.bbox_changed = true;
   }
 
-  /* 临时诊断：把兑换窗口/商品/面板的真实宽高与缩放显示在屏幕左上角 */
-  var dbgEl = null, dbgLast = '';
-  function dbg(list){
-    var lines = [], names = { '天启勋章兑换界面':1, '天启勋章兑换按钮':1,
-                              '天启勋章商店道具名':1, '挑战之路面板':1 };
-    for (var i = 0; i < list.length; i++){
-      var t = list[i];
-      if (!t || !t.name || !t.instances || !names[t.name]) continue;
-      var o = t.instances[0];
-      if (!o) continue;
-      lines.push(t.name + ' ' + Math.round(o.width) + 'x' + Math.round(o.height) +
-                 ' s' + o.scaleX + ',' + o.scaleY + ' @' + Math.round(o.x) + ',' + Math.round(o.y) +
-                 ' n' + t.instances.length);
-    }
-    var txt = lines.join('\n') || 'no exchange';
-    if (txt === dbgLast) return;
-    dbgLast = txt;
-    try {
-      if (!dbgEl){
-        dbgEl = document.createElement('div');
-        dbgEl.style.cssText = 'position:fixed;left:2px;top:2px;z-index:2147483647;' +
-          'background:rgba(0,0,0,.7);color:#0f0;font:11px/1.35 monospace;' +
-          'padding:3px 5px;white-space:pre;pointer-events:none';
-        document.body.appendChild(dbgEl);
-      }
-      dbgEl.textContent = txt;
-    } catch(e){}
-  }
-
   function sweep(){
     var r = R();
     if (!r) return;
     var list = r.types_by_index || r.types;
     if (!list || !list.length) return;
-    dbg(list);
     for (var i = 0; i < list.length; i++){
       var t = list[i];
       if (!t || !t.instances || !t.name) continue;
