@@ -1012,14 +1012,15 @@
     var list = r.types_by_index || r.types;
     if (!list || !list.length) return;
 
+    /* 不看可见性：池化实例在隐藏时就先缩放好，打开界面时第一帧就是正确尺寸，
+       不会再出现“先按原尺寸画一帧、下一帧才缩小”的突缩 */
     var layers = [], i, j, t, o;
     for (i = 0; i < list.length; i++){
       t = list[i];
       if (!t || t.name !== PANEL || !t.instances) continue;
       for (j = 0; j < t.instances.length; j++){
         o = t.instances[j];
-        if (!o || o.isDestroyed || o.visible === false) continue;
-        if (o.layer && o.layer.visible === false) continue;
+        if (!o || o.isDestroyed || !o.layer) continue;
         if (!fin(o.x) || !fin(o.y)) continue;
         if (layers.indexOf(o.layer) < 0) layers.push(o.layer);
       }
@@ -1034,7 +1035,7 @@
         if (!t || t.name !== PANEL || !t.instances) continue;
         for (j = 0; j < t.instances.length; j++){
           o = t.instances[j];
-          if (o && !o.isDestroyed && o.layer === lay && o.visible !== false && fin(o.x)){ panel = o; break; }
+          if (o && !o.isDestroyed && o.layer === lay && fin(o.x) && fin(o.y)){ panel = o; break; }
         }
       }
       if (!panel) continue;
