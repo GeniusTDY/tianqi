@@ -977,6 +977,9 @@
   var AX = 589, AY = 357;           // 面板原始中心
   var DX = 15;                      // 整块面板（背景+子元素）向右平移
   var MDX = 12, MDY = -2;           // 勋章数值额外偏移
+  /* 兑换窗口不参与缩小：强制恢复素材原尺寸与 1:1 缩放，位置不动 */
+  var EXCH = '天启勋章兑换界面';
+  var EXW = 993, EXH = 564;          // 4123579858.png 原始尺寸
   var CHILD = {
     '极冰海牙挑战按钮': 1, '炼狱狮王挑战按钮': 1, '烈焰凤凰挑战按钮': 1,
     '奇灵王挑战按钮': 1, '龙刃挑战按钮': 1, '源挑战按钮': 1,
@@ -1041,6 +1044,18 @@
     if (o.x !== tx || o.y !== ty){ o.x = tx; o.y = ty; o.bbox_changed = true; }
   }
 
+  /* 兑换窗口：不跟着面板缩放。尺寸回到素材原值、缩放回到 1，
+     x/y 一律不碰（这就是“位移保持现状”）。 */
+  function fixExch(o){
+    if (!o || o.isDestroyed) return;
+    var ch = false;
+    if (fin(o.scaleX) && Math.abs(o.scaleX - 1) > 0.001){ o.scaleX = 1; ch = true; }
+    if (fin(o.scaleY) && Math.abs(o.scaleY - 1) > 0.001){ o.scaleY = 1; ch = true; }
+    if (fin(o.width) && Math.abs(o.width - EXW) > 0.5){ o.width = EXW; ch = true; }
+    if (fin(o.height) && Math.abs(o.height - EXH) > 0.5){ o.height = EXH; ch = true; }
+    if (ch) o.bbox_changed = true;
+  }
+
   function sweep(){
     var r = R();
     if (!r) return;
@@ -1049,6 +1064,10 @@
     for (var i = 0; i < list.length; i++){
       var t = list[i];
       if (!t || !t.instances || !t.name) continue;
+      if (t.name === EXCH){
+        for (var k = 0; k < t.instances.length; k++) fixExch(t.instances[k]);
+        continue;
+      }
       if (t.name !== PANEL && t.name !== MEDAL && !CHILD[t.name]) continue;
       for (var j = 0; j < t.instances.length; j++){
         var o = t.instances[j];
