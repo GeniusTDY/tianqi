@@ -960,9 +960,10 @@
   }
 })();
 /* 天启挑战之路：背景「挑战之路面板」1377x660 比功能界面（1200x700）大，
-   事件以中心 (589,357) 放置，左右两侧都被裁掉。这里把面板与其同层元素
-   按同一比例整体缩小并重新居中，使整张背景完整落在画面内；
-   勋章数值仍额外右移 12、上移 2（随缩放等比）。 */
+   事件以中心 (589,357) 放置，左右两侧被裁。这里把面板所在图层上的全部元素
+   按同一比例缩小并重新居中（宽高与缩放同时设置：本引擎精灵按 width/height 绘制），
+   使整张背景完整落在画面内；勋章数值仍额外右移 12、上移 2（随缩放等比）。
+   面板可能有多个池化实例，按“图层”分别处理，避免只缩放其中一份。 */
 (function(){
   var PANEL = '挑战之路面板';
   var MEDAL = '天启勋章数量文本';
@@ -972,13 +973,43 @@
   function R(){ return window.xfruntime; }
   function fin(v){ return typeof v === 'number' && isFinite(v); }
 
+  function apply(o, cx, cy, tx, ty, s, isMedal){
+    var id = (o.uid !== undefined) ? o.uid : o;
+    var ax = (typeof o.__tqBgAx === 'number') ? o.__tqBgAx : o.x;
+    var ay = (typeof o.__tqBgAy === 'number') ? o.__tqBgAy : o.y;
+    if (o.__tqBgId !== id || o.__tqBgAx === undefined || Math.abs(o.x - ax) > 1 || Math.abs(o.y - ay) > 1){
+      o.__tqBgId = id;
+      o.__tqBX = o.x;
+      o.__tqBY = o.y;
+      o.__tqBW = o.width;
+      o.__tqBH = o.height;
+      o.__tqBSc = (typeof o.scaleX === 'number') ? o.scaleX : 1;
+    }
+
+    var nx = tx + (o.__tqBX - cx) * s;
+    var ny = ty + (o.__tqBY - cy) * s;
+    if (isMedal){ nx += MDX * s; ny += MDY * s; }
+
+    if (Math.abs(o.x - nx) > 0.01 || Math.abs(o.y - ny) > 0.01){
+      o.x = nx; o.y = ny;
+    }
+    var nw = o.__tqBW * s, nh = o.__tqBH * s;
+    if (fin(nw) && Math.abs((o.width || 0) - nw) > 0.01){ o.width = nw; }
+    if (fin(nh) && Math.abs((o.height || 0) - nh) > 0.01){ o.height = nh; }
+    var ns = o.__tqBSc * s;
+    if (typeof o.scaleX === 'number' && Math.abs(o.scaleX - ns) > 0.0001){ o.scaleX = ns; o.scaleY = ns; }
+    o.bbox_changed = true;
+    o.__tqBgAx = o.x;
+    o.__tqBgAy = o.y;
+  }
+
   function sweep(){
     var r = R();
     if (!r) return;
     var list = r.types_by_index || r.types;
     if (!list || !list.length) return;
 
-    var panel = null, i, j, t, o;
+    var layers = [], i, j, t, o;
     for (i = 0; i < list.length; i++){
       t = list[i];
       if (!t || t.name !== PANEL || !t.instances) continue;
@@ -987,49 +1018,45 @@
         if (!o || o.isDestroyed || o.visible === false) continue;
         if (o.layer && o.layer.visible === false) continue;
         if (!fin(o.x) || !fin(o.y)) continue;
-        panel = o; break;
+        if (layers.indexOf(o.layer) < 0) layers.push(o.layer);
       }
-      if (panel) break;
     }
-    if (!panel) return;
+    if (!layers.length) return;
 
-    var pw = panel.width || 0, ph = panel.height || 0;
-    if (!pw || !ph) return;
-    var s = Math.min((UIW - 2 * M) / pw, (UIH - 2 * M) / ph, 1);
-    if (!(s > 0)) return;
-
-    var cx = panel.x, cy = panel.y;          // 面板锚点即其中心
-    var tx = UIW / 2, ty = UIH / 2;          // 目标中心（画面正中）
-    var lay = panel.layer;
-
-    for (i = 0; i < list.length; i++){
-      t = list[i];
-      if (!t || !t.instances) continue;
-      for (j = 0; j < t.instances.length; j++){
-        o = t.instances[j];
-        if (!o || o.isDestroyed || o.layer !== lay) continue;
-        if (!fin(o.x) || !fin(o.y)) continue;
-
-        var id = (o.uid !== undefined) ? o.uid : o;
-        if (o.__tqBgId !== id || o.__tqBgAx === undefined || Math.abs(o.x - o.__tqBgAx) > 1){
-          o.__tqBgId = id;
-          o.__tqBX = o.x;
-          o.__tqBY = o.y;
-          o.__tqBSc = (typeof o.scaleX === 'number') ? o.scaleX : 1;
+    for (var li = 0; li < layers.length; li++){
+      var lay = layers[li];
+      var panel = null;
+      for (i = 0; i < list.length && !panel; i++){
+        t = list[i];
+        if (!t || t.name !== PANEL || !t.instances) continue;
+        for (j = 0; j < t.instances.length; j++){
+          o = t.instances[j];
+          if (o && !o.isDestroyed && o.layer === lay && o.visible !== false && fin(o.x)){ panel = o; break; }
         }
+      }
+      if (!panel) continue;
 
-        var nx = tx + (o.__tqBX - cx) * s;
-        var ny = ty + (o.__tqBY - cy) * s;
-        if (t.name === MEDAL){ nx += MDX * s; ny += MDY * s; }
-        var ns = o.__tqBSc * s;
+      var baseW = (typeof panel.__tqBW === 'number' && panel.__tqBW > 0) ? panel.__tqBW : panel.width;
+      var baseH = (typeof panel.__tqBH === 'number' && panel.__tqBH > 0) ? panel.__tqBH : panel.height;
+      var baseSc = (typeof panel.__tqBSc === 'number' && panel.__tqBSc > 0) ? panel.__tqBSc : 1;
+      var pw = (baseW || 0) * baseSc, ph = (baseH || 0) * baseSc;
+      if (!pw || !ph) continue;
 
-        if (Math.abs(o.x - nx) > 0.01 || Math.abs(o.y - ny) > 0.01){
-          o.x = nx; o.y = ny; o.bbox_changed = true;
+      var s = Math.min((UIW - 2 * M) / pw, (UIH - 2 * M) / ph, 1);
+      if (!(s > 0)) continue;
+
+      var cx = (typeof panel.__tqBX === 'number') ? panel.__tqBX : panel.x;
+      var cy = (typeof panel.__tqBY === 'number') ? panel.__tqBY : panel.y;
+
+      for (i = 0; i < list.length; i++){
+        t = list[i];
+        if (!t || !t.instances) continue;
+        for (j = 0; j < t.instances.length; j++){
+          o = t.instances[j];
+          if (!o || o.isDestroyed || o.layer !== lay) continue;
+          if (!fin(o.x) || !fin(o.y)) continue;
+          apply(o, cx, cy, UIW / 2, UIH / 2, s, t.name === MEDAL);
         }
-        if (typeof o.scaleX === 'number' && Math.abs(o.scaleX - ns) > 0.0001){
-          o.scaleX = ns; o.scaleY = ns; o.bbox_changed = true;
-        }
-        o.__tqBgAx = o.x;
       }
     }
   }
