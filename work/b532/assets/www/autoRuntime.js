@@ -988,11 +988,12 @@
 
   /* 右侧三个蓝圈里的功能按钮：类型名、屏幕坐标、目标尺寸（按蓝圈内径 contain 缩放） */
   var UTIL = [
-    ['副本背包按钮_挑战之路', 1144.3, 302.6,  47.1, 62.0],
-    ['副本仓库按钮_挑战之路', 1150.3, 381.8,  62.0, 59.0],
-    ['副本治疗按钮_挑战之路', 1146.0, 461.1,  59.3, 62.0]
+    ['副本背包按钮_挑战之路', 1144.3, 314.0,  61.7, 81.2],
+    ['副本仓库按钮_挑战之路', 1150.3, 390.4,  61.7, 58.7],
+    ['副本治疗按钮_挑战之路', 1146.0, 470.5,  61.7, 64.5]
   ];
   var utilInst = [];
+  var utilFails = 0;
 
   function R(){ return window.xfruntime; }
   function fin(v){ return typeof v === 'number' && isFinite(v); }
@@ -1277,6 +1278,15 @@
       } catch (e) {}
     }
     utilInst = [];
+    utilFails = 0;
+  }
+
+  function utilAlive(){
+    for (var i = 0; i < utilInst.length; i++){
+      var o = utilInst[i];
+      if (o && !o.isDestroyed) return true;
+    }
+    return false;
   }
 
   function sweep(){
@@ -1331,12 +1341,14 @@
       if (t && t.name === PANEL && t.instances && t.instances.length){ p = t.instances[0]; break; }
     }
     if (p){
-      if (!utilInst.length){
-        if (!p.__tqUtilDone){
+      if (!utilAlive()){
+        if (utilFails < 5){
+          utilInst = [];
           utilCreate(p);
-          if (utilInst.length) p.__tqUtilDone = true;
+          if (utilAlive()) utilFails = 0; else utilFails++;
         }
       } else {
+        utilFails = 0;
         utilSync();
       }
     } else if (utilInst.length){
