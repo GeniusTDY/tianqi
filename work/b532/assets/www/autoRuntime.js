@@ -1102,8 +1102,7 @@
     function th(bb){ return exWH(bb, nm)[1]; }
     function tx(bb){
       var bx = bb.x;
-      var snap = ICON[nm] || nm === '天启勋章商店道具名';
-      if (snap) for (var i = 0; i < 4; i++)
+      if (ICON[nm]) for (var i = 0; i < 4; i++)
         if (Math.abs(bx - ICON_X[i]) < 25){ bx = ICON_X[i]; break; }
       return ECX + (bx - ECX) * EXS + EXDX;
     }
@@ -1112,17 +1111,42 @@
       if (nm === '天启勋章兑换按钮') d = bb.y > 500 ? -2 : 1;
       if (nm === '天启勋章商店道具限购次数'){
         by = bb.y > 300 ? 390 : 175;   /* 每行统一到该行第一格的基准 */
-        d -= 5;                        /* 整体上移 5px */
+        d -= 10;                       /* 整体上移 10px */
       }
       return ECY + (by - ECY) * EXS + EXDY + d;
     }
 
+    /* 商品名：文本是从左边缘开始画的，x 不是文字中心。
+       先记住它属于第几列，再把文字中心对准方格中心。 */
+    if (nm === '天启勋章商店道具名' && o.__tqCol === undefined){
+      var best = 0, bd = 1e9;
+      for (var ci = 0; ci < 4; ci++){
+        var dd = Math.abs(o.x - ICON_X[ci]);
+        if (dd < bd){ bd = dd; best = ci; }
+      }
+      o.__tqCol = best;
+    }
+
     var b = o.__tqEx;
+    var isName = nm === '天启勋章商店道具名';
     if (!b || Math.abs(o.width - tw(b)) > 0.5 || Math.abs(o.height - th(b)) > 0.5 ||
-        Math.abs(o.x - tx(b)) > 0.6 || Math.abs(o.y - ty(b)) > 0.6){
+        (!isName && Math.abs(o.x - tx(b)) > 0.6) || Math.abs(o.y - ty(b)) > 0.6){
       b = o.__tqEx = { w: o.width, h: o.height, x: o.x, y: o.y };
     }
     var w = tw(b), h = th(b), x = tx(b), y = ty(b);
+    if (isName && o.__tqCol !== undefined){
+      var C = ECX + (ICON_X[o.__tqCol] - ECX) * EXS + EXDX;
+      var lw = 0;
+      try {
+        lw = (o.lines && o.lines[0] && o.lines[0].width) || o.textWidth || 0;
+      } catch (e) {}
+      if (!(lw > 0)) lw = w;
+      var ha = (typeof o.halign === 'number') ? o.halign : 0;
+      var hx = (typeof o.hotspotX === 'number') ? o.hotspotX : 0.5;
+      /* 引擎绘制：left = x - hx*w，文字起点 = left + ha*(w-lw)
+         → 让文字中心等于 C 反推 x */
+      x = C + hx * w - ha * (w - lw) - lw / 2;
+    }
     if (!fin(w) || !fin(h) || !fin(x) || !fin(y) || w <= 1 || h <= 1) return;
     if (Math.abs(o.width - w) > 0.01 || Math.abs(o.height - h) > 0.01 ||
         Math.abs(o.x - x) > 0.01 || Math.abs(o.y - y) > 0.01){
