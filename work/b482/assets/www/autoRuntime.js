@@ -307,11 +307,11 @@
    【做法】原图标保留在最上层，只把透明度设 0（visible=false 会失去点击命中），
    新立绘插到图标下面一层，既不挡点击，又能播放与战斗相同的待机动画。
    双 BOSS 层（5/10/15/20/25/30）：保持两只原本的连线方向，以右侧那只
-   （原 x=343）为基准不动，左侧那只沿这条中心连线后移，使中心距 = 原始中心距 + 10px；
+   （原 x=343）为基准不动，左侧那只沿这条中心连线后移，使中心距 = 原始中心距 + 30px；
    每 250ms 按原始锚点重算并写回，游戏把位置重置回原始位置时会被立刻重新摆好。 */
 (function(){
-  if (window.__TQ_MAPBOSS8__) return;
-  window.__TQ_MAPBOSS8__ = true;
+  if (window.__TQ_MAPBOSS9__) return;
+  window.__TQ_MAPBOSS9__ = true;
 
   var ICON  = '天启之塔挑战图标';
   var STAND = '站立';
@@ -420,7 +420,7 @@
 
   /* 双 BOSS 间距（每 250ms 按原始锚点重算并写回，游戏重置位置也会被立刻纠正）
      以右侧那只（原 x=343）为基准不动；左侧那只沿两只原始中心的连线后移，
-     使中心距 = 原始中心距 + 10px。 */
+     使中心距 = 原始中心距 + 30px。 */
   function hedge(o){          // 边缘与中心
     var x = o.x || 0, y = o.y || 0, w = o.width || 0, h = o.height || 0;
     var hx = (typeof o.hotspotX === 'number') ? o.hotspotX
@@ -467,7 +467,7 @@
 
     var dx = oax - obx, dy = oay - oby;
     var d0 = Math.sqrt(dx * dx + dy * dy) || 1;
-    var k  = (d0 + 10) / d0;            // 中心距 +10px，方向不变
+    var k  = (d0 + 30) / d0;            // 中心距 +30px，方向不变
 
     place(B, B.icon.__tqOx, B.icon.__tqOy);                 // 右只固定不动
     var tcx = obx + dx * k, tcy = oby + dy * k;             // 目标左中心
