@@ -1046,7 +1046,7 @@
 
   /* 兑换界面：整体放大 1.2 倍，以窗口中心 (556,391) 为基准；
      放大后左边会出界 40、下边出界 29，统一回推，保证边框完整。 */
-  var EXS = 1.2, ECX = 556, ECY = 391, EXW = 993, EXH = 564;
+  var EXS = 1.1, ECX = 556, ECY = 391, EXW = 993, EXH = 564;
   var EXDX = 0, EXDY = 0;
   (function(){
     var l = ECX - EXW * EXS / 2, r = ECX + EXW * EXS / 2;
