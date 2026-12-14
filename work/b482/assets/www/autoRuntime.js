@@ -959,3 +959,67 @@
     }, 100);
   }
 })();
+
+/* 天启挑战之路：「我的天启勋章个数」右侧的数值文本，与左侧标签留出间距并上移 1px。
+   该文本由事件 SYS.54「功能界面放置」以 (1100,610) 放置，类型「天启勋章数量文本」。
+   每帧以首次出现的坐标为基准校正，事件重新放置后自动纠正。 */
+(function(){
+  var NAME = '天启勋章数量文本';
+  var DX = 6, DY = -1;
+
+  function R(){ return window.xfruntime; }
+
+  function fix(o){
+    if (!o || o.isDestroyed || !o.type || o.type.name !== NAME) return;
+    if (typeof o.x !== 'number' || typeof o.y !== 'number' || !isFinite(o.x) || !isFinite(o.y)) return;
+    if (typeof o.__tqTX !== 'number' || Math.abs(o.x - (o.__tqTX + DX)) > 0.01) o.__tqTX = o.x;
+    if (typeof o.__tqTY !== 'number' || Math.abs(o.y - (o.__tqTY + DY)) > 0.01) o.__tqTY = o.y;
+    if (o.x !== o.__tqTX + DX || o.y !== o.__tqTY + DY) {
+      o.x = o.__tqTX + DX;
+      o.y = o.__tqTY + DY;
+      o.bbox_changed = true;
+    }
+  }
+
+  function sweep(){
+    var r = R();
+    if (!r) return;
+    var list = r.types_by_index || r.types;
+    if (!list || !list.length) return;
+    for (var i = 0; i < list.length; i++){
+      var t = list[i];
+      if (!t || t.name !== NAME || !t.instances) continue;
+      for (var j = 0; j < t.instances.length; j++) fix(t.instances[j]);
+    }
+  }
+
+  function install(r){
+    if (!r) return false;
+    if (!r.__tqMedalCI && typeof r.createInstance === 'function'){
+      r.__tqMedalCI = true;
+      var ci = r.createInstance;
+      r.createInstance = function(){
+        var inst = ci.apply(this, arguments);
+        try { fix(inst); } catch (e) {}
+        return inst;
+      };
+    }
+    if (!r.__tqMedalTick && typeof r.tick === 'function'){
+      r.__tqMedalTick = true;
+      var tk = r.tick;
+      r.tick = function(){
+        var out = tk.apply(this, arguments);
+        try { sweep(); } catch (e) {}
+        return out;
+      };
+    }
+    return !!(r.__tqMedalCI && r.__tqMedalTick);
+  }
+
+  if (!install(R())) {
+    var timer = setInterval(function(){
+      if (install(R())) { clearInterval(timer); return; }
+      try { sweep(); } catch (e) {}
+    }, 100);
+  }
+})();
