@@ -881,9 +881,10 @@
 })();
 
 /* 商城（9 个商品）整体右移 5px、上移 20px：
-   - 商品方格=商城背景框，商品名/「价格：」/价格数字/货币图标/购买按钮 都是商城专用类型，按类型整体平移；
-   - 商品图标不是固定类型（走的是道具家族的动态图标），没法按名字认，改成按位置认：
-     凡是圆心落在某个商品方格 ±40px 内的实例，都和方格一起平移，背包等界面不在方格附近，天然不受影响。
+   - 商品方格=商城背景框，商品名/「价格：」/价格数字/货币图标/购买按钮 按类型整体平移；
+   - 商品图标/其它附属元素类型不固定，改成遍历运行时全部实例（objectsByUid），
+     只要它的视觉矩形（或坐标点，拿不到宽高时）落在某个商品方格范围内，就随方格一起平移；
+     面板/标题/关闭/页码这些大件或不该动的对象排除。
    每帧以首次见到的坐标为基准重算，引擎重新摆位或翻页重建都能自动纠正。 */
 (function(){
   var DX = 5, DY = -20;
@@ -897,9 +898,46 @@
     '货币符号': 1,
     '购买按钮': 1
   };
-  var NEAR = 40;
+  var SKIP = {
+    '商城背景': 1,
+    '商城字体': 1,
+    '商城UI': 1,
+    '关闭商城按钮': 1,
+    '页数按钮': 1
+  };
+  var MAXSIZE = 300;
 
   function R(){ return window.xfruntime; }
+
+  function allInstances(r){
+    var out = [], map = r.objectsByUid, k, o;
+    if (map){
+      if (typeof map.length === 'number'){
+        for (k = 0; k < map.length; k++){ o = map[k]; if (o && !o.isDestroyed) out.push(o); }
+      } else {
+        for (k in map){ o = map[k]; if (o && !o.isDestroyed) out.push(o); }
+      }
+      return out;
+    }
+    var list = r.types_by_index || r.types || [];
+    for (var i = 0; i < list.length; i++){
+      var t = list[i];
+      if (!t || !t.instances) continue;
+      for (var j = 0; j < t.instances.length; j++){
+        o = t.instances[j];
+        if (o && !o.isDestroyed) out.push(o);
+      }
+    }
+    return out;
+  }
+
+  function rect(o){
+    var w = (o.width || 0) * (typeof o.scaleX === 'number' ? o.scaleX : 1);
+    var h = (o.height || 0) * (typeof o.scaleY === 'number' ? o.scaleY : 1);
+    var hx = (typeof o.hotspotX === 'number') ? o.hotspotX : 0.5;
+    var hy = (typeof o.hotspotY === 'number') ? o.hotspotY : 0.5;
+    return { l: o.x - w * hx, t: o.y - h * hy, r: o.x + w * (1 - hx), b: o.y + h * (1 - hy), w: w, h: h };
+  }
 
   function move(o){
     if (typeof o.__tqMX !== 'number' || Math.abs(o.x - (o.__tqMX + DX)) > 0.01) o.__tqMX = o.x;
@@ -914,53 +952,44 @@
   function sweep(){
     var r = R();
     if (!r) return;
-    var list = r.types_by_index || r.types;
-    if (!list || !list.length) return;
+    var arr = allInstances(r), i, o, t;
 
-    var cells = [], i, j, t, o;
-    for (i = 0; i < list.length; i++){
-      t = list[i];
-      if (!t || t.name !== CELL || !t.instances) continue;
-      for (j = 0; j < t.instances.length; j++){
-        o = t.instances[j];
-        if (o && !o.isDestroyed && o.visible !== false) cells.push(o);
-      }
+    var crects = [];
+    for (i = 0; i < arr.length; i++){
+      o = arr[i];
+      t = o.type;
+      if (!t || t.name !== CELL || o.visible === false) continue;
+      crects.push(rect(o));
+      move(o);
     }
-    if (!cells.length) return;                 // 商城没打开就不动
+    if (!crects.length) return;                // 商城没打开就不动
 
-    for (i = 0; i < list.length; i++){
-      t = list[i];
-      if (!t || !t.instances || !ITEMS[t.name]) continue;
-      for (j = 0; j < t.instances.length; j++){
-        o = t.instances[j];
-        if (o && !o.isDestroyed && o.visible !== false) move(o);
-      }
+    for (i = 0; i < arr.length; i++){
+      o = arr[i];
+      t = o.type;
+      if (!t || t.name === CELL || !ITEMS[t.name] || o.visible === false) continue;
+      move(o);
     }
 
-    // 网格区域（方格包围盒外扩 NEAR），先把范围外的实例快速排掉
-    var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-    for (i = 0; i < cells.length; i++){
-      if (cells[i].x < x0) x0 = cells[i].x;
-      if (cells[i].y < y0) y0 = cells[i].y;
-      if (cells[i].x > x1) x1 = cells[i].x;
-      if (cells[i].y > y1) y1 = cells[i].y;
-    }
-    x0 -= NEAR + 20; y0 -= NEAR + 20; x1 += NEAR + 20; y1 += NEAR + 20;
-
-    for (i = 0; i < list.length; i++){
-      t = list[i];
-      if (!t || !t.instances || t.name === CELL || ITEMS[t.name]) continue;
-      for (j = 0; j < t.instances.length; j++){
-        o = t.instances[j];
-        if (!o || o.isDestroyed || o.visible === false) continue;
-        if (o.x < x0 || o.x > x1 || o.y < y0 || o.y > y1) continue;
-        for (var k = 0; k < cells.length; k++){
-          if (Math.abs(cells[k].x - o.x) <= NEAR && Math.abs(cells[k].y - o.y) <= NEAR){
-            move(o);
-            break;
-          }
+    for (i = 0; i < arr.length; i++){
+      o = arr[i];
+      t = o.type;
+      if (!t || t.name === CELL || ITEMS[t.name] || SKIP[t.name] || o.visible === false) continue;
+      var or = rect(o), hit = false, k, c;
+      if (or.w > 0 && or.h > 0){
+        if (or.w > MAXSIZE || or.h > MAXSIZE) continue;
+        for (k = 0; k < crects.length; k++){
+          c = crects[k];
+          if (or.l < c.r && or.r > c.l && or.t < c.b && or.b > c.t){ hit = true; break; }
         }
       }
+      if (!hit){
+        for (k = 0; k < crects.length; k++){
+          c = crects[k];
+          if (o.x >= c.l - 10 && o.x <= c.r + 10 && o.y >= c.t - 10 && o.y <= c.b + 10){ hit = true; break; }
+        }
+      }
+      if (hit) move(o);
     }
   }
 
