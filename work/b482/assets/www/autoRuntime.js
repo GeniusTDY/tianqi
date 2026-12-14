@@ -686,10 +686,20 @@
     var r = R(); if (!r) return;
     installTrigger(r);
     var t = typeOf(r, BTN); if (!t) return;
+    if (!art().width) return;                     // 贴图未解码完先不动，保证副本可识别
     var list = live(t), orig = null, clones = [];
     for (var i = 0; i < list.length; i++) {
-      if (list[i].__tqNext) clones.push(list[i]);
-      else if (!orig) orig = list[i];
+      var o = list[i];
+      var isClone = !!o.__tqNext;
+      if (isClone) {
+        try {
+          /* 实例池化复用：上一轮被销毁的副本可能被游戏重新当成「确定」按钮创建，
+             此时贴图已被换回原图，不能当成副本（否则会把唯一的按钮删掉）。 */
+          if (!o.btnImg || o.btnImg.source !== artImg) { o.__tqNext = 0; isClone = false; }
+        } catch (e) { o.__tqNext = 0; isClone = false; }
+      }
+      if (isClone) clones.push(o);
+      else if (!orig) orig = o;
     }
     if (!orig) {                                  // 弹窗已关闭，清掉所有副本
       for (var k = 0; k < clones.length; k++) { try { r.DestroyInstance(clones[k]); } catch (e) {} }
