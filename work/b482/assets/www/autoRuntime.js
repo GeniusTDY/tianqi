@@ -740,6 +740,14 @@
 
     var w  = orig.width || 94;
     var cx = orig.x || 0;
+    /* 以「输入框包围盒中心」为两个按钮的整体中轴（不是原按钮自身的 x），
+       这样两按钮整体的垂直线与上方输入框的垂直线严格重合。 */
+    var ip = live(typeOf(r, IPT))[0] || null;
+    if (ip) {
+      var hx = (typeof ip.hotspotX === 'number') ? ip.hotspotX : 0.5;
+      var iw = ip.width || 0;
+      if (iw > 0) cx = (ip.x || 0) + (0.5 - hx) * iw;
+    }
     orig.__tqX  = cx - (w + GAP) / 2;
     orig.__tqCX = cx + (w + GAP) / 2;
     orig.__tqY  = (orig.y || 0) - UP;
