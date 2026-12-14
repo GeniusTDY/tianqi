@@ -975,6 +975,7 @@
   var MEDAL = '天启勋章数量文本';
   var S = 0.856935;                 // 1180 / 1377
   var AX = 589, AY = 357;           // 面板原始中心
+  var DX = 10;                      // 整块面板（背景+子元素）向右平移
   var MDX = 12, MDY = -2;           // 勋章数值额外偏移
   var CHILD = {
     '极冰海牙挑战按钮': 1, '炼狱狮王挑战按钮': 1, '烈焰凤凰挑战按钮': 1,
@@ -1012,22 +1013,29 @@
     }
   }
 
-  /* 位置：面板不动；子元素按面板中心等比换算 */
+  /* 位置：面板与子元素整体右移 DX；子元素按面板中心等比换算 */
   function place(o){
     if (!o || !o.type || o.isDestroyed) return;
     var n = o.type.name;
-    if (n === PANEL) return;
+    if (n === PANEL){
+      if (!fin(o.x)) return;
+      if (!fin(o.__tqPX)) o.__tqPX = o.x;
+      var px = o.__tqPX + DX;
+      if (Math.abs(o.x - px) > 0.6){ o.__tqPX = o.x; px = o.x + DX; }
+      if (o.x !== px){ o.x = px; o.bbox_changed = true; }
+      return;
+    }
     if (n !== MEDAL && !CHILD[n]) return;
     if (!fin(o.x) || !fin(o.y)) return;
 
     if (!fin(o.__tqBX)) { o.__tqBX = o.x; o.__tqBY = o.y; }
 
-    var tx = AX + (o.__tqBX - AX) * S;
+    var tx = AX + (o.__tqBX - AX) * S + DX;
     var ty = AY + (o.__tqBY - AY) * S;
     if (n === MEDAL){ tx += MDX; ty += MDY; }
 
     /* 当前坐标既不是我们算出来的值 → 说明引擎重新放置过，刷新基准 */
-    if (Math.abs(o.x - tx) > 0.6){ o.__tqBX = o.x; tx = AX + (o.x - AX) * S + (n === MEDAL ? MDX : 0); }
+    if (Math.abs(o.x - tx) > 0.6){ o.__tqBX = o.x; tx = AX + (o.x - AX) * S + DX + (n === MEDAL ? MDX : 0); }
     if (Math.abs(o.y - ty) > 0.6){ o.__tqBY = o.y; ty = AY + (o.y - AY) * S + (n === MEDAL ? MDY : 0); }
 
     if (o.x !== tx || o.y !== ty){ o.x = tx; o.y = ty; o.bbox_changed = true; }
