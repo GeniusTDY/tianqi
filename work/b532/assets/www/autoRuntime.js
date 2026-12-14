@@ -1057,6 +1057,13 @@
     if (b > 700 && t > 0) EXDY = 700 - b;
   })();
 
+  /* 8 个商品图标的类型名（都是独立对象，每个只有 1 个实例） */
+  var ICON = { '高级摇摇果实':1, '超级摇摇果实':1, '天赋增强精华':1, '性格改造卡':1,
+               '性格改造卡_特攻':1, '双刃电子鼠亚比蛋':1, '寒冰公主亚比蛋':1,
+               '阿努比斯亚比蛋':1 };
+  var ICON_H = 51;                     /* 以寒冰公主亚比蛋 61x51 的高度为基准 */
+  var ICON_X = [413, 558, 703, 848];   /* 4 个商品方格中心（原始坐标） */
+
   /* 哪些实例属于兑换界面：勋章图标看 y（面板底部那个在 610），
      勋章数字看 x（面板那个在 1150 以上，兑换里的是 720） */
   function isEx(o){
@@ -1064,6 +1071,12 @@
     var n = o.type.name;
     var b = o.__tqEx;
     var bx = b ? b.x : o.x, by = b ? b.y : o.y;
+    if (ICON[n]){
+      if (!fin(bx) || !fin(by)) return false;
+      if (by < 180 || by > 460) return false;
+      for (var i = 0; i < 4; i++) if (Math.abs(bx - ICON_X[i]) < 25) return true;
+      return false;
+    }
     if (n === '天启勋章') return fin(by) && by < 600;
     if (n === MEDAL) return fin(bx) && bx < 900;
     return true;
@@ -1071,17 +1084,33 @@
 
   var EXMUL = { '天启勋章商店道具名': 1.5 };   /* 加大文本框，禁止商品名换行 */
 
+  function exWH(bb, nm){
+    var w = bb.w * EXS * (EXMUL[nm] || 1), h = bb.h * EXS;
+    if (ICON[nm] && h > 0){
+      var k = (ICON_H * EXS) / h;
+      w = w * k; h = ICON_H * EXS;
+    }
+    return [w, h];
+  }
+
   function exScale(o){
     if (!o || o.isDestroyed) return;
     if (!fin(o.width) || o.width <= 0 || !fin(o.height) || o.height <= 0) return;
     if (!fin(o.x) || !fin(o.y)) return;
     var nm = o.type && o.type.name;
-    var mul = EXMUL[nm] || 1;
-    function tw(bb){ return bb.w * EXS * mul; }
-    function th(bb){ return bb.h * EXS; }
-    function tx(bb){ return ECX + (bb.x - ECX) * EXS + EXDX; }
-    function ty(bb){ return ECY + (bb.y - ECY) * EXS + EXDY +
-                            (nm === '天启勋章兑换按钮' && bb.y > 500 ? -2 : 0); }
+    function tw(bb){ return exWH(bb, nm)[0]; }
+    function th(bb){ return exWH(bb, nm)[1]; }
+    function tx(bb){
+      var bx = bb.x;
+      if (ICON[nm]) for (var i = 0; i < 4; i++)
+        if (Math.abs(bx - ICON_X[i]) < 25){ bx = ICON_X[i]; break; }
+      return ECX + (bx - ECX) * EXS + EXDX;
+    }
+    function ty(bb){
+      var d = 0;
+      if (nm === '天启勋章兑换按钮') d = bb.y > 500 ? -2 : 1;
+      return ECY + (bb.y - ECY) * EXS + EXDY + d;
+    }
 
     var b = o.__tqEx;
     if (!b || Math.abs(o.width - tw(b)) > 0.5 || Math.abs(o.height - th(b)) > 0.5 ||
@@ -1099,58 +1128,10 @@
   var EXSET = { '天启勋章兑换界面':1, '天启勋章兑换按钮':1,
                 '天启勋章商店道具名':1, '天启勋章商店道具限购次数':1,
                 '天启勋章商店道具价格':1, '关闭天启勋章商店':1,
-                '天启勋章':1, '天启勋章数量文本':1 };
-
-  /* 临时诊断：找出“正好 8 个实例、尺寸 40~130”的未知对象（商品图标） */
-  var exDbgEl = null, exDbgLast = '';
-  function dbgIcons(list){
-    var out = [], skip = { '关闭挑战之路界面':1, '关闭天启勋章商店':1, '天启勋章':1 };
-    var W = { '高级摇摇果实':1, '超级摇摇果实':1, '天赋增强精华':1, '高级天赋增强精华':1,
-              '性格改造卡':1, '性格改造卡_特攻':1, '双刃电子鼠亚比蛋':1,
-              '寒冰公主亚比蛋':1, '阿努比斯亚比蛋':1, '物品图标':1, '奖励物品图标':1,
-              '性格改造卡_攻击':1, '性格改造卡_防御':1, '性格改造卡_特防':1, '性格改造卡_速度':1 };
-    var i, t, j, o, anim;
-    for (i = 0; i < list.length && out.length < 14; i++){
-      t = list[i];
-      if (!t || !t.name || !W[t.name] || !t.instances || !t.instances.length) continue;
-      o = t.instances[0];
-      if (!o) continue;
-      anim = o.current_anim && o.current_anim.name;
-      out.push(t.name + ' n' + t.instances.length + ' @' + Math.round(o.x) + ',' + Math.round(o.y) +
-               ' ' + Math.round(o.width) + 'x' + Math.round(o.height) + (anim ? ' [' + anim + ']' : ''));
-    }
-    var CX = [413, 593, 773, 953], CY = [219, 429];
-    for (i = 0; i < list.length && out.length < 14; i++){
-      t = list[i];
-      if (!t || !t.name || !t.instances || EXSET[t.name] || skip[t.name] || W[t.name]) continue;
-      for (j = 0; j < t.instances.length && out.length < 14; j++){
-        o = t.instances[j];
-        if (!o || o.isDestroyed || !fin(o.x) || !fin(o.y)) continue;
-        if (!fin(o.width) || o.width < 20 || o.width > 170) continue;
-        if (!fin(o.height) || o.height < 20 || o.height > 170) continue;
-        var hit = false;
-        for (var a = 0; a < 4; a++) for (var b2 = 0; b2 < 2; b2++)
-          if (Math.abs(o.x - CX[a]) < 95 && Math.abs(o.y - CY[b2]) < 130) hit = true;
-        if (!hit) continue;
-        anim = o.current_anim && o.current_anim.name;
-        out.push(t.name + ' ' + Math.round(o.x) + ',' + Math.round(o.y) +
-                 ' ' + Math.round(o.width) + 'x' + Math.round(o.height) + (anim ? ' [' + anim + ']' : ''));
-      }
-    }
-    var txt = out.join('\n') || 'icon: none';
-    if (txt === exDbgLast) return;
-    exDbgLast = txt;
-    try {
-      if (!exDbgEl){
-        exDbgEl = document.createElement('div');
-        exDbgEl.style.cssText = 'position:fixed;left:2px;top:2px;z-index:2147483647;' +
-          'background:rgba(0,0,0,.72);color:#0ff;font:11px/1.35 monospace;' +
-          'padding:3px 5px;white-space:pre;pointer-events:none';
-        document.body.appendChild(exDbgEl);
-      }
-      exDbgEl.textContent = txt;
-    } catch(e){}
-  }
+                '天启勋章':1, '天启勋章数量文本':1,
+                '高级摇摇果实':1, '超级摇摇果实':1, '天赋增强精华':1, '性格改造卡':1,
+                '性格改造卡_特攻':1, '双刃电子鼠亚比蛋':1, '寒冰公主亚比蛋':1,
+                '阿努比斯亚比蛋':1 };
 
   function sweep(){
     var r = R();
@@ -1163,7 +1144,6 @@
       t = list[i];
       if (t && t.name === EXCH && t.instances && t.instances.length){ exOpen = true; break; }
     }
-    if (exOpen) dbgIcons(list);
 
     for (i = 0; i < list.length; i++){
       t = list[i];
