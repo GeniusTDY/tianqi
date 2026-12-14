@@ -988,12 +988,13 @@
     bx0 -= 170; by0 -= 170; bx1 += 170; by1 += 170;
 
     /* 2. 方格：只认这附近的 商城背景框 */
-    var crects = [];
+    var crects = [], cells = [];
     for (i = 0; i < arr.length; i++){
       o = arr[i]; t = o.type;
       if (!t || t.name !== CELL || !alive(o)) continue;
       if (o.x < bx0 || o.x > bx1 || o.y < by0 || o.y > by1) continue;
       crects.push(geom(o));
+      cells.push(o);
       move(o);
     }
     if (!crects.length) return;
@@ -1001,17 +1002,34 @@
     /* 3. 商城自己的组件 */
     for (i = 0; i < anchors.length; i++) move(anchors[i]);
 
-    /* 4. 商品图标等附属元素：与方格矩形相交、尺寸不超过 300，就在可见图层上跟着移 */
+    /* 4. 商品图标：它的锚点与方格的原始锚点重合（截图实测：图标视觉中心 = 方格移动前的中心），
+          所以用 ±4px 的坐标重合来精确判定，不做“碰到就算”的模糊匹配。
+          另外补一条同图层 + 尺寸相近 + 矩形相交的兜底，仍然限定在同一图层内。 */
     for (i = 0; i < arr.length; i++){
       o = arr[i]; t = o.type;
       if (!t || t.name === CELL || ITEMS[t.name] || SKIP[t.name] || !alive(o)) continue;
       if (o.x < bx0 || o.x > bx1 || o.y < by0 || o.y > by1) continue;
-      var gr = geom(o);
-      if (gr.w > 300 || gr.h > 300) continue;
-      for (var k = 0; k < crects.length; k++){
-        var c = crects[k];
-        if (gr.w > 0 && gr.h > 0 && gr.l < c.r && gr.r > c.l && gr.t < c.b && gr.b > c.t){ move(o); break; }
+
+      var hitIt = false;
+      for (var c1 = 0; c1 < cells.length; c1++){
+        var b = cells[c1];
+        var bxc = (typeof b.__tqMX === 'number') ? b.__tqMX : b.x - DX;
+        var byc = (typeof b.__tqMY === 'number') ? b.__tqMY : b.y - DY;
+        if (Math.abs(o.x - bxc) <= 4 && Math.abs(o.y - byc) <= 4){ hitIt = true; break; }
       }
+
+      if (!hitIt){
+        var gr = geom(o);
+        if (gr.w > 0 && gr.h > 0 && gr.w <= 150 && gr.h <= 150){
+          for (var c2 = 0; c2 < crects.length; c2++){
+            var cc = crects[c2];
+            var cel = cells[c2];
+            if ((o.layer || 0) !== (cel.layer || 0)) continue;
+            if (gr.l < cc.r && gr.r > cc.l && gr.t < cc.b && gr.b > cc.t){ hitIt = true; break; }
+          }
+        }
+      }
+      if (hitIt) move(o);
     }
 
     // ---- 诊断浮层 ----
