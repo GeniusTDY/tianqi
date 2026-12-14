@@ -1002,9 +1002,11 @@
     /* 3. 商城自己的组件 */
     for (i = 0; i < anchors.length; i++) move(anchors[i]);
 
-    /* 4. 商品图标：它的锚点与方格的原始锚点重合（截图实测：图标视觉中心 = 方格移动前的中心），
-          所以用 ±4px 的坐标重合来精确判定，不做“碰到就算”的模糊匹配。
-          另外补一条同图层 + 尺寸相近 + 矩形相交的兜底，仍然限定在同一图层内。 */
+    /* 4. 商品图标：事件表里写得很明确——
+          方格：  SYS.54  创建 [4,1168]   x = 109 + …   y = 147 + …
+          图标：  SYS.118 创建 商城数组里的对象  x = 161 + …   y = 199 + …
+          两者用同一组数组位移，所以图标锚点 = 方格锚点 + (52, 52)，且同在「商城界面」图层。
+          这里就按这个精确坐标匹配（±6px 只是浮点容差），不再用“矩形相交”猜。 */
     for (i = 0; i < arr.length; i++){
       o = arr[i]; t = o.type;
       if (!t || t.name === CELL || ITEMS[t.name] || SKIP[t.name] || !alive(o)) continue;
@@ -1013,18 +1015,17 @@
       var hitIt = false;
       for (var c1 = 0; c1 < cells.length; c1++){
         var b = cells[c1];
-        var bxc = (typeof b.__tqMX === 'number') ? b.__tqMX : b.x - DX;
-        var byc = (typeof b.__tqMY === 'number') ? b.__tqMY : b.y - DY;
-        if (Math.abs(o.x - bxc) <= 4 && Math.abs(o.y - byc) <= 4){ hitIt = true; break; }
+        var bxc = ((typeof b.__tqMX === 'number') ? b.__tqMX : b.x - DX) + 52;
+        var byc = ((typeof b.__tqMY === 'number') ? b.__tqMY : b.y - DY) + 52;
+        if (Math.abs(o.x - bxc) <= 6 && Math.abs(o.y - byc) <= 6){ hitIt = true; break; }
       }
 
       if (!hitIt){
-        var gr = geom(o);
+        var gr = geom(o), lc = o.layer || 0;
         if (gr.w > 0 && gr.h > 0 && gr.w <= 150 && gr.h <= 150){
           for (var c2 = 0; c2 < crects.length; c2++){
+            if (lc !== ((cells[c2].layer) || 0)) continue;
             var cc = crects[c2];
-            var cel = cells[c2];
-            if ((o.layer || 0) !== (cel.layer || 0)) continue;
             if (gr.l < cc.r && gr.r > cc.l && gr.t < cc.b && gr.b > cc.t){ hitIt = true; break; }
           }
         }
