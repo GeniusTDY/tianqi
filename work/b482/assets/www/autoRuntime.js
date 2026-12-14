@@ -671,7 +671,7 @@
      文字墨迹框在按钮内水平、垂直都居中。 */
   var SRC_OK   = 'assets/images/tq_btn_ok.png';
   var SRC_NEXT = 'assets/images/tq_btn_next.png';
-  var imgOK = null, imgNext = null, artDeadline = 0;
+  var imgOK = null, imgNext = null;
   var CLONES = [];                 // 我们建的副本，用于池化复用时清理标记
 
   function art(kind){
@@ -681,20 +681,17 @@
   }
   function artsReady(){ return art(1).width > 0 && art(2).width > 0; }
   function applyArt(ni, img){
-    if (!ni || ni.isDestroyed || !img || !img.width) return false;
-    try {
-      var m = ni.buttonImgMap;
-      if (m) { m.normal = img; m.hover = img; m.pressed = img; m.disabled = img; }
-      ni.btnImg.source = img;
-      if (ni.textGl) { ni.textGl.alpha = 0; ni.textGl.text = ''; }
-      ni.text = '';
-      return true;
-    } catch (e) { return false; }
+    if (!ni || ni.isDestroyed) return;
+    var m = ni.buttonImgMap;
+    if (m) { m.normal = img; m.hover = img; m.pressed = img; m.disabled = img; }
+    ni.btnImg.source = img;
+    if (ni.textGl) { ni.textGl.alpha = 0; ni.textGl.text = ''; }
+    ni.text = '';
   }
   function ensureArt(ni, img){
-    if (!ni || ni.isDestroyed || !img || !img.width) return false;
-    try { if (ni.btnImg && ni.btnImg.source === img) return true; } catch (e) {}
-    return applyArt(ni, img);
+    if (!ni || ni.isDestroyed) return;
+    try { if (ni.btnImg && ni.btnImg.source === img) return; } catch (e) {}
+    applyArt(ni, img);
   }
   function place(orig, clone){
     if (orig.x !== orig.__tqX) { orig.x = orig.__tqX; orig.bbox_changed = true; }
@@ -703,24 +700,14 @@
     if (clone && !clone.isDestroyed) {
       if (clone.x !== orig.__tqCX) { clone.x = orig.__tqCX; clone.bbox_changed = true; }
       if (clone.y !== orig.__tqY)  { clone.y = orig.__tqY;  clone.bbox_changed = true; }
-      if (!ensureArt(clone, art(2)) && clone.textGl) {   // 素材没加载成功时的兜底：用引擎文字
-        if (clone.textGl.text !== '下一层') {
-          clone.textGl.text   = '下一层';
-          clone.textGl.width  = clone.width;
-          clone.textGl.height = clone.height;
-        }
-        clone.textGl.alpha = 1;
-      }
+      ensureArt(clone, art(2));
     }
   }
   function run(){
     var r = R(); if (!r) return;
     installTrigger(r);
     var t = typeOf(r, BTN); if (!t) return;
-    if (!artsReady()) {                          // 等素材加载，最多等 4 秒
-      if (!artDeadline) artDeadline = Date.now() + 4000;
-      if (Date.now() < artDeadline) return;
-    }
+    if (!artsReady()) return;                    // 素材解码完再动手
     var list = live(t), orig = null, clones = [];
     /* 引擎池化复用实例：上一轮被销毁的副本会带着 __tqNext 被重新拿来当「确定」按钮，
        所以每次先把已失效副本的标记清掉，避免把唯一的按钮当成副本删掉。 */
