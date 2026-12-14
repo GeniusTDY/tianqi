@@ -984,9 +984,10 @@
       o.__tqBgId = id;
       o.__tqBX = o.x;
       o.__tqBY = o.y;
-      o.__tqBW = o.width;
-      o.__tqBH = o.height;
-      o.__tqBSc = (typeof o.scaleX === 'number') ? o.scaleX : 1;
+      /* 池化实例被回收时宽高/缩放会被清零，不能拿 0 当基准（否则会算出 Infinity 或缩成 0） */
+      o.__tqBW = (fin(o.width) && o.width > 0) ? o.width : 0;
+      o.__tqBH = (fin(o.height) && o.height > 0) ? o.height : 0;
+      o.__tqBSc = (typeof o.scaleX === 'number' && isFinite(o.scaleX) && o.scaleX > 0) ? o.scaleX : 1;
     }
 
     var nx = tx + (o.__tqBX - cx) * s;
@@ -996,11 +997,16 @@
     if (Math.abs(o.x - nx) > 0.01 || Math.abs(o.y - ny) > 0.01){
       o.x = nx; o.y = ny;
     }
-    var nw = o.__tqBW * s, nh = o.__tqBH * s;
-    if (fin(nw) && Math.abs((o.width || 0) - nw) > 0.01){ o.width = nw; }
-    if (fin(nh) && Math.abs((o.height || 0) - nh) > 0.01){ o.height = nh; }
+    /* 面板本身用静态帧尺寸做基准：池化回收会把实例宽高清零，不能依赖它 */
+    var bw = (o.type && o.type.name === PANEL) ? PANEL_W : o.__tqBW;
+    var bh = (o.type && o.type.name === PANEL) ? PANEL_H : o.__tqBH;
+    if (bw > 0 && bh > 0){
+      var nw = bw * s, nh = bh * s;
+      if (fin(nw) && Math.abs((o.width || 0) - nw) > 0.01){ o.width = nw; }
+      if (fin(nh) && Math.abs((o.height || 0) - nh) > 0.01){ o.height = nh; }
+    }
     var ns = o.__tqBSc * s;
-    if (typeof o.scaleX === 'number' && Math.abs(o.scaleX - ns) > 0.0001){ o.scaleX = ns; o.scaleY = ns; }
+    if (typeof o.scaleX === 'number' && isFinite(ns) && ns > 0 && Math.abs(o.scaleX - ns) > 0.0001){ o.scaleX = ns; o.scaleY = ns; }
     o.bbox_changed = true;
     o.__tqBgAx = o.x;
     o.__tqBgAy = o.y;
@@ -1047,7 +1053,7 @@
       if (!pw || !ph) continue;
 
       var s = Math.min((UIW - 2 * M) / pw, (UIH - 2 * M) / ph, 1);
-      if (!(s > 0)) continue;
+      if (!(s > 0) || !isFinite(s) || s > 2) continue;
 
       var cx = (typeof panel.__tqBX === 'number') ? panel.__tqBX : panel.x;
       var cy = (typeof panel.__tqBY === 'number') ? panel.__tqBY : panel.y;
