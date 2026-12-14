@@ -1084,6 +1084,27 @@
 
   var EXMUL = { '天启勋章商店道具名': 1.5 };   /* 加大文本框，禁止商品名换行 */
 
+  var LIMIT_C = [null, null, null, null];      /* 每列“限购*次”文字的实际中心 */
+
+  function textCenter(o){
+    var lw = 0;
+    try { lw = (o.lines && o.lines[0] && o.lines[0].width) || o.textWidth || 0; } catch (e) {}
+    if (!(lw > 0)) lw = o.width;
+    var ha = (typeof o.halign === 'number') ? o.halign : 0;
+    var hx = (typeof o.hotspotX === 'number') ? o.hotspotX : 0.5;
+    return (o.x - hx * o.width) + ha * Math.max(0, o.width - lw) + lw / 2;
+  }
+
+  function limitCol(o){
+    var bx = (o.__tqEx && fin(o.__tqEx.x)) ? o.__tqEx.x : o.x;
+    var best = -1, bd = 1e9;
+    for (var i = 0; i < 4; i++){
+      var d = Math.abs(bx - ICON_X[i]);
+      if (d < bd){ bd = d; best = i; }
+    }
+    return bd < 30 ? best : -1;
+  }
+
   function exWH(bb, nm){
     var w = bb.w * EXS * (EXMUL[nm] || 1), h = bb.h * EXS;
     if (ICON[nm] && h > 0){
@@ -1136,6 +1157,7 @@
     var w = tw(b), h = th(b), x = tx(b), y = ty(b);
     if (isName && o.__tqCol !== undefined){
       var C = ECX + (ICON_X[o.__tqCol] - ECX) * EXS + EXDX;
+      if (fin(LIMIT_C[o.__tqCol])) C = LIMIT_C[o.__tqCol];   /* 用同列“限购*次”的文字中心作基准 */
       var lw = 0;
       try {
         lw = (o.lines && o.lines[0] && o.lines[0].width) || o.textWidth || 0;
@@ -1143,9 +1165,8 @@
       if (!(lw > 0)) lw = w;
       var ha = (typeof o.halign === 'number') ? o.halign : 0;
       var hx = (typeof o.hotspotX === 'number') ? o.hotspotX : 0.5;
-      /* 引擎绘制：left = x - hx*w，文字起点 = left + ha*(w-lw)
-         → 让文字中心等于 C 反推 x */
-      x = C + hx * w - ha * (w - lw) - lw / 2;
+      /* 引擎绘制：left = x - hx*w，文字起点 = left + ha*max(0,w-lw)，文字中心 = 起点 + lw/2 */
+      x = C + hx * w - ha * Math.max(0, w - lw) - lw / 2;
     }
     if (!fin(w) || !fin(h) || !fin(x) || !fin(y) || w <= 1 || h <= 1) return;
     if (Math.abs(o.width - w) > 0.01 || Math.abs(o.height - h) > 0.01 ||
@@ -1172,6 +1193,22 @@
     for (i = 0; i < list.length; i++){
       t = list[i];
       if (t && t.name === EXCH && t.instances && t.instances.length){ exOpen = true; break; }
+    }
+
+    /* 先摆好“限购*次”，并记下每一列文字的真实中心，供商品名对齐 */
+    if (exOpen){
+      LIMIT_C[0] = LIMIT_C[1] = LIMIT_C[2] = LIMIT_C[3] = null;
+      for (i = 0; i < list.length; i++){
+        t = list[i];
+        if (!t || t.name !== '天启勋章商店道具限购次数' || !t.instances) continue;
+        for (var q = 0; q < t.instances.length; q++){
+          var lo = t.instances[q];
+          if (!lo || lo.isDestroyed) continue;
+          exScale(lo);
+          var lc = limitCol(lo);
+          if (lc >= 0) LIMIT_C[lc] = textCenter(lo);
+        }
+      }
     }
 
     for (i = 0; i < list.length; i++){
