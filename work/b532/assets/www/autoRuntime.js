@@ -1291,9 +1291,11 @@
     var r = R();
     for (var i = 0; i < utilInst.length; i++){
       var o = utilInst[i];
+      if (!o) continue;
+      try { o.visible = false; } catch (e) {}
       try {
-        if (!o || o.isDestroyed) continue;
-        if (r && typeof r.destroyInstance === 'function') r.destroyInstance(o);
+        if (r && typeof r.DestroyInstance === 'function') r.DestroyInstance(o);
+        else if (r && typeof r.destroyInstance === 'function') r.destroyInstance(o);
         else if (typeof o.destroy === 'function') o.destroy();
       } catch (e) {}
     }
@@ -1314,6 +1316,9 @@
     if (!r) return;
     var list = r.types_by_index || r.types;
     if (!list || !list.length) return;
+
+    /* 蓝圈按钮的存亡最先处理，前面的阶段即使抛异常也不影响它 */
+    try { utilPanel(list); } catch (e) {}
 
     var exOpen = false, i, t;
     for (i = 0; i < list.length; i++){
@@ -1353,9 +1358,10 @@
         place(o);
       }
     }
+  }
 
-    /* 右侧三个蓝圈按钮 */
-    var p = null;
+  function utilPanel(list){
+    var p = null, i, t;
     for (i = 0; i < list.length; i++){
       t = list[i];
       if (!t || t.name !== PANEL || !t.instances) continue;
