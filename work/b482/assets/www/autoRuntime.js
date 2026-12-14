@@ -932,8 +932,7 @@
     '商品价格数字': 1,
     '商品总价格数字': 1,
     '货币符号': 1,
-    '购买按钮': 1,
-    '物品图标': 1
+    '购买按钮': 1
   };
   var SKIP = {
     '商城背景': 1,
@@ -1035,18 +1034,6 @@
     if (!crects.length) return;
 
     for (i = 0; i < anchors.length; i++) move(anchors[i]);
-
-    for (i = 0; i < arr.length; i++){
-      o = arr[i]; t = o.type;
-      if (!t || t.name === CELL || ITEMS[t.name] || SKIP[t.name] || !alive(o)) continue;
-      if (o.x < bx0 || o.x > bx1 || o.y < by0 || o.y > by1) continue;
-      var g = geom(o);
-      if (g.w > 300 || g.h > 300) continue;
-      for (var k = 0; k < crects.length; k++){
-        var c = crects[k];
-        if (g.w > 0 && g.h > 0 && g.l < c.r && g.r > c.l && g.t < c.b && g.b > c.t){ move(o); break; }
-      }
-    }
 
     // ---- 诊断浮层 ----
     try {
