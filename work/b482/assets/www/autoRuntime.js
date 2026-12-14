@@ -310,8 +310,8 @@
    （原 x=343）为基准不动，左侧那只沿这条中心连线后移，使中心距 = 原始中心距 + 30px；
    每 250ms 按原始锚点重算并写回，游戏把位置重置回原始位置时会被立刻重新摆好。 */
 (function(){
-  if (window.__TQ_MAPBOSS12__) return;
-  window.__TQ_MAPBOSS12__ = true;
+  if (window.__TQ_MAPBOSS13__) return;
+  window.__TQ_MAPBOSS13__ = true;
 
   var ICON  = '天启之塔挑战图标';
   var STAND = '站立';
@@ -525,14 +525,33 @@
     }
   }
 
-  setInterval(function () {
-    try {
-      var r = R(); if (!r) return;
-      hookCreate(r);
-      if (!onTower()) return;
-      swap();
-      space();
-      revive();
-    } catch (e) {}
-  }, 30);
+  function run(){
+    var r = R(); if (!r) return;
+    hookCreate(r);
+    if (!onTower()) return;
+    swap();
+    space();
+    revive();
+  }
+  /* 挂到引擎的帧回调上：runtime.tick 执行完（事件已经创建完图标、设好动画）
+     立刻做替换，同一帧内完成，渲染之前就到位，不会出现“晚一帧”。
+     tickFunc 里是 h.tick(!1,t)，属性在调用时才解析，所以覆盖 r.tick 有效。 */
+  function installTick(r){
+    if (!r || r.__tqTickWrapped || typeof r.tick !== 'function') return false;
+    r.__tqTickWrapped = true;
+    var orig = r.tick;
+    r.tick = function (a, b) {
+      var out = orig.call(this, a, b);
+      try { run(); } catch (e) {}
+      return out;
+    };
+    return true;
+  }
+
+  if (!installTick(R())) {
+    var timer = setInterval(function () {          // 运行时还没就绪时的兜底
+      if (installTick(R())) { clearInterval(timer); return; }
+      try { run(); } catch (e) {}
+    }, 30);
+  }
 })();
