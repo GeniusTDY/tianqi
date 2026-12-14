@@ -1200,6 +1200,24 @@
                 '性格改造卡_特攻':1, '双刃电子鼠亚比蛋':1, '寒冰公主亚比蛋':1,
                 '阿努比斯亚比蛋':1 };
 
+  /* 兑换窗口是否真实存在（未销毁且可见）。
+     创建瞬间判断用，避免其他界面创建同类型图标时被套上兑换界面的变换。 */
+  function exLive(){
+    var r = R();
+    if (!r) return false;
+    var L = r.types_by_index || r.types || [];
+    for (var i = 0; i < L.length; i++){
+      var t = L[i];
+      if (!t || t.name !== EXCH || !t.instances) continue;
+      for (var j = 0; j < t.instances.length; j++){
+        var o = t.instances[j];
+        if (o && !o.isDestroyed && o.visible !== false &&
+            !(o.layer && o.layer.visible === false)) return true;
+      }
+    }
+    return false;
+  }
+
   /* 右侧蓝圈功能按钮：面板出现时创建，消失时销毁 */
   function utilFindType(r, name){
     var L = r.types_by_index || r.types || [];
@@ -1406,7 +1424,7 @@
         var inst = ci.apply(this, arguments);
         try {
           var nm = inst && inst.type && inst.type.name;
-          if (nm === EXCH || (nm && EXSET[nm] && isEx(inst))) exScale(inst);
+          if (nm === EXCH || (nm && EXSET[nm] && isEx(inst) && exLive())) exScale(inst);
           else { sizeAt(inst); place(inst); }
         } catch (e) {}
         return inst;
