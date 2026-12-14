@@ -986,12 +986,19 @@
     '天启勋章兑换入口': 1, '关闭挑战之路界面': 1
   };
 
-  /* 右侧三个蓝圈里的功能按钮：类型名、屏幕坐标、目标尺寸（按蓝圈内径 contain 缩放） */
+  /* 右侧三个蓝圈里的功能按钮。
+     蓝圈圆心直接从面板底图 269949354.webp(1377x660) 用连通域量出来：
+       (1325,273) (1325,364) (1326,455)  外径 75
+     屏幕位置 = 面板实例左上角 + 圆心 * (面板实例尺寸 / 素材尺寸)，
+     所以无论面板被缩到多少、移到哪，圆心都是按实例实测尺寸换算，不写死屏幕坐标。
+     每根按钮再加“素材内容中心相对画布中心的偏移”（按实例缩放后的 px），
+     让图标本体（不是画布）压在圆心上。 */
   var UTIL = [
-    ['副本背包按钮_挑战之路', 1144.7, 301.7,  61.7, 81.2],
-    ['副本仓库按钮_挑战之路', 1143.8, 382.9,  61.7, 58.7],
-    ['副本治疗按钮_挑战之路', 1145.6, 461.9,  61.7, 64.5]
+    ['副本背包按钮_挑战之路', 1325, 273,  61.7, 81.2,  3.25,  3.65],
+    ['副本仓库按钮_挑战之路', 1325, 364,  61.7, 58.7,  2.37,  2.37],
+    ['副本治疗按钮_挑战之路', 1326, 455,  61.7, 64.5,  4.16,  3.12]
   ];
+  var PW = 1377, PH = 660;            // 面板底图素材尺寸
   var utilInst = [];
   var utilFails = 0;
 
@@ -1215,6 +1222,14 @@
     return null;
   }
 
+  /* 由面板实例的实测位置/尺寸换算出按钮应处的屏幕坐标 */
+  function utilPos(p, u){
+    var kx = p.width / PW, ky = p.height / PH;
+    var x = (p.x - p.width / 2) + u[1] * kx + u[5];
+    var y = (p.y - p.height / 2) + u[2] * ky + u[6];
+    return [x, y];
+  }
+
   function utilCreate(p){
     var r = R();
     if (!r || !p) return;
@@ -1234,8 +1249,9 @@
       try {
         var ty = utilFindType(r, u[0]);
         if (!ty) continue;
+        var pos = utilPos(p, u);
         var o = null;
-        if (typeof r.createInstance === 'function') o = r.createInstance(ty, lay, u[1], u[2]);
+        if (typeof r.createInstance === 'function') o = r.createInstance(ty, lay, pos[0], pos[1]);
         if (!o && proto && typeof r.createInstanceFromInit === 'function'){
           var init = proto.slice();
           init[0] = proto[0].slice();
@@ -1246,7 +1262,7 @@
           init[0][3] = u[3]; init[0][4] = u[4];
           init[0][8] = 0.5;  init[0][9] = 0.5;
           if (init[5] && init[5].length > 1){ init[5] = init[5].slice(0); init[5][1] = ''; }
-          o = r.createInstanceFromInit(init, lay, false, u[1], u[2], false, undefined, true);
+          o = r.createInstanceFromInit(init, lay, false, pos[0], pos[1], false, undefined, true);
         }
         if (!o) continue;
         o.width = u[3]; o.height = u[4]; o.bbox_changed = true;
@@ -1256,15 +1272,18 @@
     }
   }
 
-  function utilSync(){
+  function utilSync(p){
+    var vis = !(p.visible === false || (p.layer && p.layer.visible === false));
     for (var i = 0; i < utilInst.length; i++){
       var o = utilInst[i], u = o.__tqUtil;
       if (!o || o.isDestroyed || !u) continue;
+      var pos = utilPos(p, u);
       if (Math.abs(o.width - u[3]) > 0.01 || Math.abs(o.height - u[4]) > 0.01 ||
-          Math.abs(o.x - u[1]) > 0.01 || Math.abs(o.y - u[2]) > 0.01){
-        o.width = u[3]; o.height = u[4]; o.x = u[1]; o.y = u[2];
+          Math.abs(o.x - pos[0]) > 0.01 || Math.abs(o.y - pos[1]) > 0.01){
+        o.width = u[3]; o.height = u[4]; o.x = pos[0]; o.y = pos[1];
         o.bbox_changed = true;
       }
+      if (o.visible !== vis) o.visible = vis;
     }
   }
 
@@ -1342,15 +1361,16 @@
       if (t && t.name === PANEL && t.instances && t.instances.length){ p = t.instances[0]; break; }
     }
     if (p){
+      var pVis = !(p.visible === false || (p.layer && p.layer.visible === false));
       if (!utilAlive()){
-        if (utilFails < 5){
+        if (pVis && utilFails < 5){
           utilInst = [];
           utilCreate(p);
           if (utilAlive()) utilFails = 0; else utilFails++;
         }
       } else {
-        utilFails = 0;
-        utilSync();
+        if (pVis) utilFails = 0;
+        utilSync(p);
       }
     } else if (utilInst.length){
       utilDestroy();
