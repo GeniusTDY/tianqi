@@ -310,8 +310,8 @@
    （原 x=343）为基准不动，左侧那只沿这条中心连线后移，使中心距 = 原始中心距 + 30px；
    每 250ms 按原始锚点重算并写回，游戏把位置重置回原始位置时会被立刻重新摆好。 */
 (function(){
-  if (window.__TQ_MAPBOSS9__) return;
-  window.__TQ_MAPBOSS9__ = true;
+  if (window.__TQ_MAPBOSS10__) return;
+  window.__TQ_MAPBOSS10__ = true;
 
   var ICON  = '天启之塔挑战图标';
   var STAND = '站立';
@@ -370,7 +370,40 @@
       }
     } catch (e) {}
   }
-  /* 图标 -> XX_2 立绘 */
+  /* 图标 -> XX_2 立绘
+     注意：引擎的实例是「池化复用」的，自定义属性会跨场景残留。
+     所以每次都要校验：立绘存在、未销毁、仍在同一个层、动画名对得上；
+     任何一项不满足都重建，并在重建时重新记录原始锚点（__tqOx/__tqOy）。 */
+  function makeSprite(r, o, nm, target){
+    var old = o.__tqSprite;
+    if (old && !old.isDestroyed) { try { r.DestroyInstance(old); } catch (e) {} }
+    o.__tqSprite = null;
+    o.__tqName   = '';
+    o.__tqOx = o.x; o.__tqOy = o.y;      // 按本次创建的锚点重新记录
+
+    var ni = null;
+    try {
+      if (target.loadTextures) target.loadTextures();
+      ni = r.createInstance(target, o.layer, o.x, o.y);
+    } catch (e) { ni = null; }
+    if (!ni) { o.opacity = 1; o.visible = true; return null; }   // 失败就退化成原图标
+
+    try {
+      if (o.width)  ni.width  = o.width;
+      if (o.height) ni.height = o.height;
+      ni.opacity = 1; ni.visible = true;
+      if (o.layer && o.layer.moveInstanceAdjacent) {
+        o.layer.moveInstanceAdjacent(ni, o, true);   // 放到图标下面一层
+      }
+      play(ni, target);
+      o.opacity = 0;      // 关键：不能设 visible=false，否则点击命中失效
+      o.visible = true;
+    } catch (e) {}
+
+    o.__tqSprite = ni;
+    o.__tqName   = nm;
+    return ni;
+  }
   function swap(){
     var r = R(); if (!r) return;
     var ts = r.types_by_index || [];
@@ -382,38 +415,14 @@
         if (!o || o.isDestroyed) continue;
         var a = o.cur_animation; if (!a) continue;
         var nm = a.name || ''; if (!nm) continue;
-        if (o.__tqName === nm && o.__tqSprite && !o.__tqSprite.isDestroyed) continue;
+
+        var s = o.__tqSprite;
+        var ok = s && !s.isDestroyed && s.layer === o.layer && o.__tqName === nm;
+        if (ok) continue;                 // 立绘有效，什么都不做
 
         var target = typeByName(nm + '_2');
         if (!target) continue;
-
-        if (o.__tqSprite && !o.__tqSprite.isDestroyed) {   // 换 BOSS 时清掉旧的
-          try { if (r.DestroyInstance) r.DestroyInstance(o.__tqSprite); } catch (e) {}
-          o.__tqSprite = null;
-        }
-
-        if (o.__tqOx === undefined) { o.__tqOx = o.x; o.__tqOy = o.y; }  // 记录原始位置
-
-        var ni = null;
-        try {
-          if (target.loadTextures) target.loadTextures();
-          ni = r.createInstance(target, o.layer, o.x, o.y);
-        } catch (e) { ni = null; }
-        if (!ni) continue;
-
-        try {
-          if (o.width)  ni.width  = o.width;
-          if (o.height) ni.height = o.height;
-          if (o.layer && o.layer.moveInstanceAdjacent) {
-            o.layer.moveInstanceAdjacent(ni, o, true);   // 放到图标下面一层
-          }
-          play(ni, target);
-          o.opacity = 0;      // 关键：不能设 visible=false，否则点击命中失效
-          o.visible = true;
-        } catch (e) {}
-
-        o.__tqSprite = ni;
-        o.__tqName   = nm;
+        makeSprite(r, o, nm, target);
       }
     }
   }
@@ -445,7 +454,7 @@
       for (var j = 0; j < t.instances.length; j++) {
         var o = t.instances[j];
         var s = o && o.__tqSprite;
-        if (!o || !s || s.isDestroyed || o.__tqOx === undefined) continue;
+        if (!o || !s || s.isDestroyed || s.layer !== o.layer || o.__tqOx === undefined) continue;
         var k = Math.round(o.__tqOx) + '_' + Math.round(o.__tqOy);
         if (seen[k]) continue;          // 同一原始位置的重复实例只算一只
         seen[k] = 1;
@@ -496,5 +505,5 @@
       space();
       revive();
     } catch (e) {}
-  }, 250);
+  }, 30);
 })();
