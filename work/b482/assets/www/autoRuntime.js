@@ -310,8 +310,8 @@
    （原 x=343）为基准不动，左侧那只沿这条中心连线后移，使中心距 = 原始中心距 + 30px；
    每 250ms 按原始锚点重算并写回，游戏把位置重置回原始位置时会被立刻重新摆好。 */
 (function(){
-  if (window.__TQ_MAPBOSS11__) return;
-  window.__TQ_MAPBOSS11__ = true;
+  if (window.__TQ_MAPBOSS12__) return;
+  window.__TQ_MAPBOSS12__ = true;
 
   var ICON  = '天启之塔挑战图标';
   var STAND = '站立';
@@ -321,6 +321,25 @@
     var r = R(); if (!r) return false;
     var l = r.running_layout || r.layout;
     return !!l && /天启之塔/.test(l.name || '');
+  }
+  /* 拦截 createInstance：图标一创建就立刻隐藏（opacity=0），
+     这样它不会先在原始位置渲染一帧，再被我们挪到目标位置（那一下就是肉眼看到的“移动”）。
+     同时把创建坐标记为原始锚点。 */
+  function hookCreate(r){
+    if (!r || r.__tqHooked || typeof r.createInstance !== 'function') return;
+    r.__tqHooked = true;
+    var orig = r.createInstance;
+    r.createInstance = function (type, layer, x, y) {
+      var inst = orig.apply(this, arguments);
+      try {
+        if (inst && type && type.name === ICON) {
+          inst.__tqOx = x; inst.__tqOy = y;
+          inst.__tqPlaced = false; inst.__tqDx = 0; inst.__tqDy = 0;
+          inst.opacity = 0;          // 创建即隐藏，避免原位闪现
+        }
+      } catch (e) {}
+      return inst;
+    };
   }
   function typeByName(n){
     var r = R(); if (!r || !r.types_by_index) return null;
@@ -379,7 +398,7 @@
     if (old && !old.isDestroyed) { try { r.DestroyInstance(old); } catch (e) {} }
     o.__tqSprite = null;
     o.__tqName   = '';
-    o.__tqOx = o.x; o.__tqOy = o.y;      // 按本次创建的锚点重新记录
+    if (!r.__tqHooked) { o.__tqOx = o.x; o.__tqOy = o.y; }  // 未拦截时退回按当前位置记录
     o.__tqPlaced = false;                // 位移缓存失效，下一轮重算
     o.__tqDx = 0; o.__tqDy = 0;
 
@@ -508,6 +527,8 @@
 
   setInterval(function () {
     try {
+      var r = R(); if (!r) return;
+      hookCreate(r);
       if (!onTower()) return;
       swap();
       space();
