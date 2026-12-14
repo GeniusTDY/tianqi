@@ -1320,10 +1320,19 @@
     /* 蓝圈按钮的存亡最先处理，前面的阶段即使抛异常也不影响它 */
     try { utilPanel(list); } catch (e) {}
 
+    /* 兑换界面是否真的开着：必须存在实例、未销毁、可见。
+       已销毁的实例仍会留在 type.instances 里，若只看长度，
+       关掉兑换界面后它的缩放/位移会一直套用到别的界面同类型图标上。 */
     var exOpen = false, i, t;
     for (i = 0; i < list.length; i++){
       t = list[i];
-      if (t && t.name === EXCH && t.instances && t.instances.length){ exOpen = true; break; }
+      if (!t || t.name !== EXCH || !t.instances) continue;
+      for (var ei = 0; ei < t.instances.length; ei++){
+        var eo = t.instances[ei];
+        if (eo && !eo.isDestroyed && eo.visible !== false &&
+            !(eo.layer && eo.layer.visible === false)){ exOpen = true; break; }
+      }
+      if (exOpen) break;
     }
 
     /* 先摆好“限购*次”，并记下每一列文字的真实中心，供商品名对齐 */
