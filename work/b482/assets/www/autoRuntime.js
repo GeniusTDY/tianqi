@@ -967,6 +967,8 @@
 (function(){
   var PANEL = '挑战之路面板';
   var MEDAL = '天启勋章数量文本';
+  /* 全屏遮罩/底衬不参与缩放：它们必须保持整屏覆盖，缩小后会露出未压暗的边缘 */
+  var FULLSCREEN = /遮挡|遮罩|蒙版|底衬|UI背景/;
   var UIW = 1200, UIH = 700, M = 10;
   var MDX = 12, MDY = -2;
 
@@ -1055,6 +1057,7 @@
           o = t.instances[j];
           if (!o || o.isDestroyed || o.layer !== lay) continue;
           if (!fin(o.x) || !fin(o.y)) continue;
+          if (FULLSCREEN.test(t.name)) continue;
           apply(o, cx, cy, UIW / 2, UIH / 2, s, t.name === MEDAL);
         }
       }
