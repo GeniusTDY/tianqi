@@ -932,83 +932,102 @@
   }
 
   var PANEL = '商城背景';
+  var ALL = null;
+
+  function collect(){
+    var r = R(), arr = [], map = r.objectsByUid, k, o;
+    if (map){
+      if (typeof map.length === 'number') for (k = 0; k < map.length; k++){ o = map[k]; if (o && !o.isDestroyed) arr.push(o); }
+      else for (k in map){ o = map[k]; if (o && !o.isDestroyed) arr.push(o); }
+      return arr;
+    }
+    var list = r.types_by_index || r.types || [];
+    for (var i = 0; i < list.length; i++){
+      var t = list[i];
+      if (!t || !t.instances) continue;
+      for (var j = 0; j < t.instances.length; j++){
+        o = t.instances[j];
+        if (o && !o.isDestroyed) arr.push(o);
+      }
+    }
+    return arr;
+  }
 
   function sweep(){
     var r = R();
     if (!r) return;
-    var list = (r.types_by_index || r.types || []), i, j, t, o;
+    var arr = collect(), i, o, t;
 
-    /* 面板矩形：只有落在面板范围内的方格才算商城里的方格（池化残留的旧方格不算） */
+    /* 商场面板：只认它里面的方格，避免池化残留的旧方格把别的界面算进来 */
     var pr = null;
-    for (i = 0; i < list.length; i++){
-      t = list[i];
-      if (!t || t.name !== PANEL || !t.instances) continue;
-      for (j = 0; j < t.instances.length; j++){
-        o = t.instances[j];
-        if (!o || o.isDestroyed || o.visible === false) continue;
-        if (typeof o.x !== 'number' || !isFinite(o.x)) continue;
-        pr = geom(o);
-        break;
-      }
-      if (pr) break;
+    for (i = 0; i < arr.length; i++){
+      o = arr[i]; t = o.type;
+      if (!t || t.name !== PANEL || o.visible === false) continue;
+      if (typeof o.x !== 'number' || !isFinite(o.x)) continue;
+      pr = geom(o);
+      break;
     }
 
-    var cells = [];
-    for (i = 0; i < list.length; i++){
-      t = list[i];
-      if (!t || !t.instances) continue;
-      if (t.name === CELL){
-        for (j = 0; j < t.instances.length; j++){
-          o = t.instances[j];
-          if (!o || o.isDestroyed || o.visible === false) continue;
-          if (typeof o.x !== 'number' || !isFinite(o.x)) continue;
-          if (pr && !(o.x >= pr.l && o.x <= pr.r && o.y >= pr.t && o.y <= pr.b)) continue;
-          cells.push(o);
-          move(o);
-        }
-      } else if (ITEMS[t.name]){
-        for (j = 0; j < t.instances.length; j++){
-          o = t.instances[j];
-          if (!o || o.isDestroyed || o.visible === false) continue;
-          if (pr && typeof o.x === 'number' && isFinite(o.x) && !(o.x >= pr.l && o.x <= pr.r && o.y >= pr.t && o.y <= pr.b)) continue;
-          move(o);
-        }
-      }
+    var cells = [], crects = [];
+    for (i = 0; i < arr.length; i++){
+      o = arr[i]; t = o.type;
+      if (!t || t.name !== CELL || o.visible === false) continue;
+      if (typeof o.x !== 'number' || !isFinite(o.x)) continue;
+      if (pr && !(o.x >= pr.l && o.x <= pr.r && o.y >= pr.t && o.y <= pr.b)) continue;
+      cells.push(o);
+      crects.push(geom(o));
+      move(o);
     }
     if (!cells.length) return;
 
+    for (i = 0; i < arr.length; i++){
+      o = arr[i]; t = o.type;
+      if (!t || t.name === CELL || !ITEMS[t.name] || o.visible === false) continue;
+      if (typeof o.x !== 'number' || !isFinite(o.x)) continue;
+      if (pr && !(o.x >= pr.l && o.x <= pr.r && o.y >= pr.t && o.y <= pr.b)) continue;
+      move(o);
+    }
+
+    /* 商品图标等附属元素：中心点落在某个方格（72x72）±4px 内就跟着移。
+       面板没找到时不做这一步，宁可不动也不能误伤别的界面。 */
+    if (!pr) return;
+    for (i = 0; i < arr.length; i++){
+      o = arr[i]; t = o.type;
+      if (!t || t.name === CELL || ITEMS[t.name] || SKIP[t.name]) continue;
+      if (o.visible === false) continue;
+      if (typeof o.x !== 'number' || typeof o.y !== 'number' || !isFinite(o.x) || !isFinite(o.y)) continue;
+      var gr = geom(o);
+      if (gr.w > 160 || gr.h > 160) continue;
+      var inCell = false;
+      for (var k = 0; k < crects.length; k++){
+        var c = crects[k];
+        if (o.x >= c.l - 6 && o.x <= c.r + 6 && o.y >= c.t - 6 && o.y <= c.b + 6){ inCell = true; break; }
+        if (gr.w > 0 && gr.h > 0 && gr.l < c.r && gr.r > c.l && gr.t < c.b && gr.b > c.t){ inCell = true; break; }
+      }
+      if (inCell) move(o);
+    }
+
     // ---- 诊断浮层 ----
     try {
-      var cx = [], k, g;
-      for (k = 0; k < cells.length; k++) cx.push([cells[k].x, cells[k].y]);
-
-      var res = [], seen = {}, map = r.objectsByUid, q, arr = [];
-      if (map){
-        if (typeof map.length === 'number') for (q = 0; q < map.length; q++) arr.push(map[q]);
-        else for (q in map) arr.push(map[q]);
-      }
+      var res = [], seen = {}, q, g;
       for (q = 0; q < arr.length; q++){
-        o = arr[q];
-        if (!o || o.isDestroyed || !o.type || o.visible === false) continue;
+        o = arr[q]; t = o.type;
+        if (!t || o.visible === false) continue;
         if (typeof o.x !== 'number' || typeof o.y !== 'number' || !isFinite(o.x) || !isFinite(o.y)) continue;
-        if (o.type.name === CELL) continue;
-        var d = 1e9, dx, dy, dd;
-        for (k = 0; k < cx.length; k++){
-          dx = o.x - cx[k][0]; dy = o.y - cx[k][1];
-          dd = dx * dx + dy * dy;
-          if (dd < d) d = dd;
+        if (o.x < pr.l || o.x > pr.r || o.y < pr.t || o.y > pr.b) continue;
+        var hit = false;
+        for (var m = 0; m < crects.length; m++){
+          var c2 = crects[m];
+          if (o.x >= c2.l - 10 && o.x <= c2.r + 10 && o.y >= c2.t - 10 && o.y <= c2.b + 10){ hit = true; break; }
         }
-        if (d > 6400) continue;
+        if (!hit) continue;
         g = geom(o);
-        var key = o.type.name + '@' + Math.round(o.x) + ',' + Math.round(o.y);
+        var key = t.name + '@' + Math.round(o.x) + ',' + Math.round(o.y);
         if (seen[key]) continue;
         seen[key] = 1;
-        res.push({ d: d, s: o.type.name + ' | ' + Math.round(o.x) + ',' + Math.round(o.y) + ' | ' + Math.round(g.w) + 'x' + Math.round(g.h) });
+        res.push(t.name + ' | ' + Math.round(o.x) + ',' + Math.round(o.y) + ' | ' + Math.round(g.w) + 'x' + Math.round(g.h));
       }
-      res.sort(function(a, b){ return a.d - b.d; });
-      var lines = [];
-      for (q = 0; q < res.length && q < 20; q++) lines.push(res[q].s);
-      var txt = lines.join('\n');
+      var txt = res.join('\n');
       if (txt !== lastTxt){ lastTxt = txt; boxEl().textContent = txt; }
       boxEl().style.display = 'block';
     } catch (e) {}
