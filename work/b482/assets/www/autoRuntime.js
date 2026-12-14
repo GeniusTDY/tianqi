@@ -540,8 +540,8 @@
     if (!r || r.__tqTickWrapped || typeof r.tick !== 'function') return false;
     r.__tqTickWrapped = true;
     var orig = r.tick;
-    r.tick = function (a, b) {
-      var out = orig.call(this, a, b);
+    r.tick = function () {
+      var out = orig.apply(this, arguments);
       try { run(); } catch (e) {}
       return out;
     };
@@ -638,11 +638,13 @@
           }
         } catch (e) {}
         var out;
-        try { out = orig.call(this, c, inst); }
-        finally { if (ok && ip && !ip.isDestroyed) writeIp(ip, old); }
+        try { out = orig.apply(this, arguments); }          // 参数必须原样透传
+        finally {
+          if (ok && ip && !ip.isDestroyed && old !== undefined && old !== null) writeIp(ip, old);
+        }
         return out;
       }
-      return orig.call(this, c, inst);
+      return orig.apply(this, arguments);                   // 参数必须原样透传
     };
     return true;
   }
@@ -705,8 +707,8 @@
     if (!r || r.__tqNextTick || typeof r.tick !== 'function') return false;
     r.__tqNextTick = true;
     var orig = r.tick;
-    r.tick = function (a, b) {
-      var out = orig.call(this, a, b);
+    r.tick = function () {
+      var out = orig.apply(this, arguments);
       try { run(); } catch (e) {}
       return out;
     };
