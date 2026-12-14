@@ -1199,9 +1199,24 @@
     return null;
   }
 
+  /* 这三个类型没有放在任何布局里，引擎的对象银行没有它们的默认实例，
+     createInstance 会直接返回 null。用同类已放置精灵的 init 做模板，
+     改类型索引后走 createInstanceFromInit（第 8 个参数 true 跳过预加载检查）。 */
+  var UTIL_PROTO = ['知道了', '关闭信息栏', '确定', '取消重置'];
+
+  function utilProto(r){
+    for (var i = 0; i < UTIL_PROTO.length; i++){
+      try {
+        var b = r.getObjectBankDefaultInstance(UTIL_PROTO[i]);
+        if (b && b[0] && b[0].length >= 15 && b[5]) return b;
+      } catch (e) {}
+    }
+    return null;
+  }
+
   function utilCreate(p){
     var r = R();
-    if (!r || !p || typeof r.createInstance !== 'function') return;
+    if (!r || !p) return;
     var lay = p.layer;
     if (!lay){
       try {
@@ -1212,12 +1227,25 @@
       } catch (e) {}
     }
     if (!lay) return;
+    var proto = utilProto(r);
     for (var i = 0; i < UTIL.length; i++){
       var u = UTIL[i];
       try {
         var ty = utilFindType(r, u[0]);
         if (!ty) continue;
-        var o = r.createInstance(ty, lay, u[1], u[2]);
+        var o = null;
+        if (proto && typeof r.createInstanceFromInit === 'function'){
+          var init = proto.slice();
+          init[0] = proto[0].slice();
+          init[1] = ty.index;
+          init[2] = 0;
+          init[3] = [];
+          init[4] = [];
+          init[0][3] = u[3]; init[0][4] = u[4];
+          init[0][8] = 0.5;  init[0][9] = 0.5;
+          o = r.createInstanceFromInit(init, lay, false, u[1], u[2], false, undefined, true);
+        }
+        if (!o && typeof r.createInstance === 'function') o = r.createInstance(ty, lay, u[1], u[2]);
         if (!o) continue;
         o.width = u[3]; o.height = u[4]; o.bbox_changed = true;
         o.__tqUtil = u;
@@ -1303,8 +1331,14 @@
       if (t && t.name === PANEL && t.instances && t.instances.length){ p = t.instances[0]; break; }
     }
     if (p){
-      if (!p.__tqUtilDone && !utilInst.length){ p.__tqUtilDone = true; utilCreate(p); }
-      else utilSync();
+      if (!utilInst.length){
+        if (!p.__tqUtilDone){
+          utilCreate(p);
+          if (utilInst.length) p.__tqUtilDone = true;
+        }
+      } else {
+        utilSync();
+      }
     } else if (utilInst.length){
       utilDestroy();
     }
