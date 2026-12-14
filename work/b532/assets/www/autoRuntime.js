@@ -1044,34 +1044,80 @@
     if (o.x !== tx || o.y !== ty){ o.x = tx; o.y = ty; o.bbox_changed = true; }
   }
 
-  /* 兑换窗口：不跟着面板缩放。尺寸回到素材原值、缩放回到 1，
-     x/y 一律不碰（这就是“位移保持现状”）。 */
-  function fixExch(o){
-    if (!o || o.isDestroyed) return;
-    var ch = false;
-    if (fin(o.scaleX) && Math.abs(o.scaleX - 1) > 0.001){ o.scaleX = 1; ch = true; }
-    if (fin(o.scaleY) && Math.abs(o.scaleY - 1) > 0.001){ o.scaleY = 1; ch = true; }
-    if (fin(o.width) && Math.abs(o.width - EXW) > 0.5){ o.width = EXW; ch = true; }
-    if (fin(o.height) && Math.abs(o.height - EXH) > 0.5){ o.height = EXH; ch = true; }
-    if (ch) o.bbox_changed = true;
+  /* 兑换界面：整体放大 1.2 倍，以窗口中心 (556,391) 为基准；
+     放大后左边会出界 40、下边出界 29，统一回推，保证边框完整。 */
+  var EXS = 1.2, ECX = 556, ECY = 391, EXW = 993, EXH = 564;
+  var EXDX = 0, EXDY = 0;
+  (function(){
+    var l = ECX - EXW * EXS / 2, r = ECX + EXW * EXS / 2;
+    var t = ECY - EXH * EXS / 2, b = ECY + EXH * EXS / 2;
+    if (l < 0 && r < 1200) EXDX = -l;
+    if (r > 1200 && l > 0) EXDX = 1200 - r;
+    if (t < 0 && b < 700) EXDY = -t;
+    if (b > 700 && t > 0) EXDY = 700 - b;
+  })();
+
+  /* 哪些实例属于兑换界面：勋章图标看 y（面板底部那个在 610），
+     勋章数字看 x（面板那个在 1150 以上，兑换里的是 720） */
+  function isEx(o){
+    if (!o || !o.type) return false;
+    var n = o.type.name;
+    var b = o.__tqEx;
+    var bx = b ? b.x : o.x, by = b ? b.y : o.y;
+    if (n === '天启勋章') return fin(by) && by < 560;
+    if (n === MEDAL) return fin(bx) && bx < 900;
+    return true;
   }
+
+  function exScale(o){
+    if (!o || o.isDestroyed) return;
+    if (!fin(o.width) || o.width <= 0 || !fin(o.height) || o.height <= 0) return;
+    if (!fin(o.x) || !fin(o.y)) return;
+    var b = o.__tqEx;
+    if (!b || Math.abs(o.width - b.w * EXS) > 0.5 || Math.abs(o.height - b.h * EXS) > 0.5 ||
+        Math.abs(o.x - (ECX + (b.x - ECX) * EXS + EXDX)) > 0.6 ||
+        Math.abs(o.y - (ECY + (b.y - ECY) * EXS + EXDY)) > 0.6){
+      b = o.__tqEx = { w: o.width, h: o.height, x: o.x, y: o.y };
+    }
+    var w = b.w * EXS, h = b.h * EXS;
+    var x = ECX + (b.x - ECX) * EXS + EXDX;
+    var y = ECY + (b.y - ECY) * EXS + EXDY;
+    if (!fin(w) || !fin(h) || !fin(x) || !fin(y) || w <= 1 || h <= 1) return;
+    if (Math.abs(o.width - w) > 0.01 || Math.abs(o.height - h) > 0.01 ||
+        Math.abs(o.x - x) > 0.01 || Math.abs(o.y - y) > 0.01){
+      o.width = w; o.height = h; o.x = x; o.y = y; o.bbox_changed = true;
+    }
+  }
+
+  var EXSET = { '天启勋章兑换界面':1, '天启勋章兑换按钮':1,
+                '天启勋章商店道具名':1, '天启勋章商店道具限购次数':1,
+                '天启勋章商店道具价格':1, '关闭天启勋章商店':1,
+                '天启勋章':1, '天启勋章数量文本':1 };
 
   function sweep(){
     var r = R();
     if (!r) return;
     var list = r.types_by_index || r.types;
     if (!list || !list.length) return;
-    for (var i = 0; i < list.length; i++){
-      var t = list[i];
+
+    var exOpen = false, i, t;
+    for (i = 0; i < list.length; i++){
+      t = list[i];
+      if (t && t.name === EXCH && t.instances && t.instances.length){ exOpen = true; break; }
+    }
+
+    for (i = 0; i < list.length; i++){
+      t = list[i];
       if (!t || !t.instances || !t.name) continue;
       if (t.name === EXCH){
-        for (var k = 0; k < t.instances.length; k++) fixExch(t.instances[k]);
+        for (var k = 0; k < t.instances.length; k++) exScale(t.instances[k]);
         continue;
       }
-      if (t.name !== PANEL && t.name !== MEDAL && !CHILD[t.name]) continue;
+      if (t.name !== PANEL && t.name !== MEDAL && !CHILD[t.name] && !EXSET[t.name]) continue;
       for (var j = 0; j < t.instances.length; j++){
         var o = t.instances[j];
         if (!o || o.isDestroyed) continue;
+        if (exOpen && EXSET[t.name] && isEx(o)){ exScale(o); continue; }
         sizeAt(o);
         place(o);
       }
@@ -1085,7 +1131,11 @@
       var ci = r.createInstance;
       r.createInstance = function(){
         var inst = ci.apply(this, arguments);
-        try { sizeAt(inst); place(inst); } catch (e) {}
+        try {
+          var nm = inst && inst.type && inst.type.name;
+          if (nm === EXCH || (nm && EXSET[nm] && isEx(inst))) exScale(inst);
+          else { sizeAt(inst); place(inst); }
+        } catch (e) {}
         return inst;
       };
     }
