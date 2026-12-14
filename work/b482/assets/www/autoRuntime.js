@@ -282,40 +282,6 @@
     return true;
   }
 
-  var ICONS = [];
-
-  /* 方格锚点列表：move() 里记录过 __tqMX/__tqMY（移动前的原始坐标） */
-  function cellBases(){
-    var r = R(), out = [], list = (r && (r.types_by_index || r.types)) || [], i, j, t, o;
-    for (i = 0; i < list.length; i++){
-      t = list[i];
-      if (!t || t.name !== CELL || !t.instances) continue;
-      for (j = 0; j < t.instances.length; j++){
-        o = t.instances[j];
-        if (!o || o.isDestroyed) continue;
-        if (typeof o.__tqMX !== 'number') continue;
-        out.push(o.__tqMX, o.__tqMY);
-      }
-    }
-    return out;
-  }
-
-  /* 图标创建时认领：位置 = 方格原始锚点 + (52,52) */
-  function claim(inst){
-    if (!inst || inst.isDestroyed || !inst.type) return false;
-    if (ITEMS[inst.type.name] || SKIP[inst.type.name]) return false;
-    if (typeof inst.x !== 'number' || !isFinite(inst.x)) return false;
-    if (inst.x < 100 || inst.x > 1100 || inst.y < 100 || inst.y > 680) return false;
-    var b = cellBases(), i;
-    for (i = 0; i + 1 < b.length; i += 2){
-      if (Math.abs(inst.x - (b[i] + 52)) <= 6 && Math.abs(inst.y - (b[i + 1] + 52)) <= 6){
-        if (ICONS.indexOf(inst) < 0) ICONS.push(inst);
-        return true;
-      }
-    }
-    return false;
-  }
-
   function sweep(){
     var rt = window.xfruntime;
     if(!rt) return;
@@ -915,17 +881,12 @@
 })();
 
 /* 商城（9 个商品）整体右移 5px、上移 20px。
-   做法（与已验证能移动图标的 v513 同一套匹配，只是补上了防误伤的限制）：
-   1) 用只有商城才有的对象（购买按钮/商品名称/货币符号/价格/物品图标）判断商城是否打开；
-      这些对象必须在“可见图层”上 —— 引擎渲染判定是 visible && layer.visible，
-      界面关掉时只是隐藏图层，对象本身仍 visible=true，v513 误伤的原因就在这里。
-   2) 方格 = 这些对象附近的 商城背景框。
-   3) 商品图标等附属元素：同一可见图层、尺寸≤300、包围盒与方格相交，就跟着平移。
-      不做类型名假设，也不做坐标偏移假设 —— 图标到底是什么对象，v513 已证明靠相交就能抓到。 */
+   方格与商城自己的组件按类型平移，每帧以首次出现的坐标为基准，引擎重置位置后自动纠正。
+   商品图标由 SYS.118「创建商城数组里存的对象」动态创建，没有独立类型；
+   它的创建坐标常量已在 data.json 中同步改为 x 161→166、y 199→179，脚本不再参与。 */
 (function(){
   var DX = 5, DY = -20;
-  var CELL = '商城背景框';
-  var ITEMS = {
+  var NAMES = {
     '商城背景框': 1,
     '商品名称': 1,
     '价格': 1,
@@ -934,54 +895,14 @@
     '货币符号': 1,
     '购买按钮': 1
   };
-  var SKIP = {
-    '商城背景': 1,
-    '商城字体': 1,
-    '商城UI': 1,
-    '关闭商城按钮': 1,
-    '页数按钮': 1
-  };
 
   function R(){ return window.xfruntime; }
-
-  function layerOn(o){
-    var L = o.layer;
-    if (!L) return true;
-    return L.visible !== false;
-  }
 
   function alive(o){
     if (!o || o.isDestroyed || !o.type) return false;
     if (o.visible === false) return false;
     if (typeof o.x !== 'number' || typeof o.y !== 'number' || !isFinite(o.x) || !isFinite(o.y)) return false;
-    return layerOn(o);
-  }
-
-  function collect(){
-    var r = R(), arr = [], map = r.objectsByUid, k, o;
-    if (map){
-      if (typeof map.length === 'number') for (k = 0; k < map.length; k++){ o = map[k]; if (o && !o.isDestroyed) arr.push(o); }
-      else for (k in map){ o = map[k]; if (o && !o.isDestroyed) arr.push(o); }
-      return arr;
-    }
-    var list = r.types_by_index || r.types || [];
-    for (var i = 0; i < list.length; i++){
-      var t = list[i];
-      if (!t || !t.instances) continue;
-      for (var j = 0; j < t.instances.length; j++){
-        o = t.instances[j];
-        if (o && !o.isDestroyed) arr.push(o);
-      }
-    }
-    return arr;
-  }
-
-  function geom(o){
-    var w = (o.width || 0) * (typeof o.scaleX === 'number' ? o.scaleX : 1);
-    var h = (o.height || 0) * (typeof o.scaleY === 'number' ? o.scaleY : 1);
-    var hx = (typeof o.hotspotX === 'number') ? o.hotspotX : 0.5;
-    var hy = (typeof o.hotspotY === 'number') ? o.hotspotY : 0.5;
-    return { l: o.x - w * hx, t: o.y - h * hy, r: o.x + w * (1 - hx), b: o.y + h * (1 - hy), w: w, h: h };
+    return !o.layer || o.layer.visible !== false;
   }
 
   function move(o){
@@ -994,70 +915,18 @@
     }
   }
 
-  var box = null, lastTxt = '';
-  function boxEl(){
-    if (box && box.parentNode) return box;
-    box = document.createElement('div');
-    box.style.cssText = 'position:fixed;left:0;top:0;z-index:2147483000;max-width:62%;max-height:72%;overflow:hidden;' +
-      'background:rgba(0,0,0,.72);color:#9fe8ff;font:10px/1.35 monospace;padding:4px 6px;border-radius:4px;' +
-      'pointer-events:none;white-space:pre';
-    document.body.appendChild(box);
-    return box;
-  }
-
   function sweep(){
     var r = R();
     if (!r) return;
-    var arr = collect(), i, o, t;
-
-    var anchors = [], bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9;
-    for (i = 0; i < arr.length; i++){
-      o = arr[i]; t = o.type;
-      if (!t || t.name === CELL || !ITEMS[t.name] || !alive(o)) continue;
-      anchors.push(o);
-      if (o.x < bx0) bx0 = o.x;
-      if (o.y < by0) by0 = o.y;
-      if (o.x > bx1) bx1 = o.x;
-      if (o.y > by1) by1 = o.y;
-    }
-    if (!anchors.length) return;
-    bx0 -= 170; by0 -= 170; bx1 += 170; by1 += 170;
-
-    var crects = [];
-    for (i = 0; i < arr.length; i++){
-      o = arr[i]; t = o.type;
-      if (!t || t.name !== CELL || !alive(o)) continue;
-      if (o.x < bx0 || o.x > bx1 || o.y < by0 || o.y > by1) continue;
-      crects.push(geom(o));
-      move(o);
-    }
-    if (!crects.length) return;
-
-    for (i = 0; i < anchors.length; i++) move(anchors[i]);
-
-    // ---- 诊断浮层 ----
-    try {
-      var res = [], seen = {}, q;
-      for (q = 0; q < arr.length; q++){
-        o = arr[q]; t = o.type;
-        if (!t || !alive(o)) continue;
-        if (o.x < bx0 || o.x > bx1 || o.y < by0 || o.y > by1) continue;
-        var hit = false;
-        for (var m = 0; m < crects.length; m++){
-          var c2 = crects[m];
-          if (o.x >= c2.l - 12 && o.x <= c2.r + 12 && o.y >= c2.t - 12 && o.y <= c2.b + 12){ hit = true; break; }
-        }
-        if (!hit) continue;
-        var g2 = geom(o);
-        var key = t.name + '@' + Math.round(o.x) + ',' + Math.round(o.y);
-        if (seen[key]) continue;
-        seen[key] = 1;
-        res.push(t.name + ' | ' + Math.round(o.x) + ',' + Math.round(o.y) + ' | ' + Math.round(g2.w) + 'x' + Math.round(g2.h) + ' | L' + ((o.layer && o.layer.name) || '?'));
+    var list = r.types_by_index || r.types;
+    if (!list || !list.length) return;
+    for (var i = 0; i < list.length; i++){
+      var t = list[i];
+      if (!t || !NAMES[t.name] || !t.instances) continue;
+      for (var j = 0; j < t.instances.length; j++){
+        if (alive(t.instances[j])) move(t.instances[j]);
       }
-      var txt = res.join('\n');
-      if (txt !== lastTxt){ lastTxt = txt; boxEl().textContent = txt; }
-      boxEl().style.display = 'block';
-    } catch (e) {}
+    }
   }
 
   function install(r){
@@ -1067,10 +936,7 @@
       var ci = r.createInstance;
       r.createInstance = function(){
         var inst = ci.apply(this, arguments);
-        try {
-          var nm = inst && inst.type && inst.type.name;
-          if (nm && ITEMS[nm]) move(inst);
-        } catch (e) {}
+        try { if (inst && inst.type && NAMES[inst.type.name]) move(inst); } catch (e) {}
         return inst;
       };
     }
