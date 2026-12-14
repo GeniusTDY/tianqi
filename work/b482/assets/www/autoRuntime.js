@@ -608,10 +608,17 @@
       return isNaN(n) ? 0 : n;
     } catch (e) { return 0; }
   }
+  function inHub(r){
+    try {
+      var l = r.running_layout || r.layout;
+      return !!l && /入口/.test(String(l.name || ''));   // 大厅布局名就是「入口」
+    } catch (e) { return false; }
+  }
   function nextVal(r, ip){
-    /* 基准是「当前所在层」（游戏全局变量 天启之塔层数指针），不是输入框里的数字 */
-    var cur = curFloor(r);
-    if (cur <= 0) { cur = parseInt(String(ip && ip.value), 10); if (isNaN(cur)) cur = 0; }
+    /* 基准是「当前所在层」：在大厅（天启之塔入口）时视为第 0 层，
+       所以下一层 = 第 1 层；在塔内某层时读全局变量 天启之塔层数指针。 */
+    var cur = inHub(r) ? 0 : curFloor(r);
+    if (cur < 0) cur = 0;
     var nxt = cur + 1, mx = maxFloor(r);
     if (mx > 0 && nxt > mx) nxt = mx;
     return { cur: cur, next: nxt };
