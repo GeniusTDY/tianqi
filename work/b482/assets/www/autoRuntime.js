@@ -282,6 +282,40 @@
     return true;
   }
 
+  var ICONS = [];
+
+  /* 方格锚点列表：move() 里记录过 __tqMX/__tqMY（移动前的原始坐标） */
+  function cellBases(){
+    var r = R(), out = [], list = (r && (r.types_by_index || r.types)) || [], i, j, t, o;
+    for (i = 0; i < list.length; i++){
+      t = list[i];
+      if (!t || t.name !== CELL || !t.instances) continue;
+      for (j = 0; j < t.instances.length; j++){
+        o = t.instances[j];
+        if (!o || o.isDestroyed) continue;
+        if (typeof o.__tqMX !== 'number') continue;
+        out.push(o.__tqMX, o.__tqMY);
+      }
+    }
+    return out;
+  }
+
+  /* 图标创建时认领：位置 = 方格原始锚点 + (52,52) */
+  function claim(inst){
+    if (!inst || inst.isDestroyed || !inst.type) return false;
+    if (ITEMS[inst.type.name] || SKIP[inst.type.name]) return false;
+    if (typeof inst.x !== 'number' || !isFinite(inst.x)) return false;
+    if (inst.x < 100 || inst.x > 1100 || inst.y < 100 || inst.y > 680) return false;
+    var b = cellBases(), i;
+    for (i = 0; i + 1 < b.length; i += 2){
+      if (Math.abs(inst.x - (b[i] + 52)) <= 6 && Math.abs(inst.y - (b[i + 1] + 52)) <= 6){
+        if (ICONS.indexOf(inst) < 0) ICONS.push(inst);
+        return true;
+      }
+    }
+    return false;
+  }
+
   function sweep(){
     var rt = window.xfruntime;
     if(!rt) return;
@@ -1002,35 +1036,23 @@
     /* 3. 商城自己的组件 */
     for (i = 0; i < anchors.length; i++) move(anchors[i]);
 
-    /* 4. 商品图标：事件表里写得很明确——
-          方格：  SYS.54  创建 [4,1168]   x = 109 + …   y = 147 + …
-          图标：  SYS.118 创建 商城数组里的对象  x = 161 + …   y = 199 + …
-          两者用同一组数组位移，所以图标锚点 = 方格锚点 + (52, 52)，且同在「商城界面」图层。
-          这里就按这个精确坐标匹配（±6px 只是浮点容差），不再用“矩形相交”猜。 */
-    for (i = 0; i < arr.length; i++){
-      o = arr[i]; t = o.type;
-      if (!t || t.name === CELL || ITEMS[t.name] || SKIP[t.name] || !alive(o)) continue;
-      if (o.x < bx0 || o.x > bx1 || o.y < by0 || o.y > by1) continue;
-
-      var hitIt = false;
-      for (var c1 = 0; c1 < cells.length; c1++){
-        var b = cells[c1];
-        var bxc = ((typeof b.__tqMX === 'number') ? b.__tqMX : b.x - DX) + 52;
-        var byc = ((typeof b.__tqMY === 'number') ? b.__tqMY : b.y - DY) + 52;
-        if (Math.abs(o.x - bxc) <= 6 && Math.abs(o.y - byc) <= 6){ hitIt = true; break; }
+    /* 4. 商品图标：图标是 SYS.118 用【商城数组里存的对象】创建的，类型不写死在文件里，
+          所以只能在它被创建的那一刻按坐标认领：创建位置 = 方格锚点 + (52,52)。
+          认领一次后记进 ICONS，之后每帧只对这几个实例保持偏移，不再全表扫描、也不再模糊匹配。 */
+    var liveIcons = 0;
+    for (i = 0; i < ICONS.length; i++){
+      var ic = ICONS[i];
+      if (ic.isDestroyed) continue;
+      move(ic);
+      liveIcons++;
+    }
+    /* 换页/重建时图标会被重新创建；数量对不上就按同一套精确坐标补认领一次 */
+    if (liveIcons < cells.length){
+      for (i = 0; i < arr.length; i++){
+        o = arr[i];
+        if (!o || o.isDestroyed) continue;
+        if (claim(o)) move(o);
       }
-
-      if (!hitIt){
-        var gr = geom(o), lc = o.layer || 0;
-        if (gr.w > 0 && gr.h > 0 && gr.w <= 150 && gr.h <= 150){
-          for (var c2 = 0; c2 < crects.length; c2++){
-            if (lc !== ((cells[c2].layer) || 0)) continue;
-            var cc = crects[c2];
-            if (gr.l < cc.r && gr.r > cc.l && gr.t < cc.b && gr.b > cc.t){ hitIt = true; break; }
-          }
-        }
-      }
-      if (hitIt) move(o);
     }
 
     // ---- 诊断浮层 ----
@@ -1068,6 +1090,7 @@
         try {
           var nm = inst && inst.type && inst.type.name;
           if (nm && ITEMS[nm]) move(inst);
+          else if (claim(inst)) move(inst);
         } catch (e) {}
         return inst;
       };
