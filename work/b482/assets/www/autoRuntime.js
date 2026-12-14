@@ -1023,3 +1023,83 @@
     }, 100);
   }
 })();
+
+/* 天启挑战之路：背景「挑战之路面板」是 1377x660 的大图，事件以 (589,357) 居中放置
+   （功能界面 SYS.54，锚点 0.5/0.5）→ 左边缘落在 x=-99.5，左侧约 100 单位被裁掉。
+   这里把面板与同层的其它元素整体右移，使面板左边刚好露出（留 4 单位边距），
+   其余元素一起移动，按钮/文字与背景的相对位置不变。 */
+(function(){
+  var PANEL = '挑战之路面板';
+  var MARGIN = 4;
+
+  function R(){ return window.xfruntime; }
+
+  function shift(o, d){
+    if (typeof o.__tqSX !== 'number' || Math.abs(o.x - (o.__tqSX + d)) > 0.5) o.__tqSX = o.x;
+    if (o.x !== o.__tqSX + d){
+      o.x = o.__tqSX + d;
+      o.bbox_changed = true;
+    }
+  }
+
+  function sweep(){
+    var r = R();
+    if (!r) return;
+    var list = r.types_by_index || r.types;
+    if (!list || !list.length) return;
+
+    var panel = null, i, j, t, o;
+    for (i = 0; i < list.length; i++){
+      t = list[i];
+      if (!t || t.name !== PANEL || !t.instances) continue;
+      for (j = 0; j < t.instances.length; j++){
+        o = t.instances[j];
+        if (!o || o.isDestroyed || o.visible === false) continue;
+        if (o.layer && o.layer.visible === false) continue;
+        if (typeof o.x !== 'number' || !isFinite(o.x)) continue;
+        panel = o; break;
+      }
+      if (panel) break;
+    }
+    if (!panel) return;
+
+    var w = (panel.width || 0) * (typeof panel.scaleX === 'number' ? panel.scaleX : 1);
+    var hx = (typeof panel.hotspotX === 'number') ? panel.hotspotX : 0.5;
+    var left = panel.x - w * hx;
+    if (left >= MARGIN - 0.5) return;
+
+    var d = MARGIN - left;
+    var lay = panel.layer;
+    for (i = 0; i < list.length; i++){
+      t = list[i];
+      if (!t || !t.instances) continue;
+      for (j = 0; j < t.instances.length; j++){
+        o = t.instances[j];
+        if (!o || o.isDestroyed || o.layer !== lay) continue;
+        if (typeof o.x !== 'number' || !isFinite(o.x)) continue;
+        shift(o, d);
+      }
+    }
+  }
+
+  function install(r){
+    if (!r) return false;
+    if (!r.__tqBgFitTick && typeof r.tick === 'function'){
+      r.__tqBgFitTick = true;
+      var tk = r.tick;
+      r.tick = function(){
+        var out = tk.apply(this, arguments);
+        try { sweep(); } catch (e) {}
+        return out;
+      };
+    }
+    return !!r.__tqBgFitTick;
+  }
+
+  if (!install(R())) {
+    var timer = setInterval(function(){
+      if (install(R())) { clearInterval(timer); return; }
+      try { sweep(); } catch (e) {}
+    }, 100);
+  }
+})();
