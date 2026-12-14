@@ -1102,14 +1102,19 @@
     function th(bb){ return exWH(bb, nm)[1]; }
     function tx(bb){
       var bx = bb.x;
-      if (ICON[nm]) for (var i = 0; i < 4; i++)
+      var snap = ICON[nm] || nm === '天启勋章商店道具名';
+      if (snap) for (var i = 0; i < 4; i++)
         if (Math.abs(bx - ICON_X[i]) < 25){ bx = ICON_X[i]; break; }
       return ECX + (bx - ECX) * EXS + EXDX;
     }
     function ty(bb){
-      var d = 0;
+      var d = 0, by = bb.y;
       if (nm === '天启勋章兑换按钮') d = bb.y > 500 ? -2 : 1;
-      return ECY + (bb.y - ECY) * EXS + EXDY + d;
+      if (nm === '天启勋章商店道具限购次数'){
+        by = bb.y > 300 ? 390 : 175;   /* 每行统一到该行第一格的基准 */
+        d -= 5;                        /* 整体上移 5px */
+      }
+      return ECY + (by - ECY) * EXS + EXDY + d;
     }
 
     var b = o.__tqEx;
