@@ -1081,7 +1081,7 @@
     function th(bb){ return bb.h * EXS; }
     function tx(bb){ return ECX + (bb.x - ECX) * EXS + EXDX; }
     function ty(bb){ return ECY + (bb.y - ECY) * EXS + EXDY +
-                            (nm === '天启勋章兑换按钮' && bb.y > 500 ? -1 : 0); }
+                            (nm === '天启勋章兑换按钮' && bb.y > 500 ? -2 : 0); }
 
     var b = o.__tqEx;
     if (!b || Math.abs(o.width - tw(b)) > 0.5 || Math.abs(o.height - th(b)) > 0.5 ||
@@ -1105,34 +1105,36 @@
   var exDbgEl = null, exDbgLast = '';
   function dbgIcons(list){
     var out = [], skip = { '关闭挑战之路界面':1, '关闭天启勋章商店':1, '天启勋章':1 };
-    var i, t, j, o;
-    for (i = 0; i < list.length; i++){
+    var W = { '高级摇摇果实':1, '超级摇摇果实':1, '天赋增强精华':1, '高级天赋增强精华':1,
+              '性格改造卡':1, '性格改造卡_特攻':1, '双刃电子鼠亚比蛋':1,
+              '寒冰公主亚比蛋':1, '阿努比斯亚比蛋':1, '物品图标':1, '奖励物品图标':1,
+              '性格改造卡_攻击':1, '性格改造卡_防御':1, '性格改造卡_特防':1, '性格改造卡_速度':1 };
+    var i, t, j, o, anim;
+    for (i = 0; i < list.length && out.length < 14; i++){
       t = list[i];
-      if (!t || !t.name || !t.instances || EXSET[t.name] || skip[t.name]) continue;
-      if (t.instances.length !== 8) continue;
+      if (!t || !t.name || !W[t.name] || !t.instances || !t.instances.length) continue;
       o = t.instances[0];
-      if (!o || !fin(o.width) || !fin(o.height)) continue;
-      if (o.width < 40 || o.width > 130 || o.height < 40 || o.height > 130) continue;
-      out.push(t.name + ' @' + Math.round(o.x) + ',' + Math.round(o.y) +
-               ' ' + Math.round(o.width) + 'x' + Math.round(o.height) + ' n8');
+      if (!o) continue;
+      anim = o.current_anim && o.current_anim.name;
+      out.push(t.name + ' n' + t.instances.length + ' @' + Math.round(o.x) + ',' + Math.round(o.y) +
+               ' ' + Math.round(o.width) + 'x' + Math.round(o.height) + (anim ? ' [' + anim + ']' : ''));
     }
-    if (!out.length){
-      var CX = [413, 593, 773, 953], CY = [219, 429];
-      for (i = 0; i < list.length && out.length < 12; i++){
-        t = list[i];
-        if (!t || !t.name || !t.instances || EXSET[t.name] || skip[t.name]) continue;
-        for (j = 0; j < t.instances.length && out.length < 12; j++){
-          o = t.instances[j];
-          if (!o || o.isDestroyed || !fin(o.x) || !fin(o.y)) continue;
-          if (!fin(o.width) || o.width < 20 || o.width > 170) continue;
-          if (!fin(o.height) || o.height < 20 || o.height > 170) continue;
-          var hit = false;
-          for (var a = 0; a < 4; a++) for (var b2 = 0; b2 < 2; b2++)
-            if (Math.abs(o.x - CX[a]) < 95 && Math.abs(o.y - CY[b2]) < 130) hit = true;
-          if (!hit) continue;
-          out.push(t.name + ' ' + Math.round(o.x) + ',' + Math.round(o.y) +
-                   ' ' + Math.round(o.width) + 'x' + Math.round(o.height));
-        }
+    var CX = [413, 593, 773, 953], CY = [219, 429];
+    for (i = 0; i < list.length && out.length < 14; i++){
+      t = list[i];
+      if (!t || !t.name || !t.instances || EXSET[t.name] || skip[t.name] || W[t.name]) continue;
+      for (j = 0; j < t.instances.length && out.length < 14; j++){
+        o = t.instances[j];
+        if (!o || o.isDestroyed || !fin(o.x) || !fin(o.y)) continue;
+        if (!fin(o.width) || o.width < 20 || o.width > 170) continue;
+        if (!fin(o.height) || o.height < 20 || o.height > 170) continue;
+        var hit = false;
+        for (var a = 0; a < 4; a++) for (var b2 = 0; b2 < 2; b2++)
+          if (Math.abs(o.x - CX[a]) < 95 && Math.abs(o.y - CY[b2]) < 130) hit = true;
+        if (!hit) continue;
+        anim = o.current_anim && o.current_anim.name;
+        out.push(t.name + ' ' + Math.round(o.x) + ',' + Math.round(o.y) +
+                 ' ' + Math.round(o.width) + 'x' + Math.round(o.height) + (anim ? ' [' + anim + ']' : ''));
       }
     }
     var txt = out.join('\n') || 'icon: none';
