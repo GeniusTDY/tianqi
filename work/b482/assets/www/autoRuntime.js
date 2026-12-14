@@ -812,3 +812,66 @@
     }, 100);
   }
 })();
+
+/* 装备秘境兑换商店：右侧商品卡的「价格」整体下移 2px。
+   卡片左下角的货币图标是烤在面板贴图 4181498631.webp 里的像素，无法单独移动，
+   已在素材层把图标整体上移 1px，所以这里只处理价格文本。
+   价格文字类型是「紫星结晶价格」（左侧那个大件用的是「当期紫星结晶价格」，不受影响）。
+   每帧以首次见到的 y 为基准重算，引擎重新摆位置也能自动纠正。 */
+(function(){
+  var TYPE = '紫星结晶价格';
+  var DY = 2;
+
+  function R(){ return window.xfruntime; }
+
+  function fix(o){
+    if (!o || o.isDestroyed || !o.type || o.type.name !== TYPE) return;
+    if (typeof o.__tqPY !== 'number' || Math.abs(o.y - (o.__tqPY + DY)) > 0.01) o.__tqPY = o.y;
+    if (o.y !== o.__tqPY + DY) {
+      o.y = o.__tqPY + DY;
+      o.bbox_changed = true;
+    }
+  }
+
+  function sweep(){
+    var r = R();
+    if (!r) return;
+    var list = r.types_by_index || r.types;
+    if (!list || !list.length) return;
+    for (var i = 0; i < list.length; i++){
+      var t = list[i];
+      if (!t || t.name !== TYPE || !t.instances) continue;
+      for (var j = 0; j < t.instances.length; j++) fix(t.instances[j]);
+    }
+  }
+
+  function install(r){
+    if (!r) return false;
+    if (!r.__tqShopPriceCI && typeof r.createInstance === 'function'){
+      r.__tqShopPriceCI = true;
+      var ci = r.createInstance;
+      r.createInstance = function(){
+        var inst = ci.apply(this, arguments);
+        try { fix(inst); } catch (e) {}
+        return inst;
+      };
+    }
+    if (!r.__tqShopPriceTick && typeof r.tick === 'function'){
+      r.__tqShopPriceTick = true;
+      var tk = r.tick;
+      r.tick = function(){
+        var out = tk.apply(this, arguments);
+        try { sweep(); } catch (e) {}
+        return out;
+      };
+    }
+    return !!(r.__tqShopPriceCI && r.__tqShopPriceTick);
+  }
+
+  if (!install(R())) {
+    var timer = setInterval(function(){
+      if (install(R())) { clearInterval(timer); return; }
+      try { sweep(); } catch (e) {}
+    }, 100);
+  }
+})();
