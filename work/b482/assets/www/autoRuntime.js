@@ -958,15 +958,8 @@
 
     // ---- 诊断浮层 ----
     try {
-      var box = [1e9, 1e9, -1e9, -1e9], k, g;
-      for (k = 0; k < cells.length; k++){
-        g = geom(cells[k]);
-        if (g.l < box[0]) box[0] = g.l;
-        if (g.t < box[1]) box[1] = g.t;
-        if (g.r > box[2]) box[2] = g.r;
-        if (g.b > box[3]) box[3] = g.b;
-      }
-      box[0] -= 90; box[1] -= 90; box[2] += 90; box[3] += 90;
+      var cx = [], k, g;
+      for (k = 0; k < cells.length; k++) cx.push([cells[k].x, cells[k].y]);
 
       var res = [], seen = {}, map = r.objectsByUid, q, arr = [];
       if (map){
@@ -976,20 +969,26 @@
       for (q = 0; q < arr.length; q++){
         o = arr[q];
         if (!o || o.isDestroyed || !o.type || o.visible === false) continue;
-        if (o.x < box[0] || o.x > box[2] || o.y < box[1] || o.y > box[3]) continue;
+        if (typeof o.x !== 'number' || typeof o.y !== 'number' || !isFinite(o.x) || !isFinite(o.y)) continue;
+        if (o.type.name === CELL) continue;
+        var d = 1e9, dx, dy, dd;
+        for (k = 0; k < cx.length; k++){
+          dx = o.x - cx[k][0]; dy = o.y - cx[k][1];
+          dd = dx * dx + dy * dy;
+          if (dd < d) d = dd;
+        }
+        if (d > 40000) continue;
         g = geom(o);
-        if ((g.w > 300 || g.h > 300) && g.w > 0) continue;
         var key = o.type.name + '@' + Math.round(o.x) + ',' + Math.round(o.y);
         if (seen[key]) continue;
         seen[key] = 1;
-        res.push(o.type.name + ' x' + Math.round(o.x) + ' y' + Math.round(o.y) + ' w' + Math.round(g.w) + ' h' + Math.round(g.h));
-        if (res.length > 16) break;
+        res.push({ d: d, s: o.type.name + ' | ' + Math.round(o.x) + ',' + Math.round(o.y) + ' | ' + Math.round(g.w) + 'x' + Math.round(g.h) });
       }
-      var txt = res.join('\n');
-      if (txt !== lastTxt){
-        lastTxt = txt;
-        boxEl().textContent = txt;
-      }
+      res.sort(function(a, b){ return a.d - b.d; });
+      var lines = [];
+      for (q = 0; q < res.length && q < 18; q++) lines.push(res[q].s);
+      var txt = lines.join('\n');
+      if (txt !== lastTxt){ lastTxt = txt; boxEl().textContent = txt; }
       boxEl().style.display = 'block';
     } catch (e) {}
   }
