@@ -601,22 +601,50 @@
       return isNaN(n) ? 0 : n;
     } catch (e) { return 0; }
   }
-  /* 按下时把输入框改成 +1，随后的 mouseup 由引擎触发 OnClicked，游戏会读输入框确认 */
-  function bump(){
+  function nextVal(r, ip){
+    var cur = parseInt(String(ip && ip.value), 10); if (isNaN(cur)) cur = 0;
+    var nxt = cur + 1, mx = maxFloor(r);
+    if (mx > 0 && nxt > mx) nxt = mx;
+    return { cur: cur, next: nxt };
+  }
+  function writeIp(ip, v){
     try {
-      var r = R(); if (!r) return;
-      var l = live(typeOf(r, IPT)); if (!l.length) return;
-      var ip = l[0];
-      var cur = parseInt(String(ip.value), 10); if (isNaN(cur)) cur = 0;
-      var next = cur + 1;
-      var mx = maxFloor(r);
-      if (mx > 0 && next > mx) next = mx;
-      if (next === cur) return;
-      ip.value = String(next);
+      ip.value = v;
       if (typeof ip.setText === 'function') ip.setText();
       var p = ip.inputProxy;
-      if (p && p.text) p.text.value = String(next);
+      if (p && p.text) p.text.value = v;
     } catch (e) {}
+  }
+  /* 点「下一层」：在引擎触发 OnClicked 的同一次同步调用里临时把输入框置为 +1，
+     游戏读完立刻还原——整个过程不经过渲染，输入框在界面上不会变；
+     游戏拿到的是“下一层”的值，于是直接进入下一层。 */
+  function installTrigger(r){
+    if (!r || r.__tqNextTrig || typeof r.trigger !== 'function') return false;
+    var cnd = null;
+    try { cnd = window.drama.plugins_.xfButton.prototype.cnds.OnClicked; } catch (e) {}
+    if (!cnd) return false;
+    r.__tqNextTrig = true;
+    var orig = r.trigger;
+    r.trigger = function (c, inst) {
+      if (c === cnd && inst && inst.__tqNext) {
+        var ip = null, old = null, ok = false;
+        try {
+          var l = live(typeOf(r, IPT));
+          ip = l.length ? l[0] : null;
+          if (ip) {
+            old = ip.value; ok = true;
+            var nv = nextVal(r, ip);
+            writeIp(ip, String(nv.next));
+          }
+        } catch (e) {}
+        var out;
+        try { out = orig.call(this, c, inst); }
+        finally { if (ok && ip && !ip.isDestroyed) writeIp(ip, old); }
+        return out;
+      }
+      return orig.call(this, c, inst);
+    };
+    return true;
   }
   function place(orig, clone){
     if (orig.x !== orig.__tqX) { orig.x = orig.__tqX; orig.bbox_changed = true; }
@@ -630,6 +658,7 @@
   }
   function run(){
     var r = R(); if (!r) return;
+    installTrigger(r);
     var t = typeOf(r, BTN); if (!t) return;
     var list = live(t), orig = null;
     for (var i = 0; i < list.length; i++) { if (!list[i].__tqNext) { orig = list[i]; break; } }
@@ -665,7 +694,6 @@
           ni.textGl.width  = ni.width;
           ni.textGl.height = ni.height;
         }
-        if (ni.event && ni.event.addEventListener) ni.event.addEventListener('mousedown', bump, ni);
       } catch (e) {}
       orig.__tqClone = ni;
       lastClone = ni;
