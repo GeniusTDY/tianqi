@@ -555,3 +555,139 @@
     }, 30);
   }
 })();
+
+/* 天启之塔「选择层数」弹窗：把「确定」按钮再复制一个「下一层」放在它右边。
+   - 同类型（xfButton），只改文字，外观/字体/动画与原按钮完全一致
+   - 两按钮以原按钮中轴左右对称（间距 GAP），整体上移 2px
+   - 点「下一层」：按下时先把输入框改成当前值 +1（不超过历史最高纪录），
+     松手时游戏自己的 OnClicked 会读取输入框并确认，等于进入下一层 */
+(function(){
+  if (window.__TQ_NEXTBTN__) return;
+  window.__TQ_NEXTBTN__ = true;
+
+  var BTN = '确定层数按钮';
+  var IPT = '天启之塔层数输入框';
+  var GAP = 20, UP = 2;
+  var cache = { r: null, btn: null, ipt: null };
+  var lastClone = null;
+
+  function R(){ return window.xfruntime; }
+  function typeOf(r, n){
+    if (cache.r !== r) { cache.r = r; cache.btn = null; cache.ipt = null; }
+    if (n === BTN && cache.btn && cache.btn.runtime) return cache.btn;
+    if (n === IPT && cache.ipt && cache.ipt.runtime) return cache.ipt;
+    var ts = r && r.types_by_index; if (!ts) return null;
+    for (var i = 0; i < ts.length; i++) {
+      if (ts[i] && ts[i].name === n) {
+        if (n === BTN) cache.btn = ts[i]; else cache.ipt = ts[i];
+        return ts[i];
+      }
+    }
+    return null;
+  }
+  function live(t){
+    var out = [];
+    if (!t || !t.instances) return out;
+    for (var i = 0; i < t.instances.length; i++) {
+      var o = t.instances[i];
+      if (o && !o.isDestroyed) out.push(o);
+    }
+    return out;
+  }
+  function maxFloor(r){
+    try {
+      var v = r.varsByName && r.varsByName['天启之塔最高纪录'];
+      var n = v ? parseInt(String(v.data), 10) : NaN;
+      return isNaN(n) ? 0 : n;
+    } catch (e) { return 0; }
+  }
+  /* 按下时把输入框改成 +1，随后的 mouseup 由引擎触发 OnClicked，游戏会读输入框确认 */
+  function bump(){
+    try {
+      var r = R(); if (!r) return;
+      var l = live(typeOf(r, IPT)); if (!l.length) return;
+      var ip = l[0];
+      var cur = parseInt(String(ip.value), 10); if (isNaN(cur)) cur = 0;
+      var next = cur + 1;
+      var mx = maxFloor(r);
+      if (mx > 0 && next > mx) next = mx;
+      if (next === cur) return;
+      ip.value = String(next);
+      if (typeof ip.setText === 'function') ip.setText();
+      var p = ip.inputProxy;
+      if (p && p.text) p.text.value = String(next);
+    } catch (e) {}
+  }
+  function place(orig, clone){
+    if (orig.x !== orig.__tqX) { orig.x = orig.__tqX; orig.bbox_changed = true; }
+    if (orig.y !== orig.__tqY) { orig.y = orig.__tqY; orig.bbox_changed = true; }
+    if (clone && !clone.isDestroyed) {
+      if (clone.x !== orig.__tqCX) { clone.x = orig.__tqCX; clone.bbox_changed = true; }
+      if (clone.y !== orig.__tqY)  { clone.y = orig.__tqY;  clone.bbox_changed = true; }
+      var g = clone.textGl;
+      if (g && g.text !== '下一层') g.text = '下一层';
+    }
+  }
+  function run(){
+    var r = R(); if (!r) return;
+    var t = typeOf(r, BTN); if (!t) return;
+    var list = live(t), orig = null;
+    for (var i = 0; i < list.length; i++) { if (!list[i].__tqNext) { orig = list[i]; break; } }
+
+    if (!orig) {                                  // 弹窗已关闭，清掉副本
+      if (lastClone && !lastClone.isDestroyed) { try { r.DestroyInstance(lastClone); } catch (e) {} }
+      lastClone = null;
+      return;
+    }
+    if (orig.__tqLaid) { place(orig, orig.__tqClone); return; }
+    if (!live(typeOf(r, IPT)).length) return;     // 等输入框一起建好再摆
+
+    var w  = orig.width || 94;
+    var cx = orig.x || 0;
+    orig.__tqX  = cx - (w + GAP) / 2;
+    orig.__tqCX = cx + (w + GAP) / 2;
+    orig.__tqY  = (orig.y || 0) - UP;
+    orig.__tqLaid = 1;
+
+    var ni = null;
+    try {
+      if (t.loadTextures) t.loadTextures();
+      ni = r.createInstance(t, orig.layer, orig.__tqCX, orig.__tqY);
+    } catch (e) { ni = null; }
+    if (ni) {
+      try {
+        ni.__tqNext = 1;
+        if (orig.width)  ni.width  = orig.width;
+        if (orig.height) ni.height = orig.height;
+        ni.text = '下一层';
+        if (ni.textGl) {
+          ni.textGl.text   = '下一层';
+          ni.textGl.width  = ni.width;
+          ni.textGl.height = ni.height;
+        }
+        if (ni.event && ni.event.addEventListener) ni.event.addEventListener('mousedown', bump, ni);
+      } catch (e) {}
+      orig.__tqClone = ni;
+      lastClone = ni;
+    }
+    place(orig, ni);
+  }
+
+  function install(r){
+    if (!r || r.__tqNextTick || typeof r.tick !== 'function') return false;
+    r.__tqNextTick = true;
+    var orig = r.tick;
+    r.tick = function (a, b) {
+      var out = orig.call(this, a, b);
+      try { run(); } catch (e) {}
+      return out;
+    };
+    return true;
+  }
+  if (!install(R())) {
+    var timer = setInterval(function () {
+      if (install(R())) { clearInterval(timer); return; }
+      try { run(); } catch (e) {}
+    }, 100);
+  }
+})();
