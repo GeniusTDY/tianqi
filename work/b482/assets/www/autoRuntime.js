@@ -310,8 +310,8 @@
    （原 x=343）为基准不动，左侧那只沿这条中心连线后移，使中心距 = 原始中心距 + 30px；
    每 250ms 按原始锚点重算并写回，游戏把位置重置回原始位置时会被立刻重新摆好。 */
 (function(){
-  if (window.__TQ_MAPBOSS10__) return;
-  window.__TQ_MAPBOSS10__ = true;
+  if (window.__TQ_MAPBOSS11__) return;
+  window.__TQ_MAPBOSS11__ = true;
 
   var ICON  = '天启之塔挑战图标';
   var STAND = '站立';
@@ -380,6 +380,8 @@
     o.__tqSprite = null;
     o.__tqName   = '';
     o.__tqOx = o.x; o.__tqOy = o.y;      // 按本次创建的锚点重新记录
+    o.__tqPlaced = false;                // 位移缓存失效，下一轮重算
+    o.__tqDx = 0; o.__tqDy = 0;
 
     var ni = null;
     try {
@@ -465,22 +467,28 @@
     list.sort(function (p, q) { return (p.icon.__tqOx || 0) - (q.icon.__tqOx || 0); });
 
     var A = list[0], B = list[1];       // A = 原位置靠左（x=267），B = 靠右（x=343，基准）
-    var ea = hedge(A.sp);
 
-    /* 原始中心 = 原始锚点 + 热区偏移 */
-    var oax = A.icon.__tqOx + (0.5 - ea.hx) * ea.w;
-    var oay = A.icon.__tqOy + (0.5 - ea.hy) * ea.h;
-    var eb = hedge(B.sp);
-    var obx = B.icon.__tqOx + (0.5 - eb.hx) * eb.w;
-    var oby = B.icon.__tqOy + (0.5 - eb.hy) * eb.h;
+    /* 位移只算一次并缓存：hotspot 会随动画帧变化（每帧热区不同），
+       若每轮都用当前 hotspot 重算锚点，BOSS 会随待机动画左右抖动。 */
+    if (!A.icon.__tqPlaced || !B.icon.__tqPlaced) {
+      var ea = hedge(A.sp), eb = hedge(B.sp);
+      var oax = A.icon.__tqOx + (0.5 - ea.hx) * ea.w;     // 原始中心
+      var oay = A.icon.__tqOy + (0.5 - ea.hy) * ea.h;
+      var obx = B.icon.__tqOx + (0.5 - eb.hx) * eb.w;
+      var oby = B.icon.__tqOy + (0.5 - eb.hy) * eb.h;
 
-    var dx = oax - obx, dy = oay - oby;
-    var d0 = Math.sqrt(dx * dx + dy * dy) || 1;
-    var k  = (d0 + 30) / d0;            // 中心距 +30px，方向不变
+      var dx = oax - obx, dy = oay - oby;
+      var d0 = Math.sqrt(dx * dx + dy * dy) || 1;
+      var k  = (d0 + 30) / d0;          // 中心距 +30px，方向不变
 
-    place(B, B.icon.__tqOx, B.icon.__tqOy);                 // 右只固定不动
-    var tcx = obx + dx * k, tcy = oby + dy * k;             // 目标左中心
-    place(A, tcx - (0.5 - ea.hx) * ea.w, tcy - (0.5 - ea.hy) * ea.h);
+      A.icon.__tqDx = dx * (k - 1); A.icon.__tqDy = dy * (k - 1);
+      B.icon.__tqDx = 0;            B.icon.__tqDy = 0;
+      A.icon.__tqPlaced = true;     B.icon.__tqPlaced = true;
+    }
+
+    /* 每轮只写回「原始锚点 + 固定位移」，位置恒定不抖 */
+    place(B, B.icon.__tqOx + (B.icon.__tqDx || 0), B.icon.__tqOy + (B.icon.__tqDy || 0));
+    place(A, A.icon.__tqOx + (A.icon.__tqDx || 0), A.icon.__tqOy + (A.icon.__tqDy || 0));
   }
 
   /* 看门狗：万一动画被停掉（切换场景、事件重置等），自动重新播放 */
