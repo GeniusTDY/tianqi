@@ -693,11 +693,25 @@
     try { if (ni.btnImg && ni.btnImg.source === img) return; } catch (e) {}
     applyArt(ni, img);
   }
+  /* 副本与「确定」必须完全同几何：宽高、热区、缩放、角度都逐帧同步。
+     热区是每帧各自的值（normal/hover/pressed 帧的热区可能不同），
+     只对齐 y 而热区不同，画出来的垂直位置就会差几个像素。 */
+  function sync(orig, clone){
+    if (orig.hotspotX !== undefined && clone.hotspotX !== orig.hotspotX) clone.hotspotX = orig.hotspotX;
+    if (orig.hotspotY !== undefined && clone.hotspotY !== orig.hotspotY) clone.hotspotY = orig.hotspotY;
+    if (orig.width  && clone.width  !== orig.width ) clone.width  = orig.width;
+    if (orig.height && clone.height !== orig.height) clone.height = orig.height;
+    if (typeof orig.scaleX === 'number' && clone.scaleX !== orig.scaleX) clone.scaleX = orig.scaleX;
+    if (typeof orig.scaleY === 'number' && clone.scaleY !== orig.scaleY) clone.scaleY = orig.scaleY;
+    if (typeof orig.angle  === 'number' && clone.angle  !== orig.angle ) clone.angle  = orig.angle;
+    clone.bbox_changed = true;
+  }
   function place(orig, clone){
     if (orig.x !== orig.__tqX) { orig.x = orig.__tqX; orig.bbox_changed = true; }
     if (orig.y !== orig.__tqY) { orig.y = orig.__tqY; orig.bbox_changed = true; }
     ensureArt(orig, art(1));
     if (clone && !clone.isDestroyed) {
+      sync(orig, clone);
       if (clone.x !== orig.__tqCX) { clone.x = orig.__tqCX; clone.bbox_changed = true; }
       if (clone.y !== orig.__tqY)  { clone.y = orig.__tqY;  clone.bbox_changed = true; }
       ensureArt(clone, art(2));
