@@ -1064,24 +1064,31 @@
     var n = o.type.name;
     var b = o.__tqEx;
     var bx = b ? b.x : o.x, by = b ? b.y : o.y;
-    if (n === '天启勋章') return fin(by) && by < 560;
+    if (n === '天启勋章') return fin(by) && by < 600;
     if (n === MEDAL) return fin(bx) && bx < 900;
     return true;
   }
+
+  var EXMUL = { '天启勋章商店道具名': 1.5 };   /* 加大文本框，禁止商品名换行 */
 
   function exScale(o){
     if (!o || o.isDestroyed) return;
     if (!fin(o.width) || o.width <= 0 || !fin(o.height) || o.height <= 0) return;
     if (!fin(o.x) || !fin(o.y)) return;
+    var nm = o.type && o.type.name;
+    var mul = EXMUL[nm] || 1;
+    function tw(bb){ return bb.w * EXS * mul; }
+    function th(bb){ return bb.h * EXS; }
+    function tx(bb){ return ECX + (bb.x - ECX) * EXS + EXDX; }
+    function ty(bb){ return ECY + (bb.y - ECY) * EXS + EXDY +
+                            (nm === '天启勋章兑换按钮' && bb.y > 500 ? 4 : 0); }
+
     var b = o.__tqEx;
-    if (!b || Math.abs(o.width - b.w * EXS) > 0.5 || Math.abs(o.height - b.h * EXS) > 0.5 ||
-        Math.abs(o.x - (ECX + (b.x - ECX) * EXS + EXDX)) > 0.6 ||
-        Math.abs(o.y - (ECY + (b.y - ECY) * EXS + EXDY)) > 0.6){
+    if (!b || Math.abs(o.width - tw(b)) > 0.5 || Math.abs(o.height - th(b)) > 0.5 ||
+        Math.abs(o.x - tx(b)) > 0.6 || Math.abs(o.y - ty(b)) > 0.6){
       b = o.__tqEx = { w: o.width, h: o.height, x: o.x, y: o.y };
     }
-    var w = b.w * EXS, h = b.h * EXS;
-    var x = ECX + (b.x - ECX) * EXS + EXDX;
-    var y = ECY + (b.y - ECY) * EXS + EXDY;
+    var w = tw(b), h = th(b), x = tx(b), y = ty(b);
     if (!fin(w) || !fin(h) || !fin(x) || !fin(y) || w <= 1 || h <= 1) return;
     if (Math.abs(o.width - w) > 0.01 || Math.abs(o.height - h) > 0.01 ||
         Math.abs(o.x - x) > 0.01 || Math.abs(o.y - y) > 0.01){
@@ -1094,6 +1101,40 @@
                 '天启勋章商店道具价格':1, '关闭天启勋章商店':1,
                 '天启勋章':1, '天启勋章数量文本':1 };
 
+  /* 临时诊断：列出兑换窗口范围内、尺寸 40~130 的未知对象（商品图标） */
+  var exDbgEl = null, exDbgLast = '';
+  function dbgIcons(list){
+    var out = [], skip = { '关闭挑战之路界面':1, '关闭天启勋章商店':1, '天启勋章':1 };
+    for (var i = 0; i < list.length; i++){
+      var t = list[i];
+      if (!t || !t.name || !t.instances || EXSET[t.name] || skip[t.name]) continue;
+      for (var j = 0; j < t.instances.length; j++){
+        var o = t.instances[j];
+        if (!o || o.isDestroyed) continue;
+        if (!fin(o.x) || !fin(o.y) || !fin(o.width) || !fin(o.height)) continue;
+        if (o.width < 40 || o.width > 130 || o.height < 40 || o.height > 130) continue;
+        if (o.x < 5 || o.x > 1190 || o.y < 20 || o.y > 690) continue;
+        out.push(t.name + ' ' + Math.round(o.x) + ',' + Math.round(o.y) +
+                 ' ' + Math.round(o.width) + 'x' + Math.round(o.height));
+        if (out.length >= 10) break;
+      }
+      if (out.length >= 10) break;
+    }
+    var txt = out.join('\n') || 'icon: none';
+    if (txt === exDbgLast) return;
+    exDbgLast = txt;
+    try {
+      if (!exDbgEl){
+        exDbgEl = document.createElement('div');
+        exDbgEl.style.cssText = 'position:fixed;left:2px;top:2px;z-index:2147483647;' +
+          'background:rgba(0,0,0,.72);color:#0ff;font:11px/1.35 monospace;' +
+          'padding:3px 5px;white-space:pre;pointer-events:none';
+        document.body.appendChild(exDbgEl);
+      }
+      exDbgEl.textContent = txt;
+    } catch(e){}
+  }
+
   function sweep(){
     var r = R();
     if (!r) return;
@@ -1105,6 +1146,7 @@
       t = list[i];
       if (t && t.name === EXCH && t.instances && t.instances.length){ exOpen = true; break; }
     }
+    if (exOpen) dbgIcons(list);
 
     for (i = 0; i < list.length; i++){
       t = list[i];
