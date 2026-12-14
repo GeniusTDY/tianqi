@@ -986,6 +986,14 @@
     '天启勋章兑换入口': 1, '关闭挑战之路界面': 1
   };
 
+  /* 右侧三个蓝圈里的功能按钮：类型名、屏幕坐标、目标尺寸（按蓝圈内径 contain 缩放） */
+  var UTIL = [
+    ['副本背包按钮_挑战之路', 1144.3, 302.6,  47.1, 62.0],
+    ['副本仓库按钮_挑战之路', 1150.3, 381.8,  62.0, 59.0],
+    ['副本治疗按钮_挑战之路', 1146.0, 461.1,  59.3, 62.0]
+  ];
+  var utilInst = [];
+
   function R(){ return window.xfruntime; }
   function fin(v){ return typeof v === 'number' && isFinite(v); }
 
@@ -1184,6 +1192,65 @@
                 '性格改造卡_特攻':1, '双刃电子鼠亚比蛋':1, '寒冰公主亚比蛋':1,
                 '阿努比斯亚比蛋':1 };
 
+  /* 右侧蓝圈功能按钮：面板出现时创建，消失时销毁 */
+  function utilFindType(r, name){
+    var L = r.types_by_index || r.types || [];
+    for (var i = 0; i < L.length; i++) if (L[i] && L[i].name === name) return L[i];
+    return null;
+  }
+
+  function utilCreate(p){
+    var r = R();
+    if (!r || !p || typeof r.createInstance !== 'function') return;
+    var lay = p.layer;
+    if (!lay){
+      try {
+        var L = r.running_layout;
+        if (L && L.layers && L.layers.length){
+          lay = (typeof p.layer_index === 'number' && L.layers[p.layer_index]) || L.layers[L.layers.length - 1];
+        }
+      } catch (e) {}
+    }
+    if (!lay) return;
+    for (var i = 0; i < UTIL.length; i++){
+      var u = UTIL[i];
+      try {
+        var ty = utilFindType(r, u[0]);
+        if (!ty) continue;
+        var o = r.createInstance(ty, lay, u[1], u[2]);
+        if (!o) continue;
+        o.width = u[3]; o.height = u[4]; o.bbox_changed = true;
+        o.__tqUtil = u;
+        utilInst.push(o);
+      } catch (e) {}
+    }
+  }
+
+  function utilSync(){
+    for (var i = 0; i < utilInst.length; i++){
+      var o = utilInst[i], u = o.__tqUtil;
+      if (!o || o.isDestroyed || !u) continue;
+      if (Math.abs(o.width - u[3]) > 0.01 || Math.abs(o.height - u[4]) > 0.01 ||
+          Math.abs(o.x - u[1]) > 0.01 || Math.abs(o.y - u[2]) > 0.01){
+        o.width = u[3]; o.height = u[4]; o.x = u[1]; o.y = u[2];
+        o.bbox_changed = true;
+      }
+    }
+  }
+
+  function utilDestroy(){
+    var r = R();
+    for (var i = 0; i < utilInst.length; i++){
+      var o = utilInst[i];
+      try {
+        if (!o || o.isDestroyed) continue;
+        if (r && typeof r.destroyInstance === 'function') r.destroyInstance(o);
+        else if (typeof o.destroy === 'function') o.destroy();
+      } catch (e) {}
+    }
+    utilInst = [];
+  }
+
   function sweep(){
     var r = R();
     if (!r) return;
@@ -1227,6 +1294,19 @@
         sizeAt(o);
         place(o);
       }
+    }
+
+    /* 右侧三个蓝圈按钮 */
+    var p = null;
+    for (i = 0; i < list.length; i++){
+      t = list[i];
+      if (t && t.name === PANEL && t.instances && t.instances.length){ p = t.instances[0]; break; }
+    }
+    if (p){
+      if (!p.__tqUtilDone && !utilInst.length){ p.__tqUtilDone = true; utilCreate(p); }
+      else utilSync();
+    } else if (utilInst.length){
+      utilDestroy();
     }
   }
 
