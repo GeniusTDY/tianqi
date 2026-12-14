@@ -915,12 +915,13 @@
 })();
 
 /* 商城（9 个商品）整体右移 5px、上移 20px。
-   只按类型名平移商城自己的组件，绝不扫描其它实例，避免影响别的界面：
-   商城背景框 / 商品名称 / 价格 / 商品价格数字 / 商品总价格数字 / 货币符号 / 购买按钮。
-   每帧以首次见到的坐标为基准重算，引擎重新摆位或翻页重建都能自动纠正。
-
-   另外附一个临时诊断浮层（商城打开时出现）：列出方格附近的实例（名字+坐标+宽高），
-   用来确认商品图标究竟是哪个对象。看得懂就直接告诉我，我按它改。 */
+   做法（与已验证能移动图标的 v513 同一套匹配，只是补上了防误伤的限制）：
+   1) 用只有商城才有的对象（购买按钮/商品名称/货币符号/价格/物品图标）判断商城是否打开；
+      这些对象必须在“可见图层”上 —— 引擎渲染判定是 visible && layer.visible，
+      界面关掉时只是隐藏图层，对象本身仍 visible=true，v513 误伤的原因就在这里。
+   2) 方格 = 这些对象附近的 商城背景框。
+   3) 商品图标等附属元素：同一可见图层、尺寸≤300、包围盒与方格相交，就跟着平移。
+      不做类型名假设，也不做坐标偏移假设 —— 图标到底是什么对象，v513 已证明靠相交就能抓到。 */
 (function(){
   var DX = 5, DY = -20;
   var CELL = '商城背景框';
@@ -934,46 +935,27 @@
     '购买按钮': 1,
     '物品图标': 1
   };
+  var SKIP = {
+    '商城背景': 1,
+    '商城字体': 1,
+    '商城UI': 1,
+    '关闭商城按钮': 1,
+    '页数按钮': 1
+  };
 
   function R(){ return window.xfruntime; }
 
-  function move(o){
-    if (typeof o.__tqMX !== 'number' || Math.abs(o.x - (o.__tqMX + DX)) > 0.01) o.__tqMX = o.x;
-    if (typeof o.__tqMY !== 'number' || Math.abs(o.y - (o.__tqMY + DY)) > 0.01) o.__tqMY = o.y;
-    if (o.x !== o.__tqMX + DX || o.y !== o.__tqMY + DY) {
-      o.x = o.__tqMX + DX;
-      o.y = o.__tqMY + DY;
-      o.bbox_changed = true;
-    }
-  }
-
-  function geom(o){
-    var w = (o.width || 0) * (typeof o.scaleX === 'number' ? o.scaleX : 1);
-    var h = (o.height || 0) * (typeof o.scaleY === 'number' ? o.scaleY : 1);
-    var hx = (typeof o.hotspotX === 'number') ? o.hotspotX : 0.5;
-    var hy = (typeof o.hotspotY === 'number') ? o.hotspotY : 0.5;
-    return { l: o.x - w * hx, t: o.y - h * hy, r: o.x + w * (1 - hx), b: o.y + h * (1 - hy), w: w, h: h };
-  }
-
-  var box = null, lastTxt = '';
-  function boxEl(){
-    if (box && box.parentNode) return box;
-    box = document.createElement('div');
-    box.style.cssText = 'position:fixed;left:0;top:0;z-index:2147483000;max-width:60%;max-height:70%;overflow:hidden;' +
-      'background:rgba(0,0,0,.72);color:#9fe8ff;font:10px/1.35 monospace;padding:4px 6px;border-radius:4px;' +
-      'pointer-events:none;white-space:pre';
-    document.body.appendChild(box);
-    return box;
-  }
-
-  /* 关键：只有“当前可见图层”上的实例才算数。
-     别的界面（亚比信息、仓库…）被关掉后，它上面的对象往往还活着、visible 仍为 true，
-     只是所在图层被隐藏了 —— v513 误伤就是因为没有判断图层可见性。 */
   function layerOn(o){
     var L = o.layer;
     if (!L) return true;
-    if (L.visible === false) return false;
-    return true;
+    return L.visible !== false;
+  }
+
+  function alive(o){
+    if (!o || o.isDestroyed || !o.type) return false;
+    if (o.visible === false) return false;
+    if (typeof o.x !== 'number' || typeof o.y !== 'number' || !isFinite(o.x) || !isFinite(o.y)) return false;
+    return layerOn(o);
   }
 
   function collect(){
@@ -995,11 +977,33 @@
     return arr;
   }
 
-  function alive(o){
-    if (!o || o.isDestroyed || !o.type) return false;
-    if (o.visible === false) return false;
-    if (typeof o.x !== 'number' || typeof o.y !== 'number' || !isFinite(o.x) || !isFinite(o.y)) return false;
-    return layerOn(o);
+  function geom(o){
+    var w = (o.width || 0) * (typeof o.scaleX === 'number' ? o.scaleX : 1);
+    var h = (o.height || 0) * (typeof o.scaleY === 'number' ? o.scaleY : 1);
+    var hx = (typeof o.hotspotX === 'number') ? o.hotspotX : 0.5;
+    var hy = (typeof o.hotspotY === 'number') ? o.hotspotY : 0.5;
+    return { l: o.x - w * hx, t: o.y - h * hy, r: o.x + w * (1 - hx), b: o.y + h * (1 - hy), w: w, h: h };
+  }
+
+  function move(o){
+    if (typeof o.__tqMX !== 'number' || Math.abs(o.x - (o.__tqMX + DX)) > 0.01) o.__tqMX = o.x;
+    if (typeof o.__tqMY !== 'number' || Math.abs(o.y - (o.__tqMY + DY)) > 0.01) o.__tqMY = o.y;
+    if (o.x !== o.__tqMX + DX || o.y !== o.__tqMY + DY) {
+      o.x = o.__tqMX + DX;
+      o.y = o.__tqMY + DY;
+      o.bbox_changed = true;
+    }
+  }
+
+  var box = null, lastTxt = '';
+  function boxEl(){
+    if (box && box.parentNode) return box;
+    box = document.createElement('div');
+    box.style.cssText = 'position:fixed;left:0;top:0;z-index:2147483000;max-width:62%;max-height:72%;overflow:hidden;' +
+      'background:rgba(0,0,0,.72);color:#9fe8ff;font:10px/1.35 monospace;padding:4px 6px;border-radius:4px;' +
+      'pointer-events:none;white-space:pre';
+    document.body.appendChild(box);
+    return box;
   }
 
   function sweep(){
@@ -1007,8 +1011,6 @@
     if (!r) return;
     var arr = collect(), i, o, t;
 
-    /* 1. 商城锚点：购买按钮 / 商品名称 / 货币符号 这些只有商城才有的对象。
-          必须在可见图层上，否则视为商城没开，整体不动。 */
     var anchors = [], bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9;
     for (i = 0; i < arr.length; i++){
       o = arr[i]; t = o.type;
@@ -1022,37 +1024,27 @@
     if (!anchors.length) return;
     bx0 -= 170; by0 -= 170; bx1 += 170; by1 += 170;
 
-    /* 2. 方格：只认这附近的 商城背景框 */
-    var crects = [], cells = [];
+    var crects = [];
     for (i = 0; i < arr.length; i++){
       o = arr[i]; t = o.type;
       if (!t || t.name !== CELL || !alive(o)) continue;
       if (o.x < bx0 || o.x > bx1 || o.y < by0 || o.y > by1) continue;
       crects.push(geom(o));
-      cells.push(o);
       move(o);
     }
     if (!crects.length) return;
 
-    /* 3. 商城自己的组件 */
     for (i = 0; i < anchors.length; i++) move(anchors[i]);
 
-    /* 4. 商品图标：图标是 SYS.118 用【商城数组里存的对象】创建的，类型不写死在文件里，
-          所以只能在它被创建的那一刻按坐标认领：创建位置 = 方格锚点 + (52,52)。
-          认领一次后记进 ICONS，之后每帧只对这几个实例保持偏移，不再全表扫描、也不再模糊匹配。 */
-    var liveIcons = 0;
-    for (i = 0; i < ICONS.length; i++){
-      var ic = ICONS[i];
-      if (ic.isDestroyed) continue;
-      move(ic);
-      liveIcons++;
-    }
-    /* 换页/重建时图标会被重新创建；数量对不上就按同一套精确坐标补认领一次 */
-    if (liveIcons < cells.length){
-      for (i = 0; i < arr.length; i++){
-        o = arr[i];
-        if (!o || o.isDestroyed) continue;
-        if (claim(o)) move(o);
+    for (i = 0; i < arr.length; i++){
+      o = arr[i]; t = o.type;
+      if (!t || t.name === CELL || ITEMS[t.name] || SKIP[t.name] || !alive(o)) continue;
+      if (o.x < bx0 || o.x > bx1 || o.y < by0 || o.y > by1) continue;
+      var g = geom(o);
+      if (g.w > 300 || g.h > 300) continue;
+      for (var k = 0; k < crects.length; k++){
+        var c = crects[k];
+        if (g.w > 0 && g.h > 0 && g.l < c.r && g.r > c.l && g.t < c.b && g.b > c.t){ move(o); break; }
       }
     }
 
@@ -1091,7 +1083,6 @@
         try {
           var nm = inst && inst.type && inst.type.name;
           if (nm && ITEMS[nm]) move(inst);
-          else if (claim(inst)) move(inst);
         } catch (e) {}
         return inst;
       };
