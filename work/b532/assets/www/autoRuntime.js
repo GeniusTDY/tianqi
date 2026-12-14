@@ -1080,22 +1080,39 @@
   var ICON_H = 51;                     /* 以寒冰公主亚比蛋 61x51 的高度为基准 */
   var ICON_X = [413, 558, 703, 848];   /* 4 个商品方格中心（原始坐标） */
 
-  /* 哪些实例属于兑换界面：勋章图标看 y（面板底部那个在 610），
-     勋章数字看 x（面板那个在 1150 以上，兑换里的是 720） */
-  function isEx(o){
-    if (!o || !o.type) return false;
-    var n = o.type.name;
+  /* ===== 实例归属认领（v3.11.568 根因修复）=====
+     【代码事实】这 8 个商品图标与背包/道具页/兑换商店用的是**同一个对象类型**
+     （如「高级摇摇果实」只有 1 个类型，插件 Sprite），每个界面打开时各自
+     CreateObject 出独立实例，实例上没有任何"我是哪个界面"的标记。
+     以前靠坐标猜（isEx）：只要别的界面把图标摆在同一列格子（413/558/703/848）
+     就会被误判，每帧 sweep 按兑换界面的坐标/尺寸改写它 —— 别的界面图标随之位移。
+     本地引擎实测：在 (413,205) 建一个 70x66 的「高级摇摇果实」，
+     开兑换界面后它被改成 (398.7,185.2) 59.5x56.1，与用户反馈完全一致。
+
+     正确做法：只认领「兑换窗口创建那一刻、同一批创建出来」的实例。
+     数据事实（data.json 事件 119「功能界面创建」case「天启勋章商店」）：
+     CreateObject 的第一条就是窗口本身 2478，其后同步创建勋章/文本/按钮/8 个图标，
+     所以从窗口创建开始开一个短时间窗，窗内创建的 EXSET 实例打 __tqExOwn，
+     此后只变换被认领的实例；别的任何界面创建的同类图标永远不会被认领。 */
+  var EX_TAG_MS = 1000;
+  var exTagUntil = 0;
+
+  function exOwn(o){
+    return !!(o && o.__tqExOwn && !o.isDestroyed);
+  }
+
+  /* 归还：把认领实例恢复成引擎给的原始尺寸/坐标，清掉全部标记 */
+  function exRelease(o){
+    if (!o || o.isDestroyed) return;
     var b = o.__tqEx;
-    var bx = b ? b.x : o.x, by = b ? b.y : o.y;
-    if (ICON[n]){
-      if (!fin(bx) || !fin(by)) return false;
-      if (by < 180 || by > 460) return false;
-      for (var i = 0; i < 4; i++) if (Math.abs(bx - ICON_X[i]) < 25) return true;
-      return false;
+    if (b && fin(b.w) && fin(b.h) && fin(b.x) && fin(b.y) && b.w > 1 && b.h > 1 &&
+        (o.width !== b.w || o.height !== b.h || o.x !== b.x || o.y !== b.y)){
+      o.width = b.w; o.height = b.h; o.x = b.x; o.y = b.y;
+      o.bbox_changed = true;
     }
-    if (n === '天启勋章') return fin(by) && by < 600;
-    if (n === MEDAL) return fin(bx) && bx < 900;
-    return true;
+    o.__tqEx = null;
+    o.__tqExOwn = 0;
+    o.__tqCol = undefined;
   }
 
   var EXMUL = { '天启勋章商店道具名': 1.5 };   /* 加大文本框，禁止商品名换行 */
@@ -1199,24 +1216,6 @@
                 '高级摇摇果实':1, '超级摇摇果实':1, '天赋增强精华':1, '性格改造卡':1,
                 '性格改造卡_特攻':1, '双刃电子鼠亚比蛋':1, '寒冰公主亚比蛋':1,
                 '阿努比斯亚比蛋':1 };
-
-  /* 兑换窗口是否真实存在（未销毁且可见）。
-     创建瞬间判断用，避免其他界面创建同类型图标时被套上兑换界面的变换。 */
-  function exLive(){
-    var r = R();
-    if (!r) return false;
-    var L = r.types_by_index || r.types || [];
-    for (var i = 0; i < L.length; i++){
-      var t = L[i];
-      if (!t || t.name !== EXCH || !t.instances) continue;
-      for (var j = 0; j < t.instances.length; j++){
-        var o = t.instances[j];
-        if (o && !o.isDestroyed && o.visible !== false &&
-            !(o.layer && o.layer.visible === false)) return true;
-      }
-    }
-    return false;
-  }
 
   /* 右侧蓝圈功能按钮：面板出现时创建，消失时销毁 */
   function utilFindType(r, name){
@@ -1353,7 +1352,8 @@
       if (exOpen) break;
     }
 
-    /* 先摆好“限购*次”，并记下每一列文字的真实中心，供商品名对齐 */
+    /* 先摆好“限购*次”，并记下每一列文字的真实中心，供商品名对齐。
+       只处理认领实例，别的界面同类型文本一律不碰。 */
     if (exOpen){
       LIMIT_C[0] = LIMIT_C[1] = LIMIT_C[2] = LIMIT_C[3] = null;
       for (i = 0; i < list.length; i++){
@@ -1361,7 +1361,7 @@
         if (!t || t.name !== '天启勋章商店道具限购次数' || !t.instances) continue;
         for (var q = 0; q < t.instances.length; q++){
           var lo = t.instances[q];
-          if (!lo || lo.isDestroyed) continue;
+          if (!exOwn(lo)) continue;
           exScale(lo);
           var lc = limitCol(lo);
           if (lc >= 0) LIMIT_C[lc] = textCenter(lo);
@@ -1380,7 +1380,11 @@
       for (var j = 0; j < t.instances.length; j++){
         var o = t.instances[j];
         if (!o || o.isDestroyed) continue;
-        if (exOpen && EXSET[t.name] && isEx(o)){ exScale(o); continue; }
+        if (EXSET[t.name]){
+          if (exOwn(o)){ exScale(o); continue; }      /* 兑换界面自己的实例 */
+          if (!exOpen) exRelease(o);                  /* 窗口已关：还原并摘掉标记 */
+          if (t.name !== MEDAL) continue;             /* 其它同类型实例绝不改写 */
+        }
         sizeAt(o);
         place(o);
       }
@@ -1424,8 +1428,23 @@
         var inst = ci.apply(this, arguments);
         try {
           var nm = inst && inst.type && inst.type.name;
-          if (nm === EXCH || (nm && EXSET[nm] && isEx(inst) && exLive())) exScale(inst);
-          else { sizeAt(inst); place(inst); }
+          /* 【必须做】引擎会复用已销毁实例（deadCache/recycled），
+             复用的还是同一个 JS 对象，上一轮打在它身上的 __tqExOwn/__tqEx
+             不会自动消失；不清掉，别的界面拿到回收实例就会被当成兑换界面实例。 */
+          inst.__tqExOwn = 0;
+          inst.__tqEx = null;
+          inst.__tqCol = undefined;
+          if (nm === EXCH){
+            /* 兑换窗口是这一批里第一个被创建的（见上方注释），从这里开始认领 */
+            exTagUntil = Date.now() + EX_TAG_MS;
+            exScale(inst);
+          } else if (nm && EXSET[nm] && Date.now() < exTagUntil){
+            inst.__tqExOwn = 1;      /* 只认领与窗口同批创建的兑换界面实例 */
+            exScale(inst);
+          } else {
+            /* 其它界面创建的同类图标：不认领、不缩放、不位移 */
+            sizeAt(inst); place(inst);
+          }
         } catch (e) {}
         return inst;
       };
