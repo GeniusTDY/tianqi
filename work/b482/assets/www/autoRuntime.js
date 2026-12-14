@@ -648,29 +648,63 @@
     };
     return true;
   }
+  /* 「下一层」按钮图：原按钮的贴图把「确定」烤在图里，无法改字，
+     所以这张是把原图文字区域按行插值抹平后，用游戏自带字体（方正粗圆）
+     同风格重绘「下一层」得到的 94x43 PNG（与确定按钮同尺寸）。 */
+  var ART = 'data:image/png;base64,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';
+  var artImg = null;
+  function art(){
+    if (artImg) return artImg;
+    artImg = new Image();
+    artImg.src = ART;
+    return artImg;
+  }
+  function applyArt(ni){
+    if (!ni || ni.isDestroyed) return false;
+    var img = art();
+    if (!img || !img.width) return false;            // 还没解码完，下一帧再试
+    try {
+      var m = ni.buttonImgMap;
+      if (m) { m.normal = img; m.hover = img; m.pressed = img; m.disabled = img; }
+      ni.btnImg.source = img;
+      if (ni.textGl) { ni.textGl.alpha = 0; ni.textGl.text = ''; }
+      ni.text = '';
+      ni.__tqArt = 1;
+      return true;
+    } catch (e) { return false; }
+  }
   function place(orig, clone){
     if (orig.x !== orig.__tqX) { orig.x = orig.__tqX; orig.bbox_changed = true; }
     if (orig.y !== orig.__tqY) { orig.y = orig.__tqY; orig.bbox_changed = true; }
     if (clone && !clone.isDestroyed) {
       if (clone.x !== orig.__tqCX) { clone.x = orig.__tqCX; clone.bbox_changed = true; }
       if (clone.y !== orig.__tqY)  { clone.y = orig.__tqY;  clone.bbox_changed = true; }
-      var g = clone.textGl;
-      if (g && g.text !== '下一层') g.text = '下一层';
+      if (!clone.__tqArt) applyArt(clone);
     }
   }
   function run(){
     var r = R(); if (!r) return;
     installTrigger(r);
     var t = typeOf(r, BTN); if (!t) return;
-    var list = live(t), orig = null;
-    for (var i = 0; i < list.length; i++) { if (!list[i].__tqNext) { orig = list[i]; break; } }
-
-    if (!orig) {                                  // 弹窗已关闭，清掉副本
-      if (lastClone && !lastClone.isDestroyed) { try { r.DestroyInstance(lastClone); } catch (e) {} }
+    var list = live(t), orig = null, clones = [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].__tqNext) clones.push(list[i]);
+      else if (!orig) orig = list[i];
+    }
+    if (!orig) {                                  // 弹窗已关闭，清掉所有副本
+      for (var k = 0; k < clones.length; k++) { try { r.DestroyInstance(clones[k]); } catch (e) {} }
       lastClone = null;
       return;
     }
-    if (orig.__tqLaid) { place(orig, orig.__tqClone); return; }
+    var clone = orig.__tqClone;
+    if (clone && clone.isDestroyed) clone = null;
+    /* 实例是池化复用的：上次会话残留的 __tqLaid/__tqClone 会让第二次进层不再建副本，
+       所以每次都以「副本是否还活着」为准，不活就重算重摆。 */
+    if (orig.__tqLaid && !clone) { orig.__tqLaid = 0; orig.__tqClone = null; }
+    for (var k2 = 0; k2 < clones.length; k2++) {   // 清掉不属于当前会话的副本
+      if (clones[k2] !== clone) { try { r.DestroyInstance(clones[k2]); } catch (e) {} }
+    }
+    if (orig.__tqLaid) { place(orig, clone); return; }
     if (!live(typeOf(r, IPT)).length) return;     // 等输入框一起建好再摆
 
     var w  = orig.width || 94;
@@ -690,15 +724,10 @@
         ni.__tqNext = 1;
         if (orig.width)  ni.width  = orig.width;
         if (orig.height) ni.height = orig.height;
-        ni.text = '下一层';
-        if (ni.textGl) {
-          ni.textGl.text   = '下一层';
-          ni.textGl.width  = ni.width;
-          ni.textGl.height = ni.height;
-        }
       } catch (e) {}
       orig.__tqClone = ni;
       lastClone = ni;
+      applyArt(ni);
     }
     place(orig, ni);
   }
