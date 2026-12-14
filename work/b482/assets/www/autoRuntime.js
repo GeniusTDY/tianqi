@@ -959,88 +959,18 @@
     }, 100);
   }
 })();
-
-/* 天启挑战之路：「我的天启勋章个数」右侧的数值文本，与左侧标签留出间距并上移 1px（累计右移 12px、上移 2px）。
-   该文本由事件 SYS.54「功能界面放置」以 (1100,610) 放置，类型「天启勋章数量文本」。
-   每帧以首次出现的坐标为基准校正，事件重新放置后自动纠正。 */
-(function(){
-  var NAME = '天启勋章数量文本';
-  var DX = 12, DY = -2;
-
-  function R(){ return window.xfruntime; }
-
-  function fix(o){
-    if (!o || o.isDestroyed || !o.type || o.type.name !== NAME) return;
-    if (typeof o.x !== 'number' || typeof o.y !== 'number' || !isFinite(o.x) || !isFinite(o.y)) return;
-    if (typeof o.__tqTX !== 'number' || Math.abs(o.x - (o.__tqTX + DX)) > 0.01) o.__tqTX = o.x;
-    if (typeof o.__tqTY !== 'number' || Math.abs(o.y - (o.__tqTY + DY)) > 0.01) o.__tqTY = o.y;
-    if (o.x !== o.__tqTX + DX || o.y !== o.__tqTY + DY) {
-      o.x = o.__tqTX + DX;
-      o.y = o.__tqTY + DY;
-      o.bbox_changed = true;
-    }
-  }
-
-  function sweep(){
-    var r = R();
-    if (!r) return;
-    var list = r.types_by_index || r.types;
-    if (!list || !list.length) return;
-    for (var i = 0; i < list.length; i++){
-      var t = list[i];
-      if (!t || t.name !== NAME || !t.instances) continue;
-      for (var j = 0; j < t.instances.length; j++) fix(t.instances[j]);
-    }
-  }
-
-  function install(r){
-    if (!r) return false;
-    if (!r.__tqMedalCI && typeof r.createInstance === 'function'){
-      r.__tqMedalCI = true;
-      var ci = r.createInstance;
-      r.createInstance = function(){
-        var inst = ci.apply(this, arguments);
-        try { fix(inst); } catch (e) {}
-        return inst;
-      };
-    }
-    if (!r.__tqMedalTick && typeof r.tick === 'function'){
-      r.__tqMedalTick = true;
-      var tk = r.tick;
-      r.tick = function(){
-        var out = tk.apply(this, arguments);
-        try { sweep(); } catch (e) {}
-        return out;
-      };
-    }
-    return !!(r.__tqMedalCI && r.__tqMedalTick);
-  }
-
-  if (!install(R())) {
-    var timer = setInterval(function(){
-      if (install(R())) { clearInterval(timer); return; }
-      try { sweep(); } catch (e) {}
-    }, 100);
-  }
-})();
-
-/* 天启挑战之路：背景「挑战之路面板」是 1377x660 的大图，事件以 (589,357) 居中放置
-   （功能界面 SYS.54，锚点 0.5/0.5）→ 左边缘落在 x=-99.5，左侧约 100 单位被裁掉。
-   这里把面板与同层的其它元素整体右移，使面板左边刚好露出（留 4 单位边距），
-   其余元素一起移动，按钮/文字与背景的相对位置不变。 */
+/* 天启挑战之路：背景「挑战之路面板」1377x660 比功能界面（1200x700）大，
+   事件以中心 (589,357) 放置，左右两侧都被裁掉。这里把面板与其同层元素
+   按同一比例整体缩小并重新居中，使整张背景完整落在画面内；
+   勋章数值仍额外右移 12、上移 2（随缩放等比）。 */
 (function(){
   var PANEL = '挑战之路面板';
-  var MARGIN = 4;
+  var MEDAL = '天启勋章数量文本';
+  var UIW = 1200, UIH = 700, M = 10;
+  var MDX = 12, MDY = -2;
 
   function R(){ return window.xfruntime; }
-
-  function shift(o, d){
-    if (typeof o.__tqSX !== 'number' || Math.abs(o.x - (o.__tqSX + d)) > 0.5) o.__tqSX = o.x;
-    if (o.x !== o.__tqSX + d){
-      o.x = o.__tqSX + d;
-      o.bbox_changed = true;
-    }
-  }
+  function fin(v){ return typeof v === 'number' && isFinite(v); }
 
   function sweep(){
     var r = R();
@@ -1056,36 +986,58 @@
         o = t.instances[j];
         if (!o || o.isDestroyed || o.visible === false) continue;
         if (o.layer && o.layer.visible === false) continue;
-        if (typeof o.x !== 'number' || !isFinite(o.x)) continue;
+        if (!fin(o.x) || !fin(o.y)) continue;
         panel = o; break;
       }
       if (panel) break;
     }
     if (!panel) return;
 
-    var w = (panel.width || 0) * (typeof panel.scaleX === 'number' ? panel.scaleX : 1);
-    var hx = (typeof panel.hotspotX === 'number') ? panel.hotspotX : 0.5;
-    var left = panel.x - w * hx;
-    if (left >= MARGIN - 0.5) return;
+    var pw = panel.width || 0, ph = panel.height || 0;
+    if (!pw || !ph) return;
+    var s = Math.min((UIW - 2 * M) / pw, (UIH - 2 * M) / ph, 1);
+    if (!(s > 0)) return;
 
-    var d = MARGIN - left;
+    var cx = panel.x, cy = panel.y;          // 面板锚点即其中心
+    var tx = UIW / 2, ty = UIH / 2;          // 目标中心（画面正中）
     var lay = panel.layer;
+
     for (i = 0; i < list.length; i++){
       t = list[i];
       if (!t || !t.instances) continue;
       for (j = 0; j < t.instances.length; j++){
         o = t.instances[j];
         if (!o || o.isDestroyed || o.layer !== lay) continue;
-        if (typeof o.x !== 'number' || !isFinite(o.x)) continue;
-        shift(o, d);
+        if (!fin(o.x) || !fin(o.y)) continue;
+
+        var id = (o.uid !== undefined) ? o.uid : o;
+        if (o.__tqBgId !== id || o.__tqBgAx === undefined || Math.abs(o.x - o.__tqBgAx) > 1){
+          o.__tqBgId = id;
+          o.__tqBX = o.x;
+          o.__tqBY = o.y;
+          o.__tqBSc = (typeof o.scaleX === 'number') ? o.scaleX : 1;
+        }
+
+        var nx = tx + (o.__tqBX - cx) * s;
+        var ny = ty + (o.__tqBY - cy) * s;
+        if (t.name === MEDAL){ nx += MDX * s; ny += MDY * s; }
+        var ns = o.__tqBSc * s;
+
+        if (Math.abs(o.x - nx) > 0.01 || Math.abs(o.y - ny) > 0.01){
+          o.x = nx; o.y = ny; o.bbox_changed = true;
+        }
+        if (typeof o.scaleX === 'number' && Math.abs(o.scaleX - ns) > 0.0001){
+          o.scaleX = ns; o.scaleY = ns; o.bbox_changed = true;
+        }
+        o.__tqBgAx = o.x;
       }
     }
   }
 
   function install(r){
     if (!r) return false;
-    if (!r.__tqBgFitTick && typeof r.tick === 'function'){
-      r.__tqBgFitTick = true;
+    if (!r.__tqBgScaleTick && typeof r.tick === 'function'){
+      r.__tqBgScaleTick = true;
       var tk = r.tick;
       r.tick = function(){
         var out = tk.apply(this, arguments);
@@ -1093,7 +1045,7 @@
         return out;
       };
     }
-    return !!r.__tqBgFitTick;
+    return !!r.__tqBgScaleTick;
   }
 
   if (!install(R())) {
