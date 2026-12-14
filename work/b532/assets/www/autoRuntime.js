@@ -959,3 +959,111 @@
     }, 100);
   }
 })();
+
+/* 天启挑战之路：让 1377x698 的背景完整落在 1200x700 画面内。
+   【实测证据（本地引擎复现）】
+   1) 新建实例的宽高取自图片本体（挑战之路面板 实测 w=1377 h=698），
+      改 data.json 里帧的 w/h 完全无效 —— 实例仍是 1377x698。
+   2) 改帧的 w/h 与裁切数组后，同一精灵在画布上直接画不出来（黑屏无背景），
+      这正是 v3.11.536「背景消失」的原因，所以数据层不能动帧。
+   因此只能在运行时缩放，并把尺寸放在 createInstance 的瞬间设置：
+   实例创建完成时就是最终大小，第一帧绘制即正确，不存在“先大后小”的突缩。
+   位置：面板保持原中心 (589,357) 不移动（缩放后左边缘 -1、右 1179，正好铺满），
+   其余子元素以面板中心为基准同比例换算。 */
+(function(){
+  var PANEL = '挑战之路面板';
+  var MEDAL = '天启勋章数量文本';
+  var S = 0.856935;                 // 1180 / 1377
+  var AX = 589, AY = 357;           // 面板原始中心
+  var MDX = 12, MDY = -2;           // 勋章数值额外偏移
+  var CHILD = {
+    '极冰海牙挑战按钮': 1, '炼狱狮王挑战按钮': 1, '烈焰凤凰挑战按钮': 1,
+    '奇灵王挑战按钮': 1, '龙刃挑战按钮': 1, '源挑战按钮': 1,
+    '天启勋章兑换入口': 1, '关闭挑战之路界面': 1
+  };
+
+  function R(){ return window.xfruntime; }
+  function fin(v){ return typeof v === 'number' && isFinite(v); }
+
+  /* 建实例的瞬间就把尺寸定死（基准存一次，之后一直按基准缩放） */
+  function sizeAt(o){
+    if (!o || !o.type || !o.type.name) return;
+    var n = o.type.name;
+    if (n !== PANEL && !CHILD[n]) return;
+    if (!o.__tqSw || !fin(o.__tqSw)){ o.__tqSw = o.width; o.__tqSh = o.height; }
+    if (fin(o.__tqSw) && o.__tqSw > 0){
+      o.width = o.__tqSw * S;
+      o.height = o.__tqSh * S;
+      o.bbox_changed = true;
+    }
+  }
+
+  /* 位置：面板不动；子元素按面板中心等比换算 */
+  function place(o){
+    if (!o || !o.type || o.isDestroyed) return;
+    var n = o.type.name;
+    if (n === PANEL) return;
+    if (n !== MEDAL && !CHILD[n]) return;
+    if (!fin(o.x) || !fin(o.y)) return;
+
+    if (!fin(o.__tqBX)) { o.__tqBX = o.x; o.__tqBY = o.y; }
+
+    var tx = AX + (o.__tqBX - AX) * S;
+    var ty = AY + (o.__tqBY - AY) * S;
+    if (n === MEDAL){ tx += MDX; ty += MDY; }
+
+    /* 当前坐标既不是我们算出来的值 → 说明引擎重新放置过，刷新基准 */
+    if (Math.abs(o.x - tx) > 0.6){ o.__tqBX = o.x; tx = AX + (o.x - AX) * S + (n === MEDAL ? MDX : 0); }
+    if (Math.abs(o.y - ty) > 0.6){ o.__tqBY = o.y; ty = AY + (o.y - AY) * S + (n === MEDAL ? MDY : 0); }
+
+    if (o.x !== tx || o.y !== ty){ o.x = tx; o.y = ty; o.bbox_changed = true; }
+  }
+
+  function sweep(){
+    var r = R();
+    if (!r) return;
+    var list = r.types_by_index || r.types;
+    if (!list || !list.length) return;
+    for (var i = 0; i < list.length; i++){
+      var t = list[i];
+      if (!t || !t.instances || !t.name) continue;
+      if (t.name !== PANEL && t.name !== MEDAL && !CHILD[t.name]) continue;
+      for (var j = 0; j < t.instances.length; j++){
+        var o = t.instances[j];
+        if (!o || o.isDestroyed) continue;
+        sizeAt(o);
+        place(o);
+      }
+    }
+  }
+
+  function install(r){
+    if (!r) return false;
+    if (!r.__tqChalCI && typeof r.createInstance === 'function'){
+      r.__tqChalCI = true;
+      var ci = r.createInstance;
+      r.createInstance = function(){
+        var inst = ci.apply(this, arguments);
+        try { sizeAt(inst); place(inst); } catch (e) {}
+        return inst;
+      };
+    }
+    if (!r.__tqChalTick && typeof r.tick === 'function'){
+      r.__tqChalTick = true;
+      var tk = r.tick;
+      r.tick = function(){
+        var out = tk.apply(this, arguments);
+        try { sweep(); } catch (e) {}
+        return out;
+      };
+    }
+    return !!(r.__tqChalCI && r.__tqChalTick);
+  }
+
+  if (!install(R())) {
+    var timer = setInterval(function(){
+      if (install(R())) { clearInterval(timer); return; }
+      try { sweep(); } catch (e) {}
+    }, 100);
+  }
+})();

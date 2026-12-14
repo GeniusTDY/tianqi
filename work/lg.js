@@ -1,0 +1,31 @@
+const { chromium } = require('/root/.npm/_npx/e41f203b7505f1fb/node_modules/playwright');
+(async()=>{
+  const b=await chromium.launch({executablePath:'/root/.cache/puppeteer/chrome/linux-155.0.8059.39/chrome-linux64/chrome',args:['--no-sandbox','--use-gl=swiftshader','--enable-unsafe-swiftshader']});
+  const p=await b.newPage({viewport:{width:1200,height:700}});
+  p.on('pageerror',e=>console.log('ERR:',(e.stack||e.message).slice(0,200)));
+  await p.goto('http://127.0.0.1:8080/index.html',{waitUntil:'load',timeout:60000});
+  await p.waitForTimeout(1500);
+  await p.evaluate(()=>{ window.xf.gameInfo={projectId:'tianqi001',playerId:'p1'}; var rt=window.cr_createRuntime({exportType:'html5',isMiniGame:false}); window.xfruntime=rt; rt.requestProjectData&&rt.requestProjectData(); });
+  for(let i=0;i<40;i++){
+    await p.waitForTimeout(5000);
+    const lay=await p.evaluate(()=>(window.xfruntime.running_layout&&window.xfruntime.running_layout.name)||null);
+    if(lay) break;
+  }
+  await p.waitForTimeout(3000);
+  // 关掉公告：点右上角 X
+  const box=await p.evaluate(()=>{ const c=document.querySelector('canvas'); const r=c.getBoundingClientRect(); return {x:r.x,y:r.y,w:r.width,h:r.height}; });
+  const cx = box.x + box.w*0.862, cy = box.y + box.h*0.165;
+  await p.mouse.click(cx,cy);
+  await p.waitForTimeout(2000);
+  await p.screenshot({path:'/workspace/work/lg1.png'});
+  const info=await p.evaluate(()=>{
+    const rt=window.xfruntime, out=[];
+    const ts=rt.types_by_index||[];
+    for(const t of ts){ if(!t||!t.instances) continue;
+      for(const o of t.instances){ if(o&&!o.isDestroyed&&o.visible!==false&&(o.type&&o.type.name)&&/按钮|开始|登录|确定/.test(o.type.name)) out.push(o.type.name+' @'+Math.round(o.x)+','+Math.round(o.y)); }
+    }
+    return out.slice(0,25);
+  });
+  console.log(JSON.stringify(info));
+  await b.close();
+})();
