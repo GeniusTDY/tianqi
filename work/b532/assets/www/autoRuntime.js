@@ -1245,6 +1245,7 @@
           init[4] = [];
           init[0][3] = u[3]; init[0][4] = u[4];
           init[0][8] = 0.5;  init[0][9] = 0.5;
+          if (init[5] && init[5].length > 1){ init[5] = init[5].slice(0); init[5][1] = ''; }
           o = r.createInstanceFromInit(init, lay, false, u[1], u[2], false, undefined, true);
         }
         if (!o) continue;
