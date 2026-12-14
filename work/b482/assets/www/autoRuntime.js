@@ -931,10 +931,28 @@
     return box;
   }
 
+  var PANEL = '商城背景';
+
   function sweep(){
     var r = R();
     if (!r) return;
     var list = (r.types_by_index || r.types || []), i, j, t, o;
+
+    /* 面板矩形：只有落在面板范围内的方格才算商城里的方格（池化残留的旧方格不算） */
+    var pr = null;
+    for (i = 0; i < list.length; i++){
+      t = list[i];
+      if (!t || t.name !== PANEL || !t.instances) continue;
+      for (j = 0; j < t.instances.length; j++){
+        o = t.instances[j];
+        if (!o || o.isDestroyed || o.visible === false) continue;
+        if (typeof o.x !== 'number' || !isFinite(o.x)) continue;
+        pr = geom(o);
+        break;
+      }
+      if (pr) break;
+    }
+
     var cells = [];
     for (i = 0; i < list.length; i++){
       t = list[i];
@@ -943,6 +961,8 @@
         for (j = 0; j < t.instances.length; j++){
           o = t.instances[j];
           if (!o || o.isDestroyed || o.visible === false) continue;
+          if (typeof o.x !== 'number' || !isFinite(o.x)) continue;
+          if (pr && !(o.x >= pr.l && o.x <= pr.r && o.y >= pr.t && o.y <= pr.b)) continue;
           cells.push(o);
           move(o);
         }
@@ -950,6 +970,7 @@
         for (j = 0; j < t.instances.length; j++){
           o = t.instances[j];
           if (!o || o.isDestroyed || o.visible === false) continue;
+          if (pr && typeof o.x === 'number' && isFinite(o.x) && !(o.x >= pr.l && o.x <= pr.r && o.y >= pr.t && o.y <= pr.b)) continue;
           move(o);
         }
       }
@@ -977,7 +998,7 @@
           dd = dx * dx + dy * dy;
           if (dd < d) d = dd;
         }
-        if (d > 40000) continue;
+        if (d > 6400) continue;
         g = geom(o);
         var key = o.type.name + '@' + Math.round(o.x) + ',' + Math.round(o.y);
         if (seen[key]) continue;
@@ -986,7 +1007,7 @@
       }
       res.sort(function(a, b){ return a.d - b.d; });
       var lines = [];
-      for (q = 0; q < res.length && q < 18; q++) lines.push(res[q].s);
+      for (q = 0; q < res.length && q < 20; q++) lines.push(res[q].s);
       var txt = lines.join('\n');
       if (txt !== lastTxt){ lastTxt = txt; boxEl().textContent = txt; }
       boxEl().style.display = 'block';
