@@ -2779,3 +2779,91 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
   }
 })();
 
+/* 信息卡「背包物品」：图标（背包道具，60×59，热点居中）和格子背景（信息卡物品背景，
+   72×72，热点左上）是两套对象，游戏按 120 间距摆格子、图标按槽位中心摆，
+   于是图标相对白格整体偏右下，且比格子大一圈。
+   这里把两者配对：图标中心对齐格子中心，图标比格子大时缩到格子尺寸（只缩不放）。 */
+(function(){
+  if (window.__TQ_ICONFIT__) return;
+  window.__TQ_ICONFIT__ = true;
+
+  var ICON = '背包道具';
+  var CELL = '信息卡物品背景';
+  var warned = false;
+
+  function R(){ return window.xfruntime; }
+
+  function typeByName(rt, n){
+    var ts = rt && rt.types_by_index;
+    if (!ts) return null;
+    for (var i = 0; i < ts.length; i++) if (ts[i] && ts[i].name === n) return ts[i];
+    return null;
+  }
+
+  function visList(rt, n){
+    var t = typeByName(rt, n), out = [];
+    if (!t || !t.instances) return out;
+    for (var i = 0; i < t.instances.length; i++){
+      var o = t.instances[i];
+      if (!o || o.isDestroyed) continue;
+      if (o.visible === false || o.visible === 0) continue;
+      out.push(o);
+    }
+    return out;
+  }
+
+  function box(o){
+    var w = o.width || 0, h = o.height || 0;
+    var hx = (typeof o.hotspotX === 'number') ? o.hotspotX : 0.5;
+    var hy = (typeof o.hotspotY === 'number') ? o.hotspotY : 0.5;
+    var left = o.x - hx * w, top = o.y - hy * h;
+    return { l: left, t: top, r: left + w, b: top + h, w: w, h: h };
+  }
+
+  function pass(){
+    try {
+      var rt = R();
+      if (!rt || !rt.running_layout) return;
+      var cells = visList(rt, CELL);
+      if (!cells.length) return;
+      var icons = visList(rt, ICON);
+      if (!icons.length) return;
+
+      for (var i = 0; i < icons.length; i++){
+        var o = icons[i];
+        var ib = box(o), icx = (ib.l + ib.r) / 2, icy = (ib.t + ib.b) / 2;
+        var best = null, bestD = Infinity;
+        for (var j = 0; j < cells.length; j++){
+          var cb = box(cells[j]);
+          var dx = (cb.l + cb.r) / 2 - icx, dy = (cb.t + cb.b) / 2 - icy;
+          var d = dx * dx + dy * dy;
+          if (d < bestD){ bestD = d; best = cb; }
+        }
+        if (!best) continue;
+        if (!o.__tqBW){ o.__tqBW = ib.w; o.__tqBH = ib.h; }
+        var s = Math.min(1, best.w / (o.__tqBW || ib.w), best.h / (o.__tqBH || ib.h));
+        var nw = (o.__tqBW || ib.w) * s, nh = (o.__tqBH || ib.h) * s;
+        var tcx = (best.l + best.r) / 2, tcy = (best.t + best.b) / 2;
+        var moved = Math.abs(icx - tcx) > 0.5 || Math.abs(icy - tcy) > 0.5;
+        var resized = Math.abs(nw - ib.w) > 0.5 || Math.abs(nh - ib.h) > 0.5;
+        if (!moved && !resized) continue;
+        o.width = nw;
+        o.height = nh;
+        var hx = (typeof o.hotspotX === 'number') ? o.hotspotX : 0.5;
+        var hy = (typeof o.hotspotY === 'number') ? o.hotspotY : 0.5;
+        o.x = tcx + (hx - 0.5) * nw;
+        o.y = tcy + (hy - 0.5) * nh;
+        if (typeof o.set_bbox_changed === 'function') o.set_bbox_changed();
+      }
+      rt.redraw = true;
+    } catch (e) {
+      if (!warned){
+        warned = true;
+        try { console.warn('[TQ] iconfit 失败:', e && (e.message || e)); } catch (e2) {}
+      }
+    }
+  }
+
+  setInterval(pass, 400);
+})();
+
