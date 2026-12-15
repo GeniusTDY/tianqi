@@ -929,10 +929,11 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     return l[0] || null;
   }
   /* 硬上限：天启之塔最高层数限制（数据里是 40）。
-     但“实际能不能进”以「天启之塔挑战进度」表为准：
+     “实际能不能进”看「天启之塔挑战进度」表：
      表头在第 0 行，行号就是层数；默认数据只填到 30 层，
      31~40 由「7月更新1」版本更新从「更新数组」(1827) 补进来。
-     所以取“表里最后一个非空行”和硬上限的较小值，避免进到空层。 */
+     表里最后一行 = 已打通/已解锁的最高层，所以允许的上限是「最后非空行 + 1」，
+     并且不超过硬上限，避免进到完全没数据的空层。 */
   function maxLimit(r){
     try {
       var v = r.varsByName && r.varsByName['天启之塔最高层数限制'];
@@ -975,6 +976,16 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       for (j = 0; j < uT.instances.length; j++){ if (uT.instances[j] && !uT.instances[j].isDestroyed) { u = uT.instances[j]; break; } }
       if (!p || !u || !p.arr || !u.arr) return;
       if (p.__tq40 === u.uid) return;
+      /* 老存档的进度表高度可能只有 30 行，31~40 行连“格子”都不存在，
+         下面的补空循环根本走不到。先把表的行数撑到和「更新数组」一样高。 */
+      if ((u.cy | 0) > (p.cy | 0)) {
+        var hh = u.cy | 0;
+        for (var x0 = 0; x0 < (p.cx | 0); x0++) {
+          var col0 = p.arr[x0] || (p.arr[x0] = []);
+          for (var y0 = col0.length; y0 < hh; y0++) col0[y0] = [''];
+        }
+        p.cy = hh;
+      }
       var changed = false, rows = Math.min(p.cy || 0, u.cy || 0);
       for (var y = 1; y < rows; y++){
         var cur = p.arr[0] && p.arr[0][y] && p.arr[0][y][0];
@@ -1000,20 +1011,34 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       return isNaN(n) ? 0 : n;
     } catch (e) { return 0; }
   }
-  function inHub(r){
+  /* 当前进入的场景名（如「天启之塔第30层」）里的层数 */
+  function sceneFloor(r){
     try {
-      var l = r.running_layout || r.layout;
-      return !!l && /入口/.test(String(l.name || ''));   // 大厅布局名就是「入口」
-    } catch (e) { return false; }
+      var v = r.varsByName && r.varsByName['当前进入场景'];
+      var m = /天启之塔第(\d+)层/.exec(String(v ? v.data : ''));
+      return m ? parseInt(m[1], 10) : -1;
+    } catch (e) { return -1; }
+  }
+  function recFloor(r){
+    try {
+      var v = r.varsByName && r.varsByName['天启之塔最高纪录'];
+      var n = v ? parseInt(String(v.data), 10) : NaN;
+      return isNaN(n) ? -1 : n;
+    } catch (e) { return -1; }
   }
   function nextVal(r, ip){
-    /* 基准是「当前所在层」：在大厅（天启之塔入口）时视为第 0 层，
-       所以下一层 = 第 1 层；在塔内某层时读全局变量 天启之塔层数指针。 */
-    var cur = inHub(r) ? 0 : curFloor(r);
+    /* 基准取“当前进度的最大值”：层数指针、当前场景（天启之塔第N层）、历史最高纪录。
+       以前在大厅（入口布局）固定按第 0 层算，打通 30 层后在塔界面点「下一层」
+       算出来永远是 1，所以怎么点都进不去 31。 */
+    var cur = Math.max(curFloor(r), sceneFloor(r), recFloor(r));
     if (cur < 0) cur = 0;
     var nxt = cur + 1, lim = maxLimit(r);
     var content = tableMaxFloor(r);
-    if (content > 0 && (lim <= 0 || content < lim)) lim = content;
+    /* 进度表最后一行是“已经打过的最高层”，再往上一层正是“下一层”要去的地方，
+       所以表的限制是「最后非空行 + 1」而不是「最后非空行」。
+       以前直接拿表的最大行当上限，打通 30 层时算出来还是 30，
+       点「下一层」等于又填了一遍 30，表现就是怎么点都进不去 31。 */
+    if (content > 0 && (lim <= 0 || content + 1 < lim)) lim = content + 1;
     if (lim > 0 && nxt > lim) nxt = lim;
     return { cur: cur, next: nxt };
   }
@@ -1049,11 +1074,19 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     r.trigger = function (c, inst) {
       if (c === cnd && inst && inst.__tqNext) {
         var list = [], olds = [], ok = false;
+        var nv = null, rec = null, oldRec = undefined;
         try {
           /* 同类型可能有池化残留的第二个输入框，游戏读的未必是我们挑的那个；
              所以把当前所有可见输入框都写成同一个值，读完再一起还原。 */
           var ls = live(typeOf(r, IPT));
-          var nv = nextVal(r, null);
+          nv = nextVal(r, null);
+          /* 弹窗的规则是「输入 ≤ 历史最高纪录」，而「下一层」天生比纪录大一层，
+             所以先把纪录临时抬到目标层，游戏确认成功后由每帧同步永久写回；
+             没进去就在 finally 里还原，绝不让纪录白涨。 */
+          rec = (r.varsByName && r.varsByName['天启之塔最高纪录']) || null;
+          oldRec = rec ? rec.data : undefined;
+          var oldRecN = rec ? parseInt(String(rec.data), 10) : NaN;
+          if (rec && (isNaN(oldRecN) || nv.next > oldRecN)) rec.data = nv.next;
           for (var i = 0; i < ls.length; i++) {
             list.push(ls[i]); olds.push(ls[i].value);
             writeIp(ls[i], String(nv.next));
@@ -1065,6 +1098,11 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
         finally {
           if (ok) for (var j = 0; j < list.length; j++) {
             if (!list[j].isDestroyed && olds[j] !== undefined && olds[j] !== null) writeIp(list[j], olds[j]);
+          }
+          if (rec && nv) {
+            var ptr = r.varsByName && r.varsByName['天启之塔层数指针'];
+            var got = ptr ? parseInt(String(ptr.data), 10) : NaN;
+            if (got !== nv.next && oldRec !== undefined) rec.data = oldRec;   // 没真的进去就还原
           }
         }
         return out;
