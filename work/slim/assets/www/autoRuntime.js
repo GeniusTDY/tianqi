@@ -2875,12 +2875,45 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     return { l: left, t: top, r: left + w, b: top + h, w: w, h: h };
   }
 
+  /* 图层当前是否真的显示。
+     游戏关闭「信息卡」时只是把「信息卡」图层设为不可见（-1#43），
+     格子实例本身 visible 仍是 true、也不会被销毁。只看实例的 visible
+     就会把已经关掉的界面里的格子当成有效目标。 */
+  function layerOn(o){
+    var l = o && o.layer;
+    if (!l) return false;
+    return !(l.visible === false || l.visible === 0);
+  }
+
+  /* 只取「和图标在同一个图层、且图层真的显示」的格子。
+     这里是这两个商店货币图标错位的根因：
+     兑换商店里的货币图标（晨曦碎晶/暗星碎晶/天启勋章）也是「背包道具」族的成员，
+     它们画在「功能界面放置」层；而信息卡的格子画在「信息卡」层且关界面后仍然活着。
+     不按图层过滤，就会把它们拉到信息卡格子网格上（位置错、尺寸被改回创建时的值）。 */
+  function cellsFor(o){
+    var out = [];
+    for (var i = 0; i < cellTypes.length; i++){
+      var ins = cellTypes[i].instances;
+      if (!ins) continue;
+      for (var j = 0; j < ins.length; j++){
+        var c = ins[j];
+        if (!c || c.isDestroyed) continue;
+        if (c.visible === false || c.visible === 0) continue;
+        if (!layerOn(c)) continue;
+        if (o.layer && c.layer !== o.layer) continue;
+        out.push(c);
+      }
+    }
+    return out;
+  }
+
   function snap(o){
     try {
       var rt = R();
       if (!rt || !rt.running_layout || o.isDestroyed) return;
       if (o.__tqBusy) return;
-      var cells = visList(cellTypes);
+      if (!layerOn(o)) return;
+      var cells = cellsFor(o);
       if (!cells.length) return;
 
       var ib = box(o), icx = (ib.l + ib.r) / 2, icy = (ib.t + ib.b) / 2;
@@ -2892,9 +2925,16 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
         if (d < bestD){ bestD = d; best = cb; }
       }
       if (!best) return;
-      if (!o.__tqBW){ o.__tqBW = ib.w; o.__tqBH = ib.h; }
-      var s = Math.min(1, best.w / (o.__tqBW || ib.w), best.h / (o.__tqBH || ib.h));
-      var nw = (o.__tqBW || ib.w) * s, nh = (o.__tqBH || ib.h) * s;
+      /* 基准尺寸：只在“既不是基准、也不是我们上一轮写进去的值”时更新。
+         否则游戏在创建之后才给图标设的尺寸会被当成异常值，被硬拉回创建时的
+         原始帧尺寸（图标突然变大就是这个原因）。 */
+      var bw = o.__tqBW, bh = o.__tqBH;
+      var atBase = bw > 0 && bh > 0 && Math.abs(ib.w - bw) <= 0.6 && Math.abs(ib.h - bh) <= 0.6;
+      var atOurs = (o.__tqSW !== undefined) &&
+                   Math.abs(ib.w - o.__tqSW) <= 0.6 && Math.abs(ib.h - o.__tqSH) <= 0.6;
+      if (!(bw > 0) || (!atBase && !atOurs)){ bw = ib.w; bh = ib.h; o.__tqBW = bw; o.__tqBH = bh; }
+      var s = Math.min(1, best.w / bw, best.h / bh);
+      var nw = bw * s, nh = bh * s;
       var tcx = (best.l + best.r) / 2, tcy = (best.t + best.b) / 2;
       var moved = Math.abs(icx - tcx) > 0.5 || Math.abs(icy - tcy) > 0.5;
       var resized = Math.abs(nw - ib.w) > 0.5 || Math.abs(nh - ib.h) > 0.5;
@@ -2907,6 +2947,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       o.x = tcx + (hx - 0.5) * nw;
       o.y = tcy + (hy - 0.5) * nh;
       if (typeof o.set_bbox_changed === 'function') o.set_bbox_changed();
+      o.__tqSW = nw; o.__tqSH = nh;
       o.__tqBusy = false;
       rt.redraw = true;
     } catch (e) {
