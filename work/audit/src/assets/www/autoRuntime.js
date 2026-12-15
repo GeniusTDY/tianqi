@@ -214,25 +214,61 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     for (var i = 0; i < ts.length; i++) if (ts[i] && ts[i].name === n) return ts[i];
     return null;
   }
+  /* 实例/图层是否真的可见（引擎里 visible 可能是 false/0/1/true 混用） */
+  function visInst(o){
+    if (!o || o.isDestroyed) return false;
+    if (o.visible === false || o.visible === 0) return false;
+    var l = o.layer;
+    if (l && (l.visible === false || l.visible === 0)) return false;
+    return true;
+  }
   /* 弹窗已开就不要再开第二套（本脚本是绕过游戏点击直接调函数的，没有游戏自己的防重逻辑） */
   function dlgOpen(rt){
     var t = typeByName(rt, DLG);
     if (!t || !t.instances) return false;
     for (var i = 0; i < t.instances.length; i++){
-      var o = t.instances[i];
-      if (o && !o.isDestroyed && o.visible !== false) return true;
+      if (visInst(t.instances[i])) return true;
     }
     return false;
   }
+  /* 门的可视包围盒。
+     【别用图层命中判门】实测「天启之塔进入下一层」的碰撞多边形与实例位置
+     整体偏移约 (-110,-55)：多边形落在 x 496..544、y 100..184，
+     而门实际画在 (628,184) 附近、包围盒 546..709 × 106..261。
+     所以 getFirstTouch 在门心上返回的是下面的地图背景，点门永远不中；
+     旧版坐标算错成 (517,151) 反而恰好落进偏移后的多边形，才“能点”。
+     这里改为按实例可视包围盒判定。 */
+  function boundsOf(o){
+    try {
+      var b = o.getBounds && o.getBounds();
+      if (b && isFinite(b.left) && isFinite(b.top) && isFinite(b.right) && isFinite(b.bottom)) return b;
+    } catch (e) {}
+    var hx = (typeof o.hotspotX === 'number') ? o.hotspotX : 0.5;
+    var hy = (typeof o.hotspotY === 'number') ? o.hotspotY : 0.5;
+    var w = o.width || 0, h = o.height || 0;
+    var left = o.x - hx * w, top = o.y - hy * h;
+    return { left: left, top: top, right: left + w, bottom: top + h };
+  }
   function hitDoor(rt, gx, gy){
+    var t = typeByName(rt, TYPE);
+    if (t && t.instances){
+      for (var i = 0; i < t.instances.length; i++){
+        var o = t.instances[i];
+        if (!visInst(o)) continue;
+        var b = boundsOf(o), m = 8;          // 8px 手指余量
+        if (gx >= b.left - m && gx <= b.right + m && gy >= b.top - m && gy <= b.bottom + m) return true;
+      }
+    }
+    /* 兜底：引擎图层命中（多边形未偏移的构建仍可用） */
     var lay = rt.running_layout;
     if (!lay || !lay.layers) return false;
     for (var k = lay.layers.length - 1; k >= 0; k--){
       var l = lay.layers[k];
       if (!l || l.visible === false || l.visible === 0 || typeof l.getFirstTouch !== 'function') continue;
-      var o = l.getFirstTouch(gx, gy);
-      if (!o) continue;
-      return !!(o.type && o.type.name === TYPE);
+      var h = null;
+      try { h = l.getFirstTouch(gx, gy); } catch (e) {}
+      if (!h) continue;
+      return !!(h.type && h.type.name === TYPE);
     }
     return false;
   }
@@ -254,7 +290,12 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
       if (!rt || !rt.running_layout || rt.running_layout.name !== LAYOUT) return;
       if (typeof window.c2_callFunction !== 'function') return;
       var c = rt.canvas;
-      if (!c || ev.target !== c) return;                     // 只处理点在画布上的事件，别拦输入框/弹窗
+      if (!c) return;
+      /* 只跳过输入框/按钮这类 DOM 控件；不要求 ev.target 必须是 canvas——
+         有的 WebView 里触摸起点是 canvas 的父容器/包装层，卡死这条就永远不响应。 */
+      var tg = ev.target;
+      if (tg && tg.tagName && /^(INPUT|TEXTAREA|SELECT|BUTTON)$/i.test(tg.tagName)) return;
+      if (tg && tg.isContentEditable) return;
       if (ev.type === 'mousedown' && ev.button !== 0) return;
       if (window.xf && xf.MessageBox && xf.MessageBox.isMessageBoxShow && xf.MessageBox.isMessageBoxShow()) return;
       if (dlgOpen(rt)) return;                                // 已经开着就不再重复打开
@@ -265,11 +306,19 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
       if (!g || !isFinite(g.x) || !isFinite(g.y)) return;
       if (g.x < 0 || g.y < 0 || g.x > rt.running_layout.width || g.y > rt.running_layout.height) return;
       if (!hitDoor(rt, g.x, g.y)) return;
+      window.__TQ_DLG_TS = now;
+      var opened = false;
+      try {
+        window.c2_callFunction('功能界面创建', ['天启之塔层数选择']);
+        opened = dlgOpen(rt);                 // 确认真的开出来了
+      } catch (e) { warnOnce('door-call', e); }
       last = now;
-      if (ev.cancelable) ev.preventDefault();
-      ev.stopPropagation();
-      window.__TQ_DLG_TS = Date.now();
-      window.c2_callFunction('功能界面创建', ['天启之塔层数选择']);
+      /* 只有确实开出弹窗才拦事件；否则放行给游戏自己的点击逻辑，
+         避免“拦了又没开”导致怎么点都没反应。 */
+      if (opened) {
+        if (ev.cancelable) ev.preventDefault();
+        ev.stopPropagation();
+      }
     } catch (e) { warnOnce('door', e); }
   }
 
