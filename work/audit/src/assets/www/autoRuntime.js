@@ -561,7 +561,10 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
       if (o.height) ni.height = o.height;
       ni.opacity = 1; ni.visible = true;
       if (o.layer && o.layer.moveInstanceAdjacent) {
-        o.layer.moveInstanceAdjacent(ni, o, true);   // 放到图标下面一层
+        /* 关键：立绘必须放在图标“下面”（false）。引擎 getFirstTouch 从后往前取，
+           放在上面会挡住原图标(1823)的点击，游戏就收不到 BOSS 点击事件，
+           只能走到旁边靠距离触发战斗。 */
+        o.layer.moveInstanceAdjacent(ni, o, false);
       }
       play(ni, target);
       o.opacity = 0;      // 关键：不能设 visible=false，否则点击命中失效
