@@ -2655,11 +2655,38 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     if (typeof inst.set_bbox_changed === 'function') inst.set_bbox_changed();
   }
 
+  /* 文本每次重新排版（SetText/AppendText、宽度或高度变化）都会走
+     updateTextLayout，它内部刚算好 maxScrollHeight。包在它后面处理，
+     等于“内容一变就跟着调”，不需要轮询。 */
+  function fit(t){
+    var p = t && t.__tqTip;
+    if (!p || p.isDestroyed) return;
+    var th = t.maxScrollHeight || (t.layout && t.layout.textHeight) || 0;
+    if (!(th > 0)) return;
+    var need = th + PAD;
+    if (need > (t.height || 0) + 0.5){
+      setH(t, need);
+      setH(p, Math.max(p.height || 0, (t.__tqTipDy || 35) + need + PAD));
+    }
+  }
+
+  function wrapLayout(inst){
+    var proto = Object.getPrototypeOf(inst);
+    if (!proto || proto.__tqFitWrapped) return;
+    var orig = proto.updateTextLayout;
+    if (typeof orig !== 'function') return;
+    proto.__tqFitWrapped = true;
+    proto.updateTextLayout = function(){
+      var r = orig.apply(this, arguments);
+      try { fit(this); } catch (e) { warnOnce('tipfit-layout', e); }
+      return r;
+    };
+  }
+
   function install(rt){
     if (!rt || rt.__tqTipFit || typeof rt.createInstance !== 'function') return false;
     rt.__tqTipFit = true;
 
-    var pairs = [];          /* { t: 文本, p: 底图, dy: 文本相对底图的顶部偏移 } */
     var pending = null;      /* 刚创建、还等着配文本的底图 */
 
     var orig = rt.createInstance;
@@ -2673,31 +2700,17 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
           } else if (n === TEXT && pending && Date.now() - pending.ts < 2000){
             var p = pending.inst;
             pending = null;
-            if (p && !p.isDestroyed) pairs.push({ t: inst, p: p, dy: Math.abs(inst.y - p.y) || 35 });
+            if (p && !p.isDestroyed){
+              inst.__tqTip = p;
+              inst.__tqTipDy = Math.abs(inst.y - p.y) || 35;
+              wrapLayout(inst);
+              fit(inst);
+            }
           }
         }
       } catch (e) { warnOnce('tipfit-create', e); }
       return inst;
     };
-
-    function tick(){
-      try {
-        for (var i = pairs.length - 1; i >= 0; i--){
-          var it = pairs[i], t = it.t;
-          if (!t || t.isDestroyed || !it.p || it.p.isDestroyed){ pairs.splice(i, 1); continue; }
-          if (typeof t.updateTextLayout === 'function') t.updateTextLayout();
-          var th = t.maxScrollHeight || (t.layout && t.layout.textHeight) || 0;
-          if (!(th > 0)) continue;
-          var need = th + PAD;
-          if (need > (t.height || 0) + 0.5){
-            setH(t, need);
-            setH(it.p, Math.max(it.p.height || 0, it.dy + need + PAD));
-          }
-        }
-      } catch (e) { warnOnce('tipfit-tick', e); }
-    }
-
-    setInterval(tick, 120);
     return true;
   }
 
