@@ -705,6 +705,8 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
 
   var BTN = '确定层数按钮';
   var IPT = '天启之塔层数输入框';
+  var PROG = '天启之塔挑战进度';
+  var UPD  = '更新数组';
   var GAP = 20, UP = 2;
   var cache = { r: null, btn: null, ipt: null };
   var warnOnce = window.__TQ_WARN__ || function(){};
@@ -717,7 +719,10 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     var ts = r && r.types_by_index; if (!ts) return null;
     for (var i = 0; i < ts.length; i++) {
       if (ts[i] && ts[i].name === n) {
-        if (n === BTN) cache.btn = ts[i]; else cache.ipt = ts[i];
+        /* 只缓存 BTN/IPT 两种；否则查 PROG/UPD 时会把它们的类型塞进 cache.ipt，
+           后面查输入框就直接返回了更新表——下一层会写到表对象上，输入框没变。 */
+        if (n === BTN) cache.btn = ts[i];
+        else if (n === IPT) cache.ipt = ts[i];
         return ts[i];
       }
     }
@@ -754,7 +759,7 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     try {
       var ts = r.types_by_index || [], t = null;
       for (var i = 0; i < ts.length; i++){
-        if (ts[i] && ts[i].name === '天启之塔挑战进度') { t = ts[i]; break; }
+        if (ts[i] && ts[i].name === PROG) { t = ts[i]; break; }
       }
       if (!t || !t.instances) return 0;
       for (var j = 0; j < t.instances.length; j++){
@@ -771,6 +776,37 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
       }
     } catch (e) {}
     return 0;
+  }
+  /* 把「更新数组」里 31~40 层补进「天启之塔挑战进度」。
+     数据事实：进度表默认只有 30 层，31~40 行在数据里是空单元格；
+     游戏自己的「7月更新1」版本更新事件就是干这件事，但老存档/更新没触发时
+     它不会跑，表现就是塔只有 30 层。这里按行补空，已有进度的行一律不动。 */
+  function fillTable(r){
+    try {
+      var pT = typeOf(r, PROG), uT = typeOf(r, UPD);
+      if (!pT || !uT || !pT.instances || !uT.instances) return;
+      var p = null, u = null, i, j;
+      for (i = 0; i < pT.instances.length; i++){ if (pT.instances[i] && !pT.instances[i].isDestroyed) { p = pT.instances[i]; break; } }
+      for (j = 0; j < uT.instances.length; j++){ if (uT.instances[j] && !uT.instances[j].isDestroyed) { u = uT.instances[j]; break; } }
+      if (!p || !u || !p.arr || !u.arr) return;
+      if (p.__tq40 === u.uid) return;
+      var changed = false, rows = Math.min(p.cy || 0, u.cy || 0);
+      for (var y = 1; y < rows; y++){
+        var cur = p.arr[0] && p.arr[0][y] && p.arr[0][y][0];
+        if (cur !== undefined && cur !== null && String(cur) !== '') continue;
+        var has = false;
+        for (var x = 0; x < p.cx; x++){
+          var v = (u.arr[x] && u.arr[x][y] && u.arr[x][y][0]) || '';
+          p.arr[x][y] = [v];
+          if (String(v) !== '') has = true;
+        }
+        if (has) changed = true;
+      }
+      if (changed){
+        p.__tq40 = u.uid;
+        try { r.redraw = true; } catch (e1) {}
+      }
+    } catch (e) { warnOnce('fill-table', e); }
   }
   function curFloor(r){
     try {
@@ -827,19 +863,24 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     var orig = r.trigger;
     r.trigger = function (c, inst) {
       if (c === cnd && inst && inst.__tqNext) {
-        var ip = null, old = null, ok = false;
+        var list = [], olds = [], ok = false;
         try {
-          ip = pickLive(typeOf(r, IPT));
-          if (ip) {
-            old = ip.value; ok = true;
-            var nv = nextVal(r, ip);
-            writeIp(ip, String(nv.next));
+          /* 同类型可能有池化残留的第二个输入框，游戏读的未必是我们挑的那个；
+             所以把当前所有可见输入框都写成同一个值，读完再一起还原。 */
+          var ls = live(typeOf(r, IPT));
+          var nv = nextVal(r, null);
+          for (var i = 0; i < ls.length; i++) {
+            list.push(ls[i]); olds.push(ls[i].value);
+            writeIp(ls[i], String(nv.next));
           }
+          ok = list.length > 0;
         } catch (e) { warnOnce('next-write', e); }
         var out;
         try { out = orig.apply(this, arguments); }          // 参数必须原样透传
         finally {
-          if (ok && ip && !ip.isDestroyed && old !== undefined && old !== null) writeIp(ip, old);
+          if (ok) for (var j = 0; j < list.length; j++) {
+            if (!list[j].isDestroyed && olds[j] !== undefined && olds[j] !== null) writeIp(list[j], olds[j]);
+          }
         }
         return out;
       }
@@ -919,6 +960,7 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
   }
   function run(){
     var r = R(); if (!r) return;
+    fillTable(r);
     installTrigger(r);
     var t = typeOf(r, BTN); if (!t) return;
     if (!artsReady()) return;                    // 素材解码完再动手
