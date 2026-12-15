@@ -1991,23 +1991,26 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     return any ? { l: L, t: T, r: Rr, b: B } : null;
   }
 
-  function center(o, cells, isName, win){
+  /* 把一段文字的字形中心搬到格子的横条中心。
+     【必须二维就近匹配】右侧 9 个格子是 3 列 x 3 行，三行的文字 x 完全一样
+     （753/903/1053），只按 x 找格子会把第 2、3 行的文字全塞到第 1 行，
+     叠在一起——这就是上一版“一塌糊涂”的原因。 */
+  function center(o, cells, isName){
     var g = glyphBox(o);
     if (!g) return;
-    var best = null, bd = 1e9;
+    var best = null, bcy = 0, bd = 1e9;
     for (var i = 0; i < cells.length; i++){
-      var d = Math.abs(o.x - cells[i].cx);
-      if (d < bd){ bd = d; best = cells[i]; }
+      var c = cells[i];
+      var cy = isName ? c.topCy : c.botCy;
+      var dx = o.x - c.cx, dy = o.y - cy;
+      var d = dx * dx + dy * dy;
+      if (d < bd){ bd = d; best = c; bcy = cy; }
     }
-    if (!best || bd > 90) return;                    /* 不是这个商店的实例 */
-    var band = isName ? best.top : best.bot;
+    if (!best || bd > 120 * 120) return;               /* 不是这个商店的实例 */
     var hx = (typeof o.hotspotX === 'number') ? o.hotspotX : 0.5;
     var hy = (typeof o.hotspotY === 'number') ? o.hotspotY : 0.5;
-    var ky = win.height / IH;
-    var cx = best.cx;                                  /* 调用方已换算成布局坐标 */
-    var cy = (win.y - hy * win.height) + (band[0] + band[1]) / 2 * ky;
-    var nx = cx + hx * o.width - (g.l + g.r) / 2;
-    var ny = cy + hy * o.height - (g.t + g.b) / 2;
+    var nx = best.cx + hx * o.width - (g.l + g.r) / 2;
+    var ny = bcy + hy * o.height - (g.t + g.b) / 2;
     if (!fin(nx) || !fin(ny)) return;
     if (Math.abs(o.x - nx) > 0.2 || Math.abs(o.y - ny) > 0.2){
       o.x = nx; o.y = ny; o.bbox_changed = true;
@@ -2024,11 +2027,14 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
       if (w && !w.isDestroyed && w.visible !== false && w.width > 100){ win = w; break; }
     }
     if (!win) return;                                 /* 商店没开 */
-    var cells = [], j, kx = win.width / IW;
+    var cells = [], j, kx = win.width / IW, ky = win.height / IH;
     var hx = (typeof win.hotspotX === 'number') ? win.hotspotX : 0.5;
-    var left = win.x - hx * win.width;
+    var hy = (typeof win.hotspotY === 'number') ? win.hotspotY : 0.5;
+    var left = win.x - hx * win.width, top0 = win.y - hy * win.height;
     for (j = 0; j < CELLS.length; j++){
-      cells.push({ cx: left + CELLS[j].cx * kx, top: CELLS[j].top, bot: CELLS[j].bot });
+      cells.push({ cx: left + CELLS[j].cx * kx,
+                   topCy: top0 + (CELLS[j].top[0] + CELLS[j].top[1]) / 2 * ky,
+                   botCy: top0 + (CELLS[j].bot[0] + CELLS[j].bot[1]) / 2 * ky });
     }
     var lists = [[T.name, true], [T.lim, false]];
     for (var n = 0; n < lists.length; n++){
@@ -2038,7 +2044,7 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
         var o = insts[m];
         if (!o || o.isDestroyed || o.visible === false || o.layer !== win.layer) continue;
         if (o.x < left - 20 || o.x > left + win.width + 20) continue;
-        try { center(o, cells, lists[n][1], win); } catch (e) { warnOnce('towershop', e); }
+        try { center(o, cells, lists[n][1]); } catch (e) { warnOnce('towershop', e); }
       }
     }
   }
