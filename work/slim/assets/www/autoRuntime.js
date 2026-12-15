@@ -2624,3 +2624,87 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
   }
 })();
 
+/* ------------------------------------------------------------------
+   背包里悬停装备时弹出的属性提示框（装备边框 + 装备属性文本）。
+
+   文本对象的显示高度是固定的（118 左右，约 6 行），超出的行会被直接裁掉：
+   底图 140 高、文本从底图顶 +35 开始画，一行 19 像素左右。
+   像「传说磐石护盾」这种 3 条基础属性 + 鉴定属性 3 条的，一共 8 行，
+   最后一行就被切在框外。
+
+   这里在创建时把「底图」和「文本」配成一对，之后按文本真实行高
+   （updateTextLayout 算出的 maxScrollHeight）把文本框撑到够高，
+   再把底图加高同样的量，让三行鉴定属性都露出来。
+   只增不减，且只处理这一对对象，不影响其它界面里的同名文本。
+   ------------------------------------------------------------------ */
+(function(){
+  if (window.__TQ_TIPFIT__) return;
+  window.__TQ_TIPFIT__ = true;
+
+  var warnOnce = window.__TQ_WARN__ || function(){};
+  var PANEL = '装备边框';
+  var TEXT = '装备属性';
+  var PAD = 4;
+
+  function R(){ return window.xfruntime; }
+
+  function setH(inst, h){
+    if (!inst || inst.isDestroyed || !(h > 0)) return;
+    if (Math.abs((inst.height || 0) - h) < 0.5) return;
+    inst.height = h;
+    if (typeof inst.set_bbox_changed === 'function') inst.set_bbox_changed();
+  }
+
+  function install(rt){
+    if (!rt || rt.__tqTipFit || typeof rt.createInstance !== 'function') return false;
+    rt.__tqTipFit = true;
+
+    var pairs = [];          /* { t: 文本, p: 底图, dy: 文本相对底图的顶部偏移 } */
+    var pending = null;      /* 刚创建、还等着配文本的底图 */
+
+    var orig = rt.createInstance;
+    rt.createInstance = function(type, layer, x, y){
+      var inst = orig.apply(this, arguments);
+      try {
+        var n = type && type.name;
+        if (inst && !inst.isDestroyed){
+          if (n === PANEL){
+            pending = { inst: inst, ts: Date.now() };
+          } else if (n === TEXT && pending && Date.now() - pending.ts < 2000){
+            var p = pending.inst;
+            pending = null;
+            if (p && !p.isDestroyed) pairs.push({ t: inst, p: p, dy: Math.abs(inst.y - p.y) || 35 });
+          }
+        }
+      } catch (e) { warnOnce('tipfit-create', e); }
+      return inst;
+    };
+
+    function tick(){
+      try {
+        for (var i = pairs.length - 1; i >= 0; i--){
+          var it = pairs[i], t = it.t;
+          if (!t || t.isDestroyed || !it.p || it.p.isDestroyed){ pairs.splice(i, 1); continue; }
+          if (typeof t.updateTextLayout === 'function') t.updateTextLayout();
+          var th = t.maxScrollHeight || (t.layout && t.layout.textHeight) || 0;
+          if (!(th > 0)) continue;
+          var need = th + PAD;
+          if (need > (t.height || 0) + 0.5){
+            setH(t, need);
+            setH(it.p, Math.max(it.p.height || 0, it.dy + need + PAD));
+          }
+        }
+      } catch (e) { warnOnce('tipfit-tick', e); }
+    }
+
+    setInterval(tick, 120);
+    return true;
+  }
+
+  if (!install(R())){
+    var timer = setInterval(function(){
+      if (install(R())) clearInterval(timer);
+    }, 200);
+  }
+})();
+
