@@ -1955,7 +1955,10 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
 
   var TY = { r: null, win: null, name: null, lim: null };
   function types(r){
-    if (TY.r !== r){
+    /* 引擎建运行时是分步的：xfruntime 先出现、types_by_index 后填。
+       若第一次查的时候类型还没建好，缓存下来就会永远 null、整段逻辑不执行
+       （本地引擎复现过：run() 一直提前 return）。缺一个就重查。 */
+    if (TY.r !== r || !TY.win || !TY.name || !TY.lim){
       TY.r = r; TY.win = TY.name = TY.lim = null;
       var L = r.types_by_index || [];
       for (var i = 0; i < L.length; i++){
@@ -2035,18 +2038,20 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     }
     if (!best || bd > 120 * 120) return;               /* 不是这个商店的实例 */
 
+    var hx = (typeof o.hotspotX === 'number') ? o.hotspotX : 0.5;
+    var hy = (typeof o.hotspotY === 'number') ? o.hotspotY : 0.5;
     var ink = inkOffset(o);
     var nx, ny;
     if (ink){
-      nx = cx - ink.dx;                                 /* 看得见的字居中 */
-      ny = cy - ink.dy;
+      /* 墨迹中心相对文本框中心的偏移；再把文本框中心摆到横条中心 */
+      nx = cx - ink.dx - (0.5 - hx) * o.width;
+      ny = cy - ink.dy - (0.5 - hy) * o.height;
     } else {
-      var g = glyphBox(o);
-      if (!g) return;
-      var hx = (typeof o.hotspotX === 'number') ? o.hotspotX : 0.5;
-      var hy = (typeof o.hotspotY === 'number') ? o.hotspotY : 0.5;
-      nx = cx + hx * o.width - (g.l + g.r) / 2;
-      ny = cy + hy * o.height - (g.t + g.b) / 2;
+      /* 没有画布可量时按“文本框中心”对齐：本地引擎实测这个文本插件
+         把字画在文本框正中（170x30 的框里墨迹在 y 7..23、x 70..100），
+         所以框心对横条中心就是对的；不能再用字块矩形（那会整体偏低 7.5px）。 */
+      nx = cx;
+      ny = cy;
     }
     if (!fin(nx) || !fin(ny)) return;
     if (Math.abs(o.x - nx) > 0.2 || Math.abs(o.y - ny) > 0.2){
