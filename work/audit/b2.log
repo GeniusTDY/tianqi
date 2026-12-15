@@ -1,0 +1,171 @@
+00:15:50 navigate
+00:15:51 CONSOLE [TQ] loading baseline fix v464
+00:15:52 CONSOLE Redefining LocalForage driver: asyncStorage
+00:15:52 LOAD_EVENT 2.9s
+00:15:54 fire deviceready: fired platform=android
+00:15:54 CONSOLE -----游戏不需要登录-----
+00:15:55 CONSOLE single
+00:15:55 CONSOLE ---- init archiveSDK ----
+00:15:56 CONSOLE Assertion failure: Unknown parameter type: 20
+
+Stack trace: 
+Error: Unknown parameter type: 20
+    at assert2 (http://127.0.0.1:8080/app.js:1:25290)
+ 
+00:15:56 CONSOLE Assertion failure: Unknown parameter type: 20
+
+Stack trace: 
+Error: Unknown parameter type: 20
+    at assert2 (http://127.0.0.1:8080/app.js:1:25290)
+ 
+00:15:56 CONSOLE Assertion failure: Unknown parameter type: 20
+
+Stack trace: 
+Error: Unknown parameter type: 20
+    at assert2 (http://127.0.0.1:8080/app.js:1:25290)
+ 
+00:15:56 CONSOLE Assertion failure: Unknown parameter type: 20
+
+Stack trace: 
+Error: Unknown parameter type: 20
+    at assert2 (http://127.0.0.1:8080/app.js:1:25290)
+ 
+00:15:56 CONSOLE Assertion failure: Unknown parameter type: 20
+
+Stack trace: 
+Error: Unknown parameter type: 20
+    at assert2 (http://127.0.0.1:8080/app.js:1:25290)
+ 
+00:15:56 CONSOLE Assertion failure: Unknown parameter type: 20
+
+Stack trace: 
+Error: Unknown parameter type: 20
+    at assert2 (http://127.0.0.1:8080/app.js:1:25290)
+ 
+00:15:56 CONSOLE Assertion failure: Unknown parameter type: 20
+
+Stack trace: 
+Error: Unknown parameter type: 20
+    at assert2 (http://127.0.0.1:8080/app.js:1:25290)
+ 
+00:15:56 CONSOLE Assertion failure: Unknown parameter type: 20
+
+Stack trace: 
+Error: Unknown parameter type: 20
+    at assert2 (http://127.0.0.1:8080/app.js:1:25290)
+ 
+00:15:56 CONSOLE Assertion failure: Unknown parameter type: 20
+
+Stack trace: 
+Error: Unknown parameter type: 20
+    at assert2 (http://127.0.0.1:8080/app.js:1:25290)
+ 
+00:15:56 CONSOLE Assertion failure: Unknown parameter type: 20
+
+Stack trace: 
+Error: Unknown parameter type: 20
+    at assert2 (http://127.0.0.1:8080/app.js:1:25290)
+ 
+00:15:56 CONSOLE Assertion failure: Unknown parameter type: 20
+
+Stack trace: 
+Error: Unknown parameter type: 20
+    at assert2 (http://127.0.0.1:8080/app.js:1:25290)
+ 
+00:15:56 CONSOLE Assertion failure: Unknown parameter type: 20
+
+Stack trace: 
+Error: Unknown parameter type: 20
+    at assert2 (http://127.0.0.1:8080/app.js:1:25290)
+ 
+00:15:56 CONSOLE Assertion failure: Unknown parameter type: 20
+
+Stack trace: 
+Error: Unknown parameter type: 20
+    at assert2 (http://127.0.0.1:8080/app.js:1:25290)
+ 
+00:15:56 CONSOLE Assertion failure: Unknown parameter type: 20
+
+Stack trace: 
+Error: Unknown parameter type: 20
+    at assert2 (http://127.0.0.1:8080/app.js:1:25290)
+ 
+00:15:56 CONSOLE Assertion failure: Unknown parameter type: 20
+
+Stack trace: 
+Error: Unknown parameter type: 20
+    at assert2 (http://127.0.0.1:8080/app.js:1:25290)
+ 
+00:15:56 CONSOLE Assertion failure: Unknown parameter type: 20
+
+Stack trace: 
+Error: Unknown parameter type: 20
+    at assert2 (http://127.0.0.1:8080/app.js:1:25290)
+ 
+00:15:56 CONSOLE Assertion failure: Unknown parameter type: 20
+
+Stack trace: 
+Error: Unknown parameter type: 20
+    at assert2 (http://127.0.0.1:8080/app.js:1:25290)
+ 
+00:15:56 CONSOLE Assertion failure: Unknown parameter type: 20
+
+Stack trace: 
+Error: Unknown parameter type: 20
+    at assert2 (http://127.0.0.1:8080/app.js:1:25290)
+ 
+00:15:56 CONSOLE Assertion failure: Unknown parameter type: 20
+
+Stack trace: 
+Error: Unknown parameter type: 20
+    at assert2 (http://127.0.0.1:8080/app.js:1:25290)
+ 
+00:15:56 CONSOLE Assertion failure: Unknown parameter type: 20
+
+Stack trace: 
+Error: Unknown parameter type: 20
+    at assert2 (http://127.0.0.1:8080/app.js:1:25290)
+ 
+00:15:56 CONSOLE Assertion failure: Unknown parameter type: 20
+
+Stack trace: 
+Error: Unknown parameter type: 20
+    at assert2 (http://127.0.0.1:8080/app.js:1:25290)
+ 
+00:15:56 CONSOLE Assertion failure: Unknown parameter type: 20
+
+Stack trace: 
+Error: Unknown parameter type: 20
+    at assert2 (http://127.0.0.1:8080/app.js:1:25290)
+ 
+00:15:56 CONSOLE Assertion failure: Unknown parameter type: 20
+
+Stack trace: 
+Error: Unknown parameter type: 20
+    at assert2 (http://127.0.0.1:8080/app.js:1:25290)
+ 
+00:15:56 CONSOLE Assertion failure: Unknown parameter type: 20
+
+Stack trace: 
+Error: Unknown parameter type: 20
+    at assert2 (http://127.0.0.1:8080/app.js:1:25290)
+ 
+00:16:08 CONSOLE Using WebGL renderer: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver) [Google Inc. (Google)]
+00:16:09 CONSOLE Max texture size: 8192
+00:16:09 CONSOLE Point size range: 1 to 1023
+00:16:09 CONSOLE AI版已就绪
+00:16:09 after deviceready: {"rt":true,"lay":null,"p":0}
+00:16:09 CONSOLE 使用的存档方式 -----> asyncStorage
+00:16:09 CONSOLE 没有就存档，不需要更新存档
+00:16:13 23s img=973/0/f0 st={"lay":null,"p":11,"splash":true}
+00:16:17 28s img=1955/0/f0 st={"lay":null,"p":23,"splash":true}
+00:16:21 32s img=2929/0/f0 st={"lay":null,"p":35,"splash":true}
+00:16:25 36s img=3928/0/f0 st={"lay":null,"p":47,"splash":true}
+00:16:29 40s img=4947/0/f0 st={"lay":null,"p":59,"splash":true}
+00:16:33 44s img=6008/0/f0 st={"lay":null,"p":71,"splash":true}
+00:16:38 48s img=6960/0/f0 st={"lay":null,"p":83,"splash":true}
+00:16:42 52s img=7918/0/f0 st={"lay":null,"p":94,"splash":true}
+00:16:45 CONSOLE Go to layout: 登录界面
+00:16:46 56s img=8404/0/f0 st={"lay":"登录界面","p":100,"splash":false}
+00:16:46 READY at 56s
+00:16:46 failText []

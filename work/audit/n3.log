@@ -1,0 +1,21 @@
+00:12:35 navigate
+00:12:35 FRAME_NAV http://127.0.0.1:8080/index.html
+00:12:35 CONSOLE [TQ] loading baseline fix v464
+00:12:36 CONSOLE Redefining LocalForage driver: asyncStorage
+00:12:37 LOAD_EVENT 2.6s
+00:12:39 4s img=1/0/0 other={"Document":1,"Stylesheet":1,"Script":56,"Fetch":1,"Other":1} page={"crc":"function","xf":"object","rt":false,"canv":false,"sc":59,"rs":"complete"}
+00:12:40 CONSOLE deviceready has not fired after 5 seconds.
+00:12:40 CONSOLE Channel not fired: onCordovaInfoReady
+00:12:40 CONSOLE Channel not fired: onFileSystemPathsReady
+00:12:43 8s img=1/0/0 other={"Document":1,"Stylesheet":1,"Script":56,"Fetch":1,"Other":1} page={"crc":"function","xf":"object","rt":false,"canv":false,"sc":59,"rs":"complete"}
+00:12:47 12s img=1/0/0 other={"Document":1,"Stylesheet":1,"Script":56,"Fetch":1,"Other":1} page={"crc":"function","xf":"object","rt":false,"canv":false,"sc":500:12:47 29s img=3/00:12:51 16s img=1/0/0 other={"Document":1,"Stylesheet":1,"Script":56,"Fetch":1,"Other":1} page={"crc":"function",00:12:51 33s img=3/0/0 other={"Document":3} page={"crc":"undefi00:12:55 20s img=1/0/0 other={"Document":1,"Stylesheet":1,"Script":56,00:12:55 37s img=3/0/0 other={"Document":3} page={"crc":"undefined","xf":"undefined","rt":false,"canv":fals00:12:59 24s img=1/0/0 oth00:12:59 41s img=3/0/0 other={"Document":3} page={"crc":"undefined","xf":"undefined","rt":false,"canv":false,"sc":2,"rs":"complete"}
+00:13:03 45s img=3/0/0 other={"Document":3} page={"crc":"undefined","xf":"undefined","rt":false,"canv":false,"sc":2,"rs":"complete"}
+00:13:07 49s img=3/0/0 other={"Document":3} page={"crc":"undefined","xf":"undefined","rt":false,"canv":false,"sc":2,"rs":"complete"}
+00:13:11 53s img=3/0/0 other={"Document":3} page={"crc":"undefined","xf":"undefined","rt":false,"canv":false,"sc":2,"rs":"complete"}
+00:13:15 57s img=3/0/0 other={"Document":3} page={"crc":"undefined","xf":"undefined","rt":false,"canv":false,"sc":2,"rs":"complete"}
+"rs":"complete"}
+00:13:15 40s img=1/0/0 other={"Document":1,"Stylesheet":1,"Script":56,"Fetch":1,"Other":1} page={"crc":"function","xf":"object","rt":false,"canv":false,"sc":59,"rs":"complete"}
+00:13:25 44s img=1/0/0 other={"Document":1,"Stylesheet":1,"Script":56,"Fetch":1,"Other":1} page=T-OUT
+00:13:35 54s img=1/0/0 other={"Document":1,"Stylesheet":1,"Script":56,"Fetch":1,"Other":1} page=T-OUT
+00:13:45 64s img=1/0/0 other={"Document":1,"Stylesheet":1,"Script":56,"Fetch":1,"Other":1} page=T-OUT
+00:13:55 74s img=1/0/0 other={"Document":1,"Stylesheet":1,"Script":56,"Fetch":1,"Other":1} page=T-OUT
