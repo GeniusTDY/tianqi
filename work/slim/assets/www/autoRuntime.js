@@ -2627,26 +2627,41 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
 /* ------------------------------------------------------------------
    背包里悬停装备时弹出的属性提示框（装备详细信息 底图 + 装备属性 文本）。
 
-   文本对象的显示高度是固定的（118 左右），引擎画文本时按 height 建画布，
-   超出的行直接被裁掉；底图只有 140 高，文本从底图顶 +35 开始画，
-   一行 16 像素。像「传说磐石护盾」这种 3 条基础 + 鉴定属性 3 条的，
-   一共 9 行（含空行），最后两行就被切在框外。
+   【关键事实】这两个对象不是悬停时才创建的，是地图布局里一开始就存在的
+   常驻实例。悬停事件（亚比背包系统 [3,0,0]）只做三件事：
+   - 把底图 SetPos2 到鼠标位置；
+   - 把文本 SetPos2 到鼠标位置 +35；
+   - SetText("") 后逐行 AppendText。
+   所以任何“创建时拦截”的写法都碰不到它，这也是前两版没生效的原因。
 
-   这里在创建时把「底图」和「文本」配成一对，之后按文本真实排版高度
-   （updateTextLayout 算出的 maxScrollHeight）把文本框撑到够高，
-   再把底图加高到「偏移 + 文本高 + 边距」，让鉴定属性全部露出来。
-   只增不减，且只处理这一对对象，不影响其它界面里的同名文本。
+   裁剪的根因：文本对象高度固定（118 左右），引擎画文本时按 height 建画布，
+   超出部分直接裁掉；行数由装备有几条基础属性、几条鉴定属性决定。
+
+   做法：挂到文本类原型的 updateTextLayout 之后（每次 SetText/AppendText
+   都会经过它，且它刚算好 maxScrollHeight），只对类型名为「装备属性」的
+   文本按真实内容高度调整：
+   - 文本框高度 = max(原始高度, 内容高 + 4)（内容少时自动缩回原状）
+   - 同布局里的「装备详细信息」底图高度 = max(原始高度, 35 + 文本高 + 4)
+   这样与装备条数无关，内容一变就跟着变，不需要轮询，也不依赖创建时机。
    ------------------------------------------------------------------ */
 (function(){
   if (window.__TQ_TIPFIT__) return;
   window.__TQ_TIPFIT__ = true;
 
   var warnOnce = window.__TQ_WARN__ || function(){};
-  var PANEL = '装备详细信息';
   var TEXT = '装备属性';
+  var PANEL = '装备详细信息';
+  var OFFSET = 35;     /* 悬停时文本相对底图的顶部偏移，事件里写死的 */
   var PAD = 4;
 
   function R(){ return window.xfruntime; }
+
+  function typeByName(rt, n){
+    var ts = rt && rt.types_by_index;
+    if (!ts) return null;
+    for (var i = 0; i < ts.length; i++) if (ts[i] && ts[i].name === n) return ts[i];
+    return null;
+  }
 
   function setH(inst, h){
     if (!inst || inst.isDestroyed || !(h > 0)) return;
@@ -2655,61 +2670,70 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     if (typeof inst.set_bbox_changed === 'function') inst.set_bbox_changed();
   }
 
-  /* 文本每次重新排版（SetText/AppendText、宽度或高度变化）都会走
-     updateTextLayout，它内部刚算好 maxScrollHeight。包在它后面处理，
-     等于“内容一变就跟着调”，不需要轮询。 */
-  function fit(t){
-    var p = t && t.__tqTip;
-    if (!p || p.isDestroyed) return;
-    var th = t.maxScrollHeight || (t.layout && t.layout.textHeight) || 0;
-    if (!(th > 0)) return;
-    var need = th + PAD;
-    if (need > (t.height || 0) + 0.5){
-      setH(t, need);
-      setH(p, Math.max(p.height || 0, (t.__tqTipDy || 35) + need + PAD));
+  /* 找那块底图；每个布局只有一块，切布局时旧实例会被销毁，
+     所以直接按“最近的 x”取，不比较 layout 字段（不同引擎版本不一定有）。 */
+  function panelOf(rt, t){
+    var tp = typeByName(rt, PANEL);
+    if (!tp || !tp.instances) return null;
+    var best = null, bd = Infinity;
+    for (var i = 0; i < tp.instances.length; i++){
+      var p = tp.instances[i];
+      if (!p || p.isDestroyed) continue;
+      var d = Math.abs((p.x || 0) - (t.x || 0));
+      if (d < bd){ bd = d; best = p; }
     }
+    return best;
   }
 
-  function wrapLayout(inst){
-    var proto = Object.getPrototypeOf(inst);
-    if (!proto || proto.__tqFitWrapped) return;
-    var orig = proto.updateTextLayout;
-    if (typeof orig !== 'function') return;
-    proto.__tqFitWrapped = true;
-    proto.updateTextLayout = function(){
-      var r = orig.apply(this, arguments);
-      try { fit(this); } catch (e) { warnOnce('tipfit-layout', e); }
-      return r;
-    };
+  function fit(t){
+    if (!t || t.isDestroyed) return;
+    if (!t.__tqBaseH) t.__tqBaseH = t.height || 0;
+    var base = t.__tqBaseH;
+    var th = t.maxScrollHeight || (t.layout && t.layout.textHeight) || 0;
+    if (!(th > 0)) return;
+
+    /* 只在内容超出原有高度时补差额，原有的“文本略微压出底图”的观感保持不变 */
+    var delta = (th + 2 > base) ? (th + 2 - base) : 0;
+    setH(t, base + delta);
+    if (!delta) return;
+
+    var p = panelOf(R(), t);
+    if (!p) return;
+    if (!p.__tqBaseH) p.__tqBaseH = p.height || 0;
+    setH(p, p.__tqBaseH + delta);
   }
 
   function install(rt){
-    if (!rt || rt.__tqTipFit || typeof rt.createInstance !== 'function') return false;
-    rt.__tqTipFit = true;
-
-    var pending = null;      /* 刚创建、还等着配文本的底图 */
-
-    var orig = rt.createInstance;
-    rt.createInstance = function(type, layer, x, y){
-      var inst = orig.apply(this, arguments);
-      try {
-        var n = type && type.name;
-        if (inst && !inst.isDestroyed){
-          if (n === PANEL){
-            pending = { inst: inst, ts: Date.now() };
-          } else if (n === TEXT && pending && Date.now() - pending.ts < 2000){
-            var p = pending.inst;
-            pending = null;
-            if (p && !p.isDestroyed){
-              inst.__tqTip = p;
-              inst.__tqTipDy = Math.abs(inst.y - p.y) || 35;
-              wrapLayout(inst);
-              fit(inst);
-            }
+    if (!rt || rt.__tqFitInstalled) return false;
+    var P = window.drama && drama.plugins_ && drama.plugins_.Text;
+    var proto = null;
+    try { proto = P && P.prototype && P.prototype.Instance && P.prototype.Instance.prototype; } catch (e) {}
+    if (!proto || typeof proto.updateTextLayout !== 'function'){
+      /* 兜底：从任意一个已存在的文本实例反推它的原型 */
+      var ts = rt.types_by_index || [];
+      for (var i = 0; i < ts.length && !proto; i++){
+        var t = ts[i];
+        if (!t || !t.instances) continue;
+        for (var j = 0; j < t.instances.length; j++){
+          var o = t.instances[j];
+          if (o && typeof o.updateTextLayout === 'function' && o.style){
+            proto = Object.getPrototypeOf(o);
+            break;
           }
         }
-      } catch (e) { warnOnce('tipfit-create', e); }
-      return inst;
+      }
+    }
+    if (!proto || typeof proto.updateTextLayout !== 'function' || proto.__tqFitWrapped) return false;
+
+    rt.__tqFitInstalled = true;
+    proto.__tqFitWrapped = true;
+    var orig = proto.updateTextLayout;
+    proto.updateTextLayout = function(){
+      var r = orig.apply(this, arguments);
+      try {
+        if (this.type && this.type.name === TEXT) fit(this);
+      } catch (e) { warnOnce('tipfit', e); }
+      return r;
     };
     return true;
   }
