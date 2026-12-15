@@ -2790,24 +2790,49 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
   var ICON = '背包道具';
   var CELL = '信息卡物品背景';
   var warned = false;
+  var iconTypes = [], cellTypes = [], marked = false;
 
   function R(){ return window.xfruntime; }
 
-  function typeByName(rt, n){
-    var ts = rt && rt.types_by_index;
-    if (!ts) return null;
-    for (var i = 0; i < ts.length; i++) if (ts[i] && ts[i].name === n) return ts[i];
-    return null;
+  /* 「背包道具」在数据里是一个“族”（family），83 个具体道具对象都是它的成员，
+     每个道具是各自的对象类型（神龙礼盒、龙珠…）。所以按族展开成成员类型列表。 */
+  function mark(rt){
+    if (marked) return;
+    var ts = rt.types_by_index;
+    if (!ts || ts.length < 500) return;
+    marked = true;
+    iconTypes = expand(ts, ICON, '__tqIsIcon');
+    cellTypes = expand(ts, CELL, '__tqIsCell');
   }
 
-  function visList(rt, n){
-    var t = typeByName(rt, n), out = [];
-    if (!t || !t.instances) return out;
-    for (var i = 0; i < t.instances.length; i++){
-      var o = t.instances[i];
-      if (!o || o.isDestroyed) continue;
-      if (o.visible === false || o.visible === 0) continue;
-      out.push(o);
+  function expand(ts, name, flag){
+    var out = [];
+    for (var i = 0; i < ts.length; i++){
+      var t = ts[i];
+      if (!t || t.name !== name) continue;
+      var mem = (t.types && t.types.length) ? t.types : t.members;
+      if (t.is_family && mem && mem.length){
+        t[flag] = true;
+        for (var j = 0; j < mem.length; j++) if (mem[j]){ mem[j][flag] = true; out.push(mem[j]); }
+      } else if (!t.is_family){
+        t[flag] = true;
+        out.push(t);
+      }
+    }
+    return out;
+  }
+
+  function visList(types){
+    var out = [];
+    for (var i = 0; i < types.length; i++){
+      var ins = types[i].instances;
+      if (!ins) continue;
+      for (var j = 0; j < ins.length; j++){
+        var o = ins[j];
+        if (!o || o.isDestroyed) continue;
+        if (o.visible === false || o.visible === 0) continue;
+        out.push(o);
+      }
     }
     return out;
   }
@@ -2820,41 +2845,39 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     return { l: left, t: top, r: left + w, b: top + h, w: w, h: h };
   }
 
-  function pass(){
+  function snap(o){
     try {
       var rt = R();
-      if (!rt || !rt.running_layout) return;
-      var cells = visList(rt, CELL);
+      if (!rt || !rt.running_layout || o.isDestroyed) return;
+      if (o.__tqBusy) return;
+      var cells = visList(cellTypes);
       if (!cells.length) return;
-      var icons = visList(rt, ICON);
-      if (!icons.length) return;
 
-      for (var i = 0; i < icons.length; i++){
-        var o = icons[i];
-        var ib = box(o), icx = (ib.l + ib.r) / 2, icy = (ib.t + ib.b) / 2;
-        var best = null, bestD = Infinity;
-        for (var j = 0; j < cells.length; j++){
-          var cb = box(cells[j]);
-          var dx = (cb.l + cb.r) / 2 - icx, dy = (cb.t + cb.b) / 2 - icy;
-          var d = dx * dx + dy * dy;
-          if (d < bestD){ bestD = d; best = cb; }
-        }
-        if (!best) continue;
-        if (!o.__tqBW){ o.__tqBW = ib.w; o.__tqBH = ib.h; }
-        var s = Math.min(1, best.w / (o.__tqBW || ib.w), best.h / (o.__tqBH || ib.h));
-        var nw = (o.__tqBW || ib.w) * s, nh = (o.__tqBH || ib.h) * s;
-        var tcx = (best.l + best.r) / 2, tcy = (best.t + best.b) / 2;
-        var moved = Math.abs(icx - tcx) > 0.5 || Math.abs(icy - tcy) > 0.5;
-        var resized = Math.abs(nw - ib.w) > 0.5 || Math.abs(nh - ib.h) > 0.5;
-        if (!moved && !resized) continue;
-        o.width = nw;
-        o.height = nh;
-        var hx = (typeof o.hotspotX === 'number') ? o.hotspotX : 0.5;
-        var hy = (typeof o.hotspotY === 'number') ? o.hotspotY : 0.5;
-        o.x = tcx + (hx - 0.5) * nw;
-        o.y = tcy + (hy - 0.5) * nh;
-        if (typeof o.set_bbox_changed === 'function') o.set_bbox_changed();
+      var ib = box(o), icx = (ib.l + ib.r) / 2, icy = (ib.t + ib.b) / 2;
+      var best = null, bestD = Infinity;
+      for (var j = 0; j < cells.length; j++){
+        var cb = box(cells[j]);
+        var dx = (cb.l + cb.r) / 2 - icx, dy = (cb.t + cb.b) / 2 - icy;
+        var d = dx * dx + dy * dy;
+        if (d < bestD){ bestD = d; best = cb; }
       }
+      if (!best) return;
+      if (!o.__tqBW){ o.__tqBW = ib.w; o.__tqBH = ib.h; }
+      var s = Math.min(1, best.w / (o.__tqBW || ib.w), best.h / (o.__tqBH || ib.h));
+      var nw = (o.__tqBW || ib.w) * s, nh = (o.__tqBH || ib.h) * s;
+      var tcx = (best.l + best.r) / 2, tcy = (best.t + best.b) / 2;
+      var moved = Math.abs(icx - tcx) > 0.5 || Math.abs(icy - tcy) > 0.5;
+      var resized = Math.abs(nw - ib.w) > 0.5 || Math.abs(nh - ib.h) > 0.5;
+      if (!moved && !resized) return;
+      var hx = (typeof o.hotspotX === 'number') ? o.hotspotX : 0.5;
+      var hy = (typeof o.hotspotY === 'number') ? o.hotspotY : 0.5;
+      o.__tqBusy = true;
+      o.width = nw;
+      o.height = nh;
+      o.x = tcx + (hx - 0.5) * nw;
+      o.y = tcy + (hy - 0.5) * nh;
+      if (typeof o.set_bbox_changed === 'function') o.set_bbox_changed();
+      o.__tqBusy = false;
       rt.redraw = true;
     } catch (e) {
       if (!warned){
@@ -2864,6 +2887,54 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     }
   }
 
-  setInterval(pass, 400);
+  /* 格子被创建时，把附近已经摆好的图标拉进来对齐（图标可能先于格子创建） */
+  function snapAll(){
+    try {
+      var rt = R();
+      if (!rt || !rt.running_layout) return;
+      var icons = visList(iconTypes);
+      for (var i = 0; i < icons.length; i++) snap(icons[i]);
+    } catch (e) {}
+  }
+
+  /* 给图标实例挂上“位置/尺寸/帧一变就对齐”的钩子。
+     游戏摆位用的 SetPos2 / SetSize2 / 换动画都会经过 set_bbox_changed，
+     所以不需要定时轮询，改动发生的那一刻就处理。 */
+  function hookIcon(o){
+    if (!o || o.__tqSnapHook) return;
+    var proto = Object.getPrototypeOf(o);
+    var orig = (proto && proto.set_bbox_changed) || (typeof o.set_bbox_changed === 'function' ? o.set_bbox_changed : null);
+    if (!orig) return;
+    o.__tqSnapHook = true;
+    o.set_bbox_changed = function(){
+      var r = orig.apply(this, arguments);
+      try { snap(this); } catch (e) {}
+      return r;
+    };
+    snap(o);
+  }
+
+  function install(rt){
+    if (!rt || rt.__tqIconFitInstalled || typeof rt.createInstance !== 'function') return false;
+    rt.__tqIconFitInstalled = true;
+    var orig = rt.createInstance;
+    rt.createInstance = function(){
+      var inst = orig.apply(this, arguments);
+      try {
+        mark(rt);
+        var t = (inst && inst.type) || arguments[0];
+        if (t && t.__tqIsIcon) hookIcon(inst);
+        else if (t && t.__tqIsCell) snapAll();
+      } catch (e) {}
+      return inst;
+    };
+    return true;
+  }
+
+  if (!install(R())){
+    var timer = setInterval(function(){
+      if (install(R())) clearInterval(timer);
+    }, 200);
+  }
 })();
 
