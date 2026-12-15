@@ -272,6 +272,47 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     }
     return false;
   }
+  /* BOSS 立绘（天启之塔挑战图标 1823）：点立绘直接开战。
+     【代码事实】游戏自己的开战事件是「小奥拉 与 天启之塔挑战图标 碰撞」，
+     动作依次是：调用函数「加载挑战」→ 设「对战类型」= 天启之塔 → 系统动作
+     「跳转布局 战斗进入前」（app.js 里 GoToLayout 只把布局写到 runtime.changelayout）。
+     所以原版必须走到 BOSS 旁边靠碰撞才会开战；点立绘只会被地图当成寻路目标。
+     这里按立绘包围盒命中后，用同样的三步直接开战，并拦掉这次点击（不再寻路）。 */
+  var BOSS = '天启之塔挑战图标';
+  var BATTLE_LAYOUT = '战斗进入前';
+  var BATTLE_TAG = '对战类型';
+  var lastBoss = 0;
+
+  function hitBoss(rt, gx, gy){
+    var t = typeByName(rt, BOSS);
+    if (!t || !t.instances) return false;
+    for (var i = 0; i < t.instances.length; i++){
+      var o = t.instances[i];
+      if (!visInst(o)) continue;
+      /* 优先用看得见的立绘包围盒（玩家的点击目标），没有立绘就用原图标 */
+      var s = o.__tqSprite;
+      var b = boundsOf(s && !s.isDestroyed && s.layer === o.layer ? s : o);
+      if (gx >= b.left && gx <= b.right && gy >= b.top && gy <= b.bottom) return true;
+    }
+    return false;
+  }
+  function fightBoss(rt){
+    if (typeof window.c2_callFunction !== 'function') return false;
+    var L = null, list = rt.layouts_by_index || [];
+    for (var i = 0; i < list.length; i++){
+      if (list[i] && list[i].name === BATTLE_LAYOUT) { L = list[i]; break; }
+    }
+    if (!L) return false;
+    try {
+      window.c2_callFunction('加载挑战');
+      var v = rt.varsByName && rt.varsByName[BATTLE_TAG];
+      if (v) v.data = '天启之塔';
+      /* 已有待切换的布局就不抢（和引擎 GoToLayout 的 else if 行为一致） */
+      if (!rt.changelayout) rt.changelayout = L;
+      return true;
+    } catch (e) { warnOnce('boss-fight', e); return false; }
+  }
+
   /* 屏幕坐标 -> 布局坐标：必须和引擎自己的换算一致（含 dpr / aspect_scale / 黑边）。
      引擎实现见 app.js 的 xf.pageToGlobal；旧代码直接拿 CSS 像素去命中，缩放的手机上必然点偏。 */
   function toGlobal(c, px, py){
@@ -305,19 +346,30 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
       var g = toGlobal(c, t ? t.pageX : ev.pageX, t ? t.pageY : ev.pageY);
       if (!g || !isFinite(g.x) || !isFinite(g.y)) return;
       if (g.x < 0 || g.y < 0 || g.x > rt.running_layout.width || g.y > rt.running_layout.height) return;
-      if (!hitDoor(rt, g.x, g.y)) return;
-      window.__TQ_DLG_TS = now;
-      var opened = false;
-      try {
-        window.c2_callFunction('功能界面创建', ['天启之塔层数选择']);
-        opened = dlgOpen(rt);                 // 确认真的开出来了
-      } catch (e) { warnOnce('door-call', e); }
-      last = now;
-      /* 只有确实开出弹窗才拦事件；否则放行给游戏自己的点击逻辑，
-         避免“拦了又没开”导致怎么点都没反应。 */
-      if (opened) {
-        if (ev.cancelable) ev.preventDefault();
-        ev.stopPropagation();
+      if (hitDoor(rt, g.x, g.y)) {
+        window.__TQ_DLG_TS = now;
+        var opened = false;
+        try {
+          window.c2_callFunction('功能界面创建', ['天启之塔层数选择']);
+          opened = dlgOpen(rt);                 // 确认真的开出来了
+        } catch (e) { warnOnce('door-call', e); }
+        last = now;
+        /* 只有确实开出弹窗才拦事件；否则放行给游戏自己的点击逻辑，
+           避免“拦了又没开”导致怎么点都没反应。 */
+        if (opened) {
+          if (ev.cancelable) ev.preventDefault();
+          ev.stopPropagation();
+        }
+        return;
+      }
+      /* BOSS 立绘：点一下直接开战（不用先走到 BOSS 旁边） */
+      if (now - lastBoss >= 800 && hitBoss(rt, g.x, g.y)) {
+        lastBoss = now;
+        last = now;
+        if (fightBoss(rt)) {                    // 真的发起切换才拦事件
+          if (ev.cancelable) ev.preventDefault();
+          ev.stopPropagation();
+        }
       }
     } catch (e) { warnOnce('door', e); }
   }
