@@ -1917,7 +1917,10 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
    - 文本插件（插件 6「文本」）30px 高的文本框里字形是从框顶开始画的
      （实测 layout 里字块 rect = x:20,y:0,90x15），所以名字实际中心比横条中心高约 6.5px。
    做法：读文本插件已经算好的字形外框（layout.m_lines[].blocks[].rect），
-   把它整体平移到对应横条中心 —— 不改字号、不改文本框宽高、不改对齐方式。 */
+   把它整体平移到对应横条中心 —— 不改字号、不改文本框宽高、不改对齐方式。
+   「兑换」按钮（1804）同样被 150 的等距网格摆歪，本块在它**创建后的第一个 tick**
+   按游戏自己给的网格坐标反推卡号，一次性贴到“右边距 6px、下边距 1.5px”，
+   不逐帧巡逻、也不靠距离猜归属。 */
 (function(){
   if (window.__TQ_TOWERSHOP__) return;
   window.__TQ_TOWERSHOP__ = true;
@@ -1968,6 +1971,8 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
   var warnOnce = window.__TQ_WARN__ || function(){};
   function fin(v){ return typeof v === 'number' && isFinite(v); }
   function R(){ return window.xfruntime; }
+
+  var PEND = [];                           /* 刚创建、待修正一次的「兑换」按钮 */
 
   var TY = { r: null, win: null, name: null, lim: null, btn: null };
   function types(r){
@@ -2086,17 +2091,7 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
       if (w && !w.isDestroyed && w.visible !== false && w.width > 100){ win = w; break; }
     }
     if (!win) return;                                 /* 商店没开 */
-    var cells = [], j, kx = win.width / IW, ky = win.height / IH;
-    var hx = (typeof win.hotspotX === 'number') ? win.hotspotX : 0.5;
-    var hy = (typeof win.hotspotY === 'number') ? win.hotspotY : 0.5;
-    var left = win.x - hx * win.width, top0 = win.y - hy * win.height;
-    for (j = 0; j < CELLS.length; j++){
-      cells.push({ cx: left + CELLS[j].cx * kx,
-                   topCy: top0 + (CELLS[j].top[0] + CELLS[j].top[1]) / 2 * ky,
-                   botCy: top0 + (CELLS[j].bot[0] + CELLS[j].bot[1]) / 2 * ky,
-                   right: left + CELLS[j].right * kx,
-                   bandTop: top0 + CELLS[j].band * ky });
-    }
+    var cells = geometry(win);
     var lists = [[T.name, true], [T.lim, false]];
     for (var n = 0; n < lists.length; n++){
       var type = lists[n][0], insts = type && type.instances;
@@ -2104,41 +2099,95 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
       for (var m = 0; m < insts.length; m++){
         var o = insts[m];
         if (!o || o.isDestroyed || o.visible === false || o.layer !== win.layer) continue;
-        if (o.x < left - 20 || o.x > left + win.width + 20) continue;
-        try { center(o, cells, lists[n][1]); } catch (e) { warnOnce('towershop', e); }
+        if (o.x < cells.left - 20 || o.x > cells.left + win.width + 20) continue;
+        try { center(o, cells.list, lists[n][1]); } catch (e) { warnOnce('towershop', e); }
       }
     }
 
-    /* 「兑换」按钮：统一成“右边距 6px、下边距 1.5px”。
-       按钮和商品卡不是同一套间距（代码按 150 一格摆，卡片实际 152/148.5），
-       所以逐格按“离哪个格子最近”认领，再贴到该卡片的边距上。 */
-    var btns = T.btn && T.btn.instances;
-    if (btns){
-      for (var q = 0; q < btns.length; q++){
-        var b = btns[q];
-        if (!b || b.isDestroyed || b.visible === false || b.layer !== win.layer) continue;
-        var best = null, bd = 1e9;
-        for (j = 0; j < cells.length; j++){
-          var dx = b.x - cells[j].cx, dy = b.y - cells[j].botCy;
-          var d = dx * dx + dy * dy;
-          if (d < bd){ bd = d; best = cells[j]; }
-        }
-        if (!best || bd > 120 * 120) continue;
-        var hx2 = (typeof b.hotspotX === 'number') ? b.hotspotX : 0.5;
-        var hy2 = (typeof b.hotspotY === 'number') ? b.hotspotY : 0.5;
-        var nx2 = best.right - MAR_R - (INK_RK + 0.5 - hx2) * b.width;
-        var ny2 = best.bandTop - MAR_B - (INK_BK + 0.5 - hy2) * b.height;
-        if (!fin(nx2) || !fin(ny2)) continue;
-        if (Math.abs(b.x - nx2) > 0.2 || Math.abs(b.y - ny2) > 0.2){
-          b.x = nx2; b.y = ny2; b.bbox_changed = true;
-        }
+    /* 「兑换」按钮：每个按钮只在“刚创建完的第一个 tick”修正一次。
+       不用逐帧巡逻、也不用按距离猜归属——游戏摆按钮用的是固定网格
+       （x = 788+150*列、y = 297+150*行；底部 x = 180+150*序、y = 520），
+       所以直接按它给的坐标反推出是第几张卡，再贴到目标边距上。 */
+    if (PEND.length){
+      var q, next = [];
+      for (q = 0; q < PEND.length; q++){
+        var b = PEND[q];
+        if (!b || b.isDestroyed || b.layer !== win.layer) continue;
+        if (!place(b, cells.list)) continue;          /* 认不出格子：丢掉 */
+        b.__tqPlaced = 1;
+        b.__tqTry = (b.__tqTry || 0) + 1;
+        if (!b.__tqOK && b.__tqTry < 3) next.push(b);  /* 最多补 2 次，不做长期巡逻 */
       }
+      PEND.length = 0;
+      for (q = 0; q < next.length; q++) PEND.push(next[q]);
     }
+  }
+
+  /* 窗口几何：把背景图坐标换算成当前实例的场地坐标 */
+  function geometry(win){
+    var j, kx = win.width / IW, ky = win.height / IH;
+    var hx = (typeof win.hotspotX === 'number') ? win.hotspotX : 0.5;
+    var hy = (typeof win.hotspotY === 'number') ? win.hotspotY : 0.5;
+    var left = win.x - hx * win.width, top0 = win.y - hy * win.height;
+    var list = [];
+    for (j = 0; j < CELLS.length; j++){
+      list.push({ cx: left + CELLS[j].cx * kx,
+                  topCy: top0 + (CELLS[j].top[0] + CELLS[j].top[1]) / 2 * ky,
+                  botCy: top0 + (CELLS[j].bot[0] + CELLS[j].bot[1]) / 2 * ky,
+                  right: left + CELLS[j].right * kx,
+                  bandTop: top0 + CELLS[j].band * ky });
+    }
+    return { left: left, top: top0, kx: kx, ky: ky, list: list };
+  }
+
+  /* 游戏给按钮的原始网格坐标 -> 第几张卡（-1 = 不是商店的按钮） */
+  function gridCell(o){
+    var c, r, j;
+    for (r = 0; r < 3; r++){
+      if (Math.abs(o.y - (297 + 150 * r)) > 25) continue;
+      for (c = 0; c < 3; c++)
+        if (Math.abs(o.x - (788 + 150 * c)) <= 25) return r * 3 + c;
+    }
+    if (Math.abs(o.y - 520) <= 25)
+      for (j = 0; j < 4; j++)
+        if (Math.abs(o.x - (180 + 150 * j)) <= 25) return 9 + j;
+    return -1;
+  }
+
+  function place(o, cells){
+    var k = gridCell(o);
+    if (k < 0 || k >= cells.length) return false;
+    var cell = cells[k];
+    var hx = (typeof o.hotspotX === 'number') ? o.hotspotX : 0.5;
+    var hy = (typeof o.hotspotY === 'number') ? o.hotspotY : 0.5;
+    var nx = cell.right - MAR_R - (INK_RK + 0.5 - hx) * o.width;
+    var ny = cell.bandTop - MAR_B - (INK_BK + 0.5 - hy) * o.height;
+    if (!fin(nx) || !fin(ny)) return false;
+    if (Math.abs(o.x - nx) > 0.2 || Math.abs(o.y - ny) > 0.2){
+      o.x = nx; o.y = ny; o.bbox_changed = true;
+    }
+    o.__tqOK = (Math.abs(o.x - nx) <= 0.2 && Math.abs(o.y - ny) <= 0.2);
+    return true;
   }
 
   function install(r){
     if (!r || r.__tqShopTick || typeof r.tick !== 'function') return false;
     r.__tqShopTick = true;
+    /* 按钮一创建就登记，下一个 tick（= 游戏这一轮事件跑完之后）修正一次，之后不再管 */
+    if (!r.__tqShopCI && typeof r.createInstance === 'function'){
+      r.__tqShopCI = true;
+      var ci = r.createInstance;
+      r.createInstance = function(){
+        var inst = ci.apply(this, arguments);
+        try {
+          if (inst && inst.type && inst.type.name === BTN){
+            inst.__tqPlaced = 0;              /* 池化复用会带回旧标记，先清掉 */
+            if (PEND.length < 40) PEND.push(inst);
+          }
+        } catch (e) { warnOnce('towershop-create', e); }
+        return inst;
+      };
+    }
     var orig = r.tick;
     r.tick = function(){
       var out = orig.apply(this, arguments);
