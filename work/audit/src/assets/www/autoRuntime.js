@@ -1065,39 +1065,27 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     var orig = r.trigger;
     r.trigger = function (c, inst) {
       if (c === cnd && inst && inst.__tqNext) {
-        var list = [], olds = [], ok = false;
-        var nv = null, rec = null, oldRec = undefined;
+        var list = [], ok = false, nv = null;
         try {
           /* 同类型可能有池化残留的第二个输入框，游戏读的未必是我们挑的那个；
-             所以把当前所有可见输入框都写成同一个值，读完再一起还原。 */
+             所以把当前所有可见输入框都写成同一个值。 */
           var ls = live(typeOf(r, IPT));
           nv = nextVal(r, null);
           /* 弹窗的规则是「输入 ≤ 历史最高纪录」，而「下一层」天生比纪录大一层，
-             所以先把纪录临时抬到目标层，游戏确认成功后由每帧同步永久写回；
-             没进去就在 finally 里还原，绝不让纪录白涨。 */
-          rec = (r.varsByName && r.varsByName['天启之塔最高纪录']) || null;
-          oldRec = rec ? rec.data : undefined;
+             所以先把纪录抬到目标层，否则游戏会拦下这次确认。 */
+          var rec = (r.varsByName && r.varsByName['天启之塔最高纪录']) || null;
           var oldRecN = rec ? parseInt(String(rec.data), 10) : NaN;
           if (rec && (isNaN(oldRecN) || nv.next > oldRecN)) rec.data = nv.next;
+          /* 写进去就保持住、不再还原：
+             游戏读的是这一刻输入框里的值，还原会让玩家看到的数字和实际提交的值不一致，
+             出问题时也根本看不出按钮到底算了多少。 */
           for (var i = 0; i < ls.length; i++) {
-            list.push(ls[i]); olds.push(ls[i].value);
+            list.push(ls[i]);
             writeIp(ls[i], String(nv.next));
           }
           ok = list.length > 0;
         } catch (e) { warnOnce('next-write', e); }
-        var out;
-        try { out = orig.apply(this, arguments); }          // 参数必须原样透传
-        finally {
-          if (ok) for (var j = 0; j < list.length; j++) {
-            if (!list[j].isDestroyed && olds[j] !== undefined && olds[j] !== null) writeIp(list[j], olds[j]);
-          }
-          if (rec && nv) {
-            var ptr = r.varsByName && r.varsByName['天启之塔层数指针'];
-            var got = ptr ? parseInt(String(ptr.data), 10) : NaN;
-            if (got !== nv.next && oldRec !== undefined) rec.data = oldRec;   // 没真的进去就还原
-          }
-        }
-        return out;
+        return orig.apply(this, arguments);                // 参数必须原样透传
       }
       return orig.apply(this, arguments);                   // 参数必须原样透传
     };
