@@ -2311,3 +2311,74 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
   setInterval(sync, 500);
   sync();
 })();
+
+/* 亚比背包「亚比能力」界面顶部补上蓝色名字底板。
+   「亚比信息」和「亚比能力」是同一张面板图的两个帧：
+   信息帧自带那块蓝底名字框，能力帧没有（美术漏画）。
+   这里让能力帧生效时改用信息帧，底板就和信息界面完全一致（连光源高光都一样），
+   不用自己画，也不用估坐标。 */
+(function(){
+  if (window.__TQ_BP_NAMEPLATE__) return;
+  window.__TQ_BP_NAMEPLATE__ = true;
+
+  var TYPE = '亚比背包面板';
+  var LACK = '能力';   /* 没有名字底板的那一帧 */
+  var WITH = '信息';   /* 带名字底板的那一帧 */
+  var warnOnce = window.__TQ_WARN__ || function(){};
+
+  /* 类型表 2,600+ 项，只查一次 */
+  var scan = { rt: null, t: null };
+  function typeOf(rt){
+    if (scan.rt !== rt){ scan.rt = rt; scan.t = null; }
+    if (scan.t) return scan.t;
+    var list = rt.types_by_index || [];
+    for (var i = 0; i < list.length; i++){
+      if (list[i] && list[i].name === TYPE){ scan.t = list[i]; break; }
+    }
+    return scan.t;
+  }
+
+  function animName(o){
+    try {
+      if (o.changeAnimName) return o.changeAnimName;      /* 本帧刚切过去、还没生效的也算 */
+      if (o.cur_animation) return String(o.cur_animation.name || '');
+    } catch (e) {}
+    return '';
+  }
+
+  /* 引擎里「设置动画」是动作函数，挂在插件上，用 call 作用到实例 */
+  function setAnimOf(t){
+    if (t.__tqSetAnim !== undefined) return t.__tqSetAnim;
+    var fn = null;
+    try {
+      var acts = t.plugin && t.plugin.acts;
+      if (acts && typeof acts.SetAnim === 'function') fn = acts.SetAnim;
+    } catch (e) {}
+    t.__tqSetAnim = fn;
+    return fn;
+  }
+
+  function fix(){
+    try {
+      var rt = window.xfruntime;
+      if (!rt) return;
+      var t = typeOf(rt);
+      if (!t || !t.instances) return;
+      var setAnim = setAnimOf(t);
+      if (!setAnim) return;
+      for (var i = 0; i < t.instances.length; i++){
+        var o = t.instances[i];
+        if (!o || o.isDestroyed) continue;
+        if (o.visible === false || o.visible === 0) continue;
+        if (animName(o) !== LACK) continue;
+        setAnim.call(o, WITH, 1);
+      }
+    } catch (e) { warnOnce('bp-nameplate', e); }
+  }
+
+  /* 动画只在「点左栏亚比能力/亚比信息」时变一次，不需要每帧盯：
+     100ms 看一次就够，切过去半帧内就补上底板。 */
+  window.__TQ_BP_NAMEPLATE_FIX__ = fix;
+  setInterval(fix, 100);
+  fix();
+})();
