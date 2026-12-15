@@ -545,7 +545,15 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     if (old && !old.isDestroyed) { try { r.DestroyInstance(old); } catch (e) {} }
     o.__tqSprite = null;
     o.__tqName   = '';
-    if (!r.__tqHooked) { o.__tqOx = o.x; o.__tqOy = o.y; }  // 未拦截时退回按当前位置记录
+    /* 换层/换 BOSS 时，游戏会把图标重新放到该层的原始位置。
+       如果位置被游戏改过（和上次写回的值差超过 1px），就以游戏的新位置为锚点；
+       没改过则继续用原锚点（先减掉我们上一轮的位移，避免把位移当原始位置）。
+       否则后面 31~40 层的双 BOSS 会被强行拉回上一层的位置，间距全错。 */
+    var wx = (o.__tqOx || 0) + (o.__tqDx || 0);
+    var wy = (o.__tqOy || 0) + (o.__tqDy || 0);
+    if (o.__tqOx === undefined || Math.abs(o.x - wx) > 1 || Math.abs(o.y - wy) > 1) {
+      o.__tqOx = o.x; o.__tqOy = o.y;
+    }
     o.__tqPlaced = false;                // 位移缓存失效，下一轮重算
     o.__tqDx = 0; o.__tqDy = 0;
 
@@ -623,10 +631,10 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
       seen[k] = 1;
       list.push({ icon: o, sp: s });
     }
-    if (list.length < 2) return;        // 只有双 BOSS 层（5/10/15/20/25/30）才处理
+    if (list.length < 2) return;        // 只有双 BOSS 层（5~30 以及后加的 35/40）才处理
     list.sort(function (p, q) { return (p.icon.__tqOx || 0) - (q.icon.__tqOx || 0); });
 
-    var A = list[0], B = list[1];       // A = 原位置靠左（x=267），B = 靠右（x=343，基准）
+    var A = list[0], B = list[1];       // A = 原位置靠左，B = 靠右（基准）
 
     /* 位移只算一次并缓存：hotspot 会随动画帧变化（每帧热区不同），
        若每轮都用当前 hotspot 重算锚点，BOSS 会随待机动画左右抖动。 */
@@ -640,7 +648,11 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
 
       var dx = oax - obx, dy = oay - oby;
       var d0 = Math.sqrt(dx * dx + dy * dy) || 1;
-      var k  = (d0 + 30) / d0;          // 中心距 +30px，方向不变
+      /* 基础多让 30px；后面双 BOSS 层的立绘更大，按立绘宽度等比例加，
+         否则 300px 的旧基准放到更大的 BOSS 上还是会挤在一起。上限 60px。 */
+      var wmax = Math.max(A.sp.width || 0, B.sp.width || 0) || 300;
+      var extra = 30 * Math.max(1, Math.min(2, wmax / 300));
+      var k  = (d0 + extra) / d0;       // 中心距 +extra，方向不变
 
       A.icon.__tqDx = dx * (k - 1); A.icon.__tqDy = dy * (k - 1);
       B.icon.__tqDx = 0;            B.icon.__tqDy = 0;
