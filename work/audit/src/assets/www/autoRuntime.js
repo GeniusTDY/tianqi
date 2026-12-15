@@ -738,15 +738,39 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     for (var i = 0; i < l.length; i++) if (l[i].visible !== false) return l[i];
     return l[0] || null;
   }
-  /* 硬上限：天启之塔最高层数限制（默认 40）。
-     不能再用「最高纪录」夹紧——纪录是“已通关层”，
-     在纪录层打通 BOSS 后，下一层就是纪录+1；用纪录夹会原地重进同一层。 */
+  /* 硬上限：天启之塔最高层数限制（数据里是 40）。
+     但“实际能不能进”以「天启之塔挑战进度」表为准：
+     表头在第 0 行，行号就是层数；默认数据只填到 30 层，
+     31~40 由「7月更新1」版本更新从「更新数组」(1827) 补进来。
+     所以取“表里最后一个非空行”和硬上限的较小值，避免进到空层。 */
   function maxLimit(r){
     try {
       var v = r.varsByName && r.varsByName['天启之塔最高层数限制'];
       var n = v ? parseInt(String(v.data), 10) : NaN;
       return isNaN(n) ? 0 : n;
     } catch (e) { return 0; }
+  }
+  function tableMaxFloor(r){
+    try {
+      var ts = r.types_by_index || [], t = null;
+      for (var i = 0; i < ts.length; i++){
+        if (ts[i] && ts[i].name === '天启之塔挑战进度') { t = ts[i]; break; }
+      }
+      if (!t || !t.instances) return 0;
+      for (var j = 0; j < t.instances.length; j++){
+        var o = t.instances[j];
+        if (!o || o.isDestroyed) continue;
+        var col = o.arr && o.arr[0];
+        if (!col) continue;
+        var last = 0;
+        for (var k = 1; k < col.length; k++){
+          var v = col[k] && col[k][0];
+          if (v !== undefined && v !== null && String(v) !== '') last = k;
+        }
+        return last;
+      }
+    } catch (e) {}
+    return 0;
   }
   function curFloor(r){
     try {
@@ -767,6 +791,8 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     var cur = inHub(r) ? 0 : curFloor(r);
     if (cur < 0) cur = 0;
     var nxt = cur + 1, lim = maxLimit(r);
+    var content = tableMaxFloor(r);
+    if (content > 0 && (lim <= 0 || content < lim)) lim = content;
     if (lim > 0 && nxt > lim) nxt = lim;
     return { cur: cur, next: nxt };
   }
