@@ -2062,54 +2062,110 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
   }
 })();
 
-/* 天启之塔「历史最高层数记录」同步
-   【代码事实】游戏只在「小奥拉 碰撞 1814（下一层楼梯）」事件的子事件里做
-   “天启之塔层数指针 > 天启之塔最高纪录 → 纪录 = 指针”；
-   用「选择层数」弹窗（含补丁的点击门洞 / 「下一层」按钮）跳层时，指针变了，
-   这条子事件不跑，于是纪录停在旧层数（例如已到第 17 层，纪录还是 15）。
-   这里补一条同步：指针 > 纪录就把纪录抬到指针（不限布局，换地图也不会停）。
-   注意：存档读出来的变量是字符串，必须按数字解析，否则同步会静默失效。 */
+/* 天启之塔「历史最高层数记录」同步（v584）
+   【根因，全部有数据依据】
+   1) 数据里只有两处会写「天启之塔最高纪录」：
+      · 小奥拉 碰撞 1814（下一层楼梯）的子事件：指针 > 纪录 → 纪录 = 指针；
+      · 一个写死 25 的测试事件。
+      「选择层数」弹窗的「确定」只把指针改成输入层数（并加载对应层），
+      补丁的「下一层」走的也是这条路，所以纪录永远停在旧值。
+   2) 存档读取用 LocalStorage 插件（localForage）取「天启之塔纪录」，
+      读出来是**字符串**（"15"）。581 用 typeof==='number' 判断 → 直接 return，
+      整段同步静默失效。
+   3) 游戏每 3 秒自动存档（数据保存 → 数据本地存储）写回「天启之塔纪录」，
+      所以只要内存里的纪录被抬起来，约 3 秒后就会持久化；反之，修复前到达的
+      进度不会留下任何痕迹（指针不存档），只能靠再上一层触发。
+   本版做法：
+   · 数字解析（字符串/数字都吃）；
+   · 每帧（rt.tick 之后）同步 + 500ms 兜底轮询；
+   · 层数来源取「层数指针」和「当前进入场景＝天启之塔第N层」的较大值；
+   · 已打开的弹窗里「层数记录文本」若还是旧值，直接改文本（不依赖下次创建）。 */
 (function(){
   if (window.__TQ_TOWER_REC__) return;
   window.__TQ_TOWER_REC__ = true;
 
   var PTR = '天启之塔层数指针';
   var REC = '天启之塔最高纪录';
+  var LIM = '天启之塔最高层数限制';
+  var SCENE = '当前进入场景';
+  var TXT = '层数记录文本';
   var warnOnce = window.__TQ_WARN__ || function(){};
 
-  /* 全局变量里存的不一定是数字：存档读取走 LocalStorage 插件
-     （数据里是 设置 天启之塔最高纪录 = 取存档项「天启之塔纪录」），
-     取出来是**字符串**（例如 "15"）。581 用 `typeof === 'number'` 判断，
-     字符串会直接 return，整段同步静默失效——这就是纪录一直不涨的原因。 */
   function num(v){
     if (typeof v === 'number') return isFinite(v) ? v : null;
     var n = parseInt(String(v === null || v === undefined ? '' : v), 10);
     return isFinite(n) ? n : null;
   }
+
+  var TC = { r: null, txt: null };
+  function txtType(rt){
+    if (TC.r !== rt){
+      TC.r = rt; TC.txt = null;
+      var L = rt.types_by_index || [];
+      for (var i = 0; i < L.length; i++) if (L[i] && L[i].name === TXT){ TC.txt = L[i]; break; }
+    }
+    return TC.txt;
+  }
+
+  /* 当前所在层：指针与场景名取大 */
+  function floorNow(rt){
+    var v = num((rt.varsByName[PTR] || {}).data);
+    var sc = String((rt.varsByName[SCENE] || {}).data || '');
+    var m = /天启之塔第(\d+)层/.exec(sc);
+    if (m){
+      var s = parseInt(m[1], 10);
+      if (isFinite(s) && (v === null || s > v)) v = s;
+    }
+    return v;
+  }
+
   function sync(){
     try {
       var rt = window.xfruntime;
-      if (!rt) return;
-      var p = rt.varsByName && rt.varsByName[PTR];
-      var r = rt.varsByName && rt.varsByName[REC];
-      if (!r) return;
-      var rv = num(r.data);
-      /* 当前所在层：优先用层数指针；指针没写进（有的跳层流程只改场景名）时
-         再从上屏显示的「天启之塔第N层」里取，两个取大。 */
-      var floor = (p ? num(p.data) : null);
-      var sc = String((rt.varsByName['当前进入场景'] || {}).data || '');
-      var m = /天启之塔第(\d+)层/.exec(sc);
-      if (m){
-        var sv = parseInt(m[1], 10);
-        if (isFinite(sv) && (floor === null || sv > floor)) floor = sv;
+      if (!rt || !rt.varsByName) return;
+      var rec = rt.varsByName[REC];
+      if (!rec) return;
+      var f = floorNow(rt);
+      if (f === null) return;
+      var lim = num((rt.varsByName[LIM] || {}).data);
+      if (lim !== null && lim > 0 && f > lim) return;      /* 异常值（非当前层）不同步 */
+      var rv = num(rec.data);
+      if (rv === null || f > rv){ rec.data = f; rv = f; }  /* 写回数字，后续比较不再受字符串影响 */
+
+      /* 弹窗已经按旧值画好了文本，这里直接改（每秒最多 60 次，成本可忽略） */
+      var t = txtType(rt);
+      if (!t || !t.instances) return;
+      for (var i = 0; i < t.instances.length; i++){
+        var o = t.instances[i];
+        if (!o || o.isDestroyed || o.visible === false) continue;
+        var shown = parseInt(String(o.text === undefined ? '' : o.text), 10);
+        if (!isFinite(shown)) continue;                    /* 还没写文本，交给游戏自己设 */
+        if (shown >= rv) continue;
+        o.text = String(rv);
+        o.text_changed = true;
       }
-      if (floor === null || rv === null) return;
-      var lim = num((rt.varsByName['天启之塔最高层数限制'] || {}).data);
-      if (lim !== null && lim > 0 && floor > lim) return;   /* 异常值（非当前层）不同步 */
-      if (floor > rv) r.data = floor;                        /* 写回数字，后续比较不再受字符串影响 */
     } catch (e) { warnOnce('tower-rec', e); }
   }
+
+  function install(rt){
+    if (!rt || rt.__tqRecTick || typeof rt.tick !== 'function') return false;
+    rt.__tqRecTick = true;
+    var orig = rt.tick;
+    rt.tick = function(){
+      var out = orig.apply(this, arguments);
+      sync();
+      return out;
+    };
+    return true;
+  }
+
   window.__TQ_TOWER_REC_SYNC__ = sync;
+  if (!install(window.xfruntime)){
+    var timer = setInterval(function(){
+      if (install(window.xfruntime)) clearInterval(timer);
+      sync();
+    }, 100);
+  }
   setInterval(sync, 500);
   sync();
 })();
