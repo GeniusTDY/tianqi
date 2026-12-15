@@ -2651,6 +2651,7 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
   var warnOnce = window.__TQ_WARN__ || function(){};
   var TEXT = '装备属性';
   var COUNT = /(数量|个数)/;   /* 所有数量类文本统一强制单行 */
+  var CAP = { '亚比道具数量': 9999 };   /* 背包格子里的道具数量，显示上限 9999 */
   var PANEL = '装备详细信息';
   var OFFSET = 35;     /* 悬停时文本相对底图的顶部偏移，事件里写死的 */
   var PAD = 4;
@@ -2704,9 +2705,20 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     setH(p, p.__tqBaseH + delta);
   }
 
-  /* 背包道具格子上的数量文本（亚比道具数量）强制单行：
+  /* 背包道具格子上的数量文本（亚比道具数量）强制单行、最多显示 9999：
      折行由排版对象的 multiline 开关控制（Text 插件创建时按对象属性设置），
-     关掉它就不会换行。单行内容若比格子宽，再补一次宽度，避免被画布裁掉。 */
+     关掉它就不会换行。单行内容若比格子宽，再补一次宽度，避免被画布裁掉。
+     显示上限只改画出来的字，背包里存的数量不变。 */
+  function cap(t, lay){
+    var lim = CAP[t.type && t.type.name];
+    if (!lim) return false;
+    var s = lay.text;
+    if (typeof s !== 'string' || !/^[0-9]+$/.test(s)) return false;
+    if (parseInt(s, 10) <= lim) return false;
+    lay.text = String(lim);
+    return true;
+  }
+
   function nowrap(t, orig){
     var lay = t.layout;
     if (!lay) return;
@@ -2714,6 +2726,7 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
       lay.multiline = false;
       orig.call(t);
     }
+    if (cap(t, lay)) orig.call(t);
     var tw = lay.textWidth || 0;
     if (tw > (t.width || 0)){
       t.width = tw + 2;
