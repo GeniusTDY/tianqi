@@ -2312,3 +2312,175 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
   sync();
 })();
 
+/* ------------------------------------------------------------------
+   背包里给亚比换装备 / 换特性：直接顶替，不用先卸下。
+
+   游戏自己的限制（读 data.json 事件表得到的事实）：
+   - 装备：函数「装备属性统一校准」只有在「该槽位当前为空」且「这件装备无归属」时
+     才把 校准槽有效 置 1 并写入；否则整段校验不通过，点了也没反应。
+     槽位：亚比数据(数组) 的 x=10 战刃 / 11 护盾 / 12 护符 / 13 护靴，y=亚比序号；
+     装备归属：已鉴定装备数组 x=8 存「装备在哪个亚比身上」，0 = 在背包里。
+   - 特性：事件「穿戴按钮_特性」的点击处理要求 特性背包数组 x=2（归属）=0 且
+     亚比数据 x=9（当前特性）=="无"，否则什么都不做。
+
+   所以这里在按钮点击（引擎 trigger OnClicked）之前，先把旧的从数组里摘掉，
+   让游戏自己那套流程照常跑完——属性重算、界面重建仍然由游戏负责，
+   不手写数值，避免和它自己的校验打架。
+   ------------------------------------------------------------------ */
+(function(){
+  if (window.__TQ_EQUIP_SWAP__) return;
+  window.__TQ_EQUIP_SWAP__ = true;
+
+  var warnOnce = window.__TQ_WARN__ || function(){};
+
+  function R(){ return window.xfruntime; }
+
+  function typeOf(rt, name){
+    var ts = (rt && rt.types_by_index) || [];
+    for (var i = 0; i < ts.length; i++){
+      if (ts[i] && ts[i].name === name) return ts[i];
+    }
+    return null;
+  }
+  /* 数组类型都是单例，取第一个还活着的实例 */
+  function arrInst(rt, name){
+    var t = typeOf(rt, name);
+    if (!t || !t.instances) return null;
+    for (var i = 0; i < t.instances.length; i++){
+      var o = t.instances[i];
+      if (o && !o.isDestroyed && typeof o.at === 'function' && typeof o.set === 'function') return o;
+    }
+    return null;
+  }
+  function gv(rt, name){
+    try {
+      var v = (rt.varsByName && rt.varsByName[name]) ||
+              (rt.varsByLowerName && rt.varsByLowerName[name.toLowerCase()]);
+      return v ? v.data : '';
+    } catch (e) { return ''; }
+  }
+  function num(v){
+    var n = parseInt(String(v), 10);
+    return isFinite(n) ? n : 0;
+  }
+  /* 引擎的 Array.at 三个参数都要给（z 不给会变成 NaN → 返回 0） */
+  function at(a, x, y){ return a.at(x, y, 0); }
+
+  /* 装备类别 -> 亚比数据里的列号（与游戏里 CASE 判断一致） */
+  function slotOf(text){
+    var s = String(text || '');
+    if (s.indexOf('战刃') >= 0) return 10;
+    if (s.indexOf('护盾') >= 0) return 11;
+    if (s.indexOf('护符') >= 0) return 12;
+    if (s.indexOf('护靴') >= 0) return 13;
+    return 0;
+  }
+  function configRow(cfg, name){
+    var cy = (cfg && cfg.cy) || 0;
+    for (var y = 0; y < cy; y++){
+      if (String(at(cfg, 0, y)) === name) return y;
+    }
+    return -1;
+  }
+
+  function swapEquip(rt){
+    var abi = num(gv(rt, '玩家背包亚比唯一性序号'));
+    var id  = num(gv(rt, '选中装备编号'));
+    if (!abi || !id) return;
+
+    var eq   = arrInst(rt, '已鉴定装备数组');
+    var data = arrInst(rt, '亚比数据');
+    var cfg  = arrInst(rt, '亚比装备信息列表');
+    if (!eq || !data) return;
+
+    /* 这件已经装在谁身上（含自己），交给游戏原本的逻辑处理，别乱动 */
+    if (num(at(eq, 8, id)) !== 0) return;
+
+    var name = String(gv(rt, '选中装备') || at(eq, 0, id) || '');
+    if (!name) return;
+
+    /* 先按游戏自己的校验口径确认这件真的能穿给当前亚比：
+       - 配置行存在
+       - 穿戴类别能定位到槽位
+       - 穿戴限制为空 / 通用 / 就是这个亚比
+       否则游戏会弹提示什么都不做，我们别把旧装备摘掉。 */
+    var slot = 0;
+    if (cfg){
+      var row = configRow(cfg, name);
+      if (row < 0) return;
+      slot = slotOf(at(cfg, 8, row));
+      var limit = String(at(cfg, 12, row) == null ? '' : at(cfg, 12, row));
+      var abiName = String(at(data, 0, abi) == null ? '' : at(data, 0, abi));
+      if (limit && limit !== '0' && limit !== '通用' && limit !== abiName) return;
+    }
+    if (!slot) slot = slotOf(name);
+    if (!slot) return;
+
+    var old = num(at(data, slot, abi));
+    if (!old || old === id) return;      /* 槽位空着 / 穿的就是这件，不处理 */
+
+    eq.set(8, old, 0, 0);                /* 旧装备退回背包（归属清零） */
+    data.set(slot, abi, 0, 0);           /* 先把槽位腾空，后面的穿戴校验才会通过 */
+  }
+
+  function swapTrait(rt){
+    var abi = num(gv(rt, '玩家背包亚比唯一性序号'));
+    var sel = num(gv(rt, '已选中特性编号'));
+    if (!abi || !sel) return;
+
+    var traits = arrInst(rt, '特性背包数组');
+    var data   = arrInst(rt, '亚比数据');
+    if (!traits || !data) return;
+
+    /* 选中的特性必须还在背包里（归属 0），否则游戏本来就不会穿 */
+    if (num(at(traits, 2, sel)) !== 0) return;
+
+    var cur = at(data, 9, abi);
+    var curName = String(cur == null ? '' : cur);
+    if (!curName || curName === '无') return;   /* 身上没特性，正常流程 */
+
+    /* 找到当前这只亚比占用的那行特性；找不到就不动，避免把特性弄丢 */
+    var cy = traits.cy || 0, found = false;
+    for (var y = 0; y < cy; y++){
+      if (num(at(traits, 2, y)) === abi){ traits.set(2, y, 0, 0); found = true; break; }
+    }
+    if (found) data.set(9, abi, 0, '无');
+  }
+
+  /* 按钮点击是引擎 trigger(OnClicked) 触发的：包一层 runtime.trigger，
+     在它把事件跑起来之前先摘旧装备/旧特性。条件函数引用按引擎加载时捕获的那个比，
+     不能改 prototype 上的方法（那样对不上 triggers 表）。 */
+  function install(rt){
+    if (!rt || rt.__tqSwapTrig || typeof rt.trigger !== 'function') return false;
+    var cnd = null;
+    try { cnd = window.drama.plugins_.xfButton.prototype.cnds.OnClicked; } catch (e) {}
+    if (!cnd){
+      try {
+        var bt = typeOf(rt, '穿戴按钮');
+        cnd = bt && bt.plugin && bt.plugin.cnds && bt.plugin.cnds.OnClicked;
+      } catch (e2) {}
+    }
+    if (!cnd) return false;
+
+    rt.__tqSwapTrig = true;
+    var orig = rt.trigger;
+    rt.trigger = function(c, inst){
+      if (c === cnd && inst && inst.type){
+        try {
+          var n = inst.type.name;
+          if (n === '穿戴按钮') swapEquip(rt);
+          else if (n === '穿戴按钮_特性') swapTrait(rt);
+        } catch (e) { warnOnce('equip-swap', e); }
+      }
+      return orig.apply(this, arguments);
+    };
+    return true;
+  }
+
+  if (!install(R())){
+    var timer = setInterval(function(){
+      if (install(R())) clearInterval(timer);
+    }, 200);
+  }
+})();
+
