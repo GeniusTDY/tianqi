@@ -438,7 +438,7 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
      与对战待机保持一致（尺寸再按图标实测值拉齐）。
    【做法】原图标保留在最上层，只把透明度设 0（visible=false 会失去点击命中），
    新立绘插到图标下面一层，既不挡点击，又能播放与战斗相同的待机动画。
-   双 BOSS 层（5/10/15/20/25/30）：保持两只原本的连线方向，以右侧那只
+   双 BOSS 层（5/10/15/20/25/30，以及 31~40 里的 35/40）：保持两只原本的连线方向，以右侧那只
    （原 x=343）为基准不动，左侧那只沿这条中心连线后移，使中心距 = 原始中心距 + 30px；
    每 250ms 按原始锚点重算并写回，游戏把位置重置回原始位置时会被立刻重新摆好。 */
 (function(){
@@ -545,15 +545,7 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     if (old && !old.isDestroyed) { try { r.DestroyInstance(old); } catch (e) {} }
     o.__tqSprite = null;
     o.__tqName   = '';
-    /* 换层/换 BOSS 时，游戏会把图标重新放到该层的原始位置。
-       如果位置被游戏改过（和上次写回的值差超过 1px），就以游戏的新位置为锚点；
-       没改过则继续用原锚点（先减掉我们上一轮的位移，避免把位移当原始位置）。
-       否则后面 31~40 层的双 BOSS 会被强行拉回上一层的位置，间距全错。 */
-    var wx = (o.__tqOx || 0) + (o.__tqDx || 0);
-    var wy = (o.__tqOy || 0) + (o.__tqDy || 0);
-    if (o.__tqOx === undefined || Math.abs(o.x - wx) > 1 || Math.abs(o.y - wy) > 1) {
-      o.__tqOx = o.x; o.__tqOy = o.y;
-    }
+    if (!r.__tqHooked) { o.__tqOx = o.x; o.__tqOy = o.y; }  // 未拦截时退回按当前位置记录
     o.__tqPlaced = false;                // 位移缓存失效，下一轮重算
     o.__tqDx = 0; o.__tqDy = 0;
 
@@ -620,23 +612,38 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
   }
   function space(){
     var r = R(); if (!r) return;
+    /* 30 层之前只有 5/10/15/20/25/30 这 6 个双 BOSS 层；
+       31~40 层里新增的双 BOSS 层是 35、40，单独补上处理。 */
+    var fl = 0;
+    try {
+      var fv = r.varsByName && r.varsByName['天启之塔层数指针'];
+      fl = fv ? parseInt(String(fv.data), 10) : 0;
+      if (isNaN(fl)) fl = 0;
+    } catch (e0) { fl = 0; }
+    var late = (fl === 35 || fl === 40);
     var list = [], seen = {};
     var t = iconType(r); if (!t || !t.instances) return;
     for (var j = 0; j < t.instances.length; j++) {
       var o = t.instances[j];
-      if (!o || o.isDestroyed || o.__tqOx === undefined || !o.cur_animation || !o.cur_animation.name) continue;
-      /* 没有 XX_2 立绘（后面 31~40 层的 BOSS 可能没有）时，用图标本身参与间距，
-         否则这只会被过滤掉、双 BOSS 只剩一只，间距就不处理了。 */
-      var s = o.__tqSprite;
-      if (!s || s.isDestroyed || s.layer !== o.layer) s = o;
-      /* 去重键带上动画名：同位置的两只“不同 BOSS”必须都保留；
-         只有同位置、同动画的重复实例才合并。 */
-      var k = Math.round(o.__tqOx) + '_' + Math.round(o.__tqOy) + '_' + o.cur_animation.name;
-      if (seen[k]) continue;
-      seen[k] = 1;
-      list.push({ icon: o, sp: s });
+      var s = o && o.__tqSprite;
+      if (late) {
+        /* 35/40 层可能没有 XX_2 立绘，也可能两只被放在同一点：
+           用图标本身参与间距，并按“位置+动画名”去重，别把第二只丢掉。 */
+        if (!o || o.isDestroyed || o.__tqOx === undefined || !o.cur_animation || !o.cur_animation.name) continue;
+        if (!s || s.isDestroyed || s.layer !== o.layer) s = o;
+        var kl = Math.round(o.__tqOx) + '_' + Math.round(o.__tqOy) + '_' + o.cur_animation.name;
+        if (seen[kl]) continue;
+        seen[kl] = 1;
+        list.push({ icon: o, sp: s });
+      } else {
+        if (!o || !s || s.isDestroyed || s.layer !== o.layer || o.__tqOx === undefined) continue;
+        var k = Math.round(o.__tqOx) + '_' + Math.round(o.__tqOy);
+        if (seen[k]) continue;          // 同一原始位置的重复实例只算一只
+        seen[k] = 1;
+        list.push({ icon: o, sp: s });
+      }
     }
-    if (list.length < 2) return;        // 只有双 BOSS 层（5~30 以及后加的 35/40）才处理
+    if (list.length < 2) return;        // 双 BOSS 层才处理
     list.sort(function (p, q) { return (p.icon.__tqOx || 0) - (q.icon.__tqOx || 0); });
 
     var A = list[0], B = list[1];       // A = 原位置靠左，B = 靠右（基准）
@@ -653,19 +660,14 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
 
       var dx = oax - obx, dy = oay - oby;
       var d0 = Math.sqrt(dx * dx + dy * dy);
-      /* 基础多让 30px；后面双 BOSS 层的立绘更大，按立绘宽度等比例加，
-         否则 300px 的旧基准放到更大的 BOSS 上还是会挤在一起。上限 60px。 */
-      var wmax = Math.max(A.sp.width || 0, B.sp.width || 0) || 300;
-      var extra = 30 * Math.max(1, Math.min(2, wmax / 300));
-
-      if (d0 < 1) {
-        /* 两只被游戏放在同一点（31~40 层会出现）：没有方向可沿用，直接左右分开 */
-        A.icon.__tqDx = -extra / 2; A.icon.__tqDy = 0;
-        B.icon.__tqDx =  extra / 2; B.icon.__tqDy = 0;
+      if (late && d0 < 1) {
+        /* 35/40 层两只叠在同一点：没有连线方向，直接左右各让 15px（合计 30px） */
+        A.icon.__tqDx = -15; A.icon.__tqDy = 0;
+        B.icon.__tqDx =  15; B.icon.__tqDy = 0;
       } else {
-        var k  = (d0 + extra) / d0;     // 中心距 +extra，方向不变
-        A.icon.__tqDx = dx * (k - 1); A.icon.__tqDy = dy * (k - 1);
-        B.icon.__tqDx = 0;            B.icon.__tqDy = 0;
+        var kk = (d0 + 30) / Math.max(d0, 1e-6);   // 中心距 +30px，方向不变
+        A.icon.__tqDx = dx * (kk - 1); A.icon.__tqDy = dy * (kk - 1);
+        B.icon.__tqDx = 0;             B.icon.__tqDy = 0;
       }
       A.icon.__tqPlaced = true;     B.icon.__tqPlaced = true;
     }
