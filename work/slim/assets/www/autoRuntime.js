@@ -1925,6 +1925,7 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
   var WIN = '天启之塔兑换商店';
   var NAME = '天启之塔商品名';
   var LIMIT = '天启之塔商品限购次数';
+  var BTN = '天启之塔商店兑换';
   var IW = 1257, IH = 717;                 /* 背景图原始尺寸 */
 
   /* 背景图坐标系里的格子：9 个右侧格子（3 列 x 3 行）+ 4 个底部格子，
@@ -1936,36 +1937,52 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
                 { t: [530, 555], b: [652, 683] }];
   var ROWS_B = [{ t: [447, 471], b: [569, 599] }];
 
-  var CELLS = [];                          /* {cx, top:[y0,y1], bot:[y0,y1]} */
+  /* 「兑换」按钮定位用的像素（同样在背景图 1257x717 坐标系里量）：
+     CARD_* = 商品卡内边框（描边内侧）的 x；BAND_* = 限购底板顶边的 y
+     （本地引擎把窗口按 1100x627 渲染后逐像素读出来的，误差 ±1） */
+  var CARD_R = [880, 1054, 1227];
+  var CARD_B = [186, 361, 535, 708];
+  var BAND_R = [313, 482, 653];
+  var BAND_B = 568;
+
+  /* 目标边距（游戏 1200x700 设计坐标）：右边距 6px、下边距 1.5px。
+     按钮实例实测 50x26；图片里可见图案（亮色部分）到中心的距离约
+     0.39 * 宽 / 0.442 * 高，外侧那几个像素是几乎看不见的深红描边，不算。 */
+  var MAR_R = 6, MAR_B = 1.5, INK_RK = 0.39, INK_BK = 0.442;
+
+  var CELLS = [];                          /* {cx, top:[y0,y1], bot:[y0,y1], right, band} */
   (function(){
     var i, j;
     for (j = 0; j < ROWS_R.length; j++)
       for (i = 0; i < COLS_R.length; i++)
         CELLS.push({ cx: (COLS_R[i][0] + COLS_R[i][1]) / 2,
-                     top: ROWS_R[j].t, bot: ROWS_R[j].b });
+                     top: ROWS_R[j].t, bot: ROWS_R[j].b,
+                     right: CARD_R[i], band: BAND_R[j] });
     for (j = 0; j < ROWS_B.length; j++)
       for (i = 0; i < COLS_B.length; i++)
         CELLS.push({ cx: (COLS_B[i][0] + COLS_B[i][1]) / 2,
-                     top: ROWS_B[j].t, bot: ROWS_B[j].b });
+                     top: ROWS_B[j].t, bot: ROWS_B[j].b,
+                     right: CARD_B[i], band: BAND_B });
   })();
 
   var warnOnce = window.__TQ_WARN__ || function(){};
   function fin(v){ return typeof v === 'number' && isFinite(v); }
   function R(){ return window.xfruntime; }
 
-  var TY = { r: null, win: null, name: null, lim: null };
+  var TY = { r: null, win: null, name: null, lim: null, btn: null };
   function types(r){
     /* 引擎建运行时是分步的：xfruntime 先出现、types_by_index 后填。
        若第一次查的时候类型还没建好，缓存下来就会永远 null、整段逻辑不执行
        （本地引擎复现过：run() 一直提前 return）。缺一个就重查。 */
-    if (TY.r !== r || !TY.win || !TY.name || !TY.lim){
-      TY.r = r; TY.win = TY.name = TY.lim = null;
+    if (TY.r !== r || !TY.win || !TY.name || !TY.lim || !TY.btn){
+      TY.r = r; TY.win = TY.name = TY.lim = TY.btn = null;
       var L = r.types_by_index || [];
       for (var i = 0; i < L.length; i++){
         var t = L[i]; if (!t) continue;
         if (t.name === WIN) TY.win = t;
         else if (t.name === NAME) TY.name = t;
         else if (t.name === LIMIT) TY.lim = t;
+        else if (t.name === BTN) TY.btn = t;
       }
     }
     return TY;
@@ -2076,7 +2093,9 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     for (j = 0; j < CELLS.length; j++){
       cells.push({ cx: left + CELLS[j].cx * kx,
                    topCy: top0 + (CELLS[j].top[0] + CELLS[j].top[1]) / 2 * ky,
-                   botCy: top0 + (CELLS[j].bot[0] + CELLS[j].bot[1]) / 2 * ky });
+                   botCy: top0 + (CELLS[j].bot[0] + CELLS[j].bot[1]) / 2 * ky,
+                   right: left + CELLS[j].right * kx,
+                   bandTop: top0 + CELLS[j].band * ky });
     }
     var lists = [[T.name, true], [T.lim, false]];
     for (var n = 0; n < lists.length; n++){
@@ -2087,6 +2106,32 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
         if (!o || o.isDestroyed || o.visible === false || o.layer !== win.layer) continue;
         if (o.x < left - 20 || o.x > left + win.width + 20) continue;
         try { center(o, cells, lists[n][1]); } catch (e) { warnOnce('towershop', e); }
+      }
+    }
+
+    /* 「兑换」按钮：统一成“右边距 6px、下边距 1.5px”。
+       按钮和商品卡不是同一套间距（代码按 150 一格摆，卡片实际 152/148.5），
+       所以逐格按“离哪个格子最近”认领，再贴到该卡片的边距上。 */
+    var btns = T.btn && T.btn.instances;
+    if (btns){
+      for (var q = 0; q < btns.length; q++){
+        var b = btns[q];
+        if (!b || b.isDestroyed || b.visible === false || b.layer !== win.layer) continue;
+        var best = null, bd = 1e9;
+        for (j = 0; j < cells.length; j++){
+          var dx = b.x - cells[j].cx, dy = b.y - cells[j].botCy;
+          var d = dx * dx + dy * dy;
+          if (d < bd){ bd = d; best = cells[j]; }
+        }
+        if (!best || bd > 120 * 120) continue;
+        var hx2 = (typeof b.hotspotX === 'number') ? b.hotspotX : 0.5;
+        var hy2 = (typeof b.hotspotY === 'number') ? b.hotspotY : 0.5;
+        var nx2 = best.right - MAR_R - (INK_RK + 0.5 - hx2) * b.width;
+        var ny2 = best.bandTop - MAR_B - (INK_BK + 0.5 - hy2) * b.height;
+        if (!fin(nx2) || !fin(ny2)) continue;
+        if (Math.abs(b.x - nx2) > 0.2 || Math.abs(b.y - ny2) > 0.2){
+          b.x = nx2; b.y = ny2; b.bbox_changed = true;
+        }
       }
     }
   }
