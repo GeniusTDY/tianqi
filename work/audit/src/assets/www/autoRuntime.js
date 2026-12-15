@@ -11,6 +11,17 @@
     console.log('AI版已就绪');
 })();
 
+/* 统一的失败日志：以前的空 catch 会让“功能静默消失”完全查不到原因。
+   每个 tag 只打一次，避免每帧刷屏。 */
+window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
+  var seen = {};
+  return function(tag, e){
+    if (seen[tag]) return;
+    seen[tag] = 1;
+    try { console.warn('[TQ] ' + tag + ' 失败:', e && (e.message || e)); } catch (e2) {}
+  };
+})();
+
 /* 数字输入框只接收数字。
    引擎把 keyboardType=NUMBER 的输入框渲染成 <input type="tel">，安卓输入法切到
    全键盘后仍能输入字母/汉字，这里在 DOM 层拦截（含粘贴）。可重复执行。 */
@@ -51,8 +62,12 @@
     e.preventDefault();
     var txt = (cd.getData('text') || '').replace(/[^0-9]/g, '');
     var s = el.selectionStart, en = el.selectionEnd, v = el.value;
-    el.value = v.slice(0, s) + txt + v.slice(en);
-    try { el.setSelectionRange(s + txt.length, s + txt.length); } catch (err) {}
+    if (typeof s !== 'number' || typeof en !== 'number'){
+      el.value = txt;                       /* type=number 没有 selectionStart，直接替换 */
+    } else {
+      el.value = v.slice(0, s) + txt + v.slice(en);
+      try { el.setSelectionRange(s + txt.length, s + txt.length); } catch (err) {}
+    }
     try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch (err2) {}
   }, true);
 })();
@@ -65,6 +80,7 @@
 (function(){
   var TYPE_NAME = '天启之塔层数输入框';
   var VAR_NAME = '天启之塔最高纪录';
+  var warnOnce = window.__TQ_WARN__ || function(){};
 
   function getVal(){
     try {
@@ -117,22 +133,27 @@
     } catch (e) {}
   }
 
+  /* 类型只查一次：每 200ms 全表扫 2,600+ 类型没有意义 */
+  var SCAN = { r: null, t: null };
   function scan(){
     try {
       var rt = window.xfruntime;
       if (!rt) return;
-      var list = rt.types_by_index || rt.types;
-      if (!list || !list.length) return;
-      var ts = window.__TQ_DLG_TS || 0;
-      for (var i = 0; i < list.length; i++) {
-        var t = list[i];
-        if (!t || t.name !== TYPE_NAME || !t.instances) continue;
-        for (var j = 0; j < t.instances.length; j++) {
-          var o = t.instances[j];
-          if (o && !o.isDestroyed) fill(o, ts);
+      if (SCAN.r !== rt) { SCAN.r = rt; SCAN.t = null; }
+      if (!SCAN.t) {
+        var list = rt.types_by_index || [];
+        for (var i = 0; i < list.length; i++) {
+          if (list[i] && list[i].name === TYPE_NAME) { SCAN.t = list[i]; break; }
         }
       }
-    } catch (e) {}
+      var t = SCAN.t;
+      if (!t || !t.instances) return;
+      var ts = window.__TQ_DLG_TS || 0;
+      for (var j = 0; j < t.instances.length; j++) {
+        var o = t.instances[j];
+        if (o && !o.isDestroyed) fill(o, ts);
+      }
+    } catch (e) { warnOnce('prefill-scan', e); }
   }
 
   function install(){
@@ -146,8 +167,14 @@
         var inst = orig.apply(this, arguments);
         try {
           var t = (inst && inst.type) || arguments[0];
-          if (t && t.name === TYPE_NAME) fill(inst, window.__TQ_DLG_TS || 0);
-        } catch (e) {}
+          if (t && t.name === TYPE_NAME) {
+            /* 引擎池化复用同一个 JS 对象：上一轮的 done/vis 会残留，
+               只靠“隐藏->可见”的转换判断不出来（销毁后重建时一开始就是可见）。
+               新实例必须把状态清空，否则从第二次打开起永远不填。 */
+            inst.__tqFill = { done: false, ts: 0, vis: false, wrote: '' };
+            fill(inst, window.__TQ_DLG_TS || 0);
+          }
+        } catch (e) { warnOnce('prefill', e); }
         return inst;
       };
       return true;
@@ -173,19 +200,52 @@
 
   var LAYOUT = '天启之塔';
   var TYPE = '天启之塔进入下一层';
+  var DLG = '天启之塔选择层数';
   var last = 0;
+  var warned = {};
+  function warnOnce(tag, e){
+    if (warned[tag]) return;
+    warned[tag] = 1;
+    try { console.warn('[TQ] ' + tag + ' 失败:', e && (e.message || e)); } catch (e2) {}
+  }
 
-  function hitDoor(rt, px, py){
+  function typeByName(rt, n){
+    var ts = rt.types_by_index || [];
+    for (var i = 0; i < ts.length; i++) if (ts[i] && ts[i].name === n) return ts[i];
+    return null;
+  }
+  /* 弹窗已开就不要再开第二套（本脚本是绕过游戏点击直接调函数的，没有游戏自己的防重逻辑） */
+  function dlgOpen(rt){
+    var t = typeByName(rt, DLG);
+    if (!t || !t.instances) return false;
+    for (var i = 0; i < t.instances.length; i++){
+      var o = t.instances[i];
+      if (o && !o.isDestroyed && o.visible !== false) return true;
+    }
+    return false;
+  }
+  function hitDoor(rt, gx, gy){
     var lay = rt.running_layout;
     if (!lay || !lay.layers) return false;
     for (var k = lay.layers.length - 1; k >= 0; k--){
       var l = lay.layers[k];
-      if (!l || !l.visible || typeof l.getFirstTouch !== 'function') continue;
-      var o = l.getFirstTouch(px, py);
+      if (!l || l.visible === false || l.visible === 0 || typeof l.getFirstTouch !== 'function') continue;
+      var o = l.getFirstTouch(gx, gy);
       if (!o) continue;
       return !!(o.type && o.type.name === TYPE);
     }
     return false;
+  }
+  /* 屏幕坐标 -> 布局坐标：必须和引擎自己的换算一致（含 dpr / aspect_scale / 黑边）。
+     引擎实现见 app.js 的 xf.pageToGlobal；旧代码直接拿 CSS 像素去命中，缩放的手机上必然点偏。 */
+  function toGlobal(c, px, py){
+    try {
+      if (window.xf && typeof window.xf.pageToGlobal === 'function') return window.xf.pageToGlobal(px, py);
+    } catch (e) { warnOnce('pageToGlobal', e); }
+    var rt = window.xfruntime;
+    var vr = rt.running_layout.calculateViewRect();
+    var k = (rt.devicePixelRatio || 1) / (rt.aspect_scale || 1);
+    return { x: (px - c.offsetLeft) * k + vr.left, y: (py - c.offsetTop) * k + vr.top };
   }
 
   function onDown(ev){
@@ -193,22 +253,24 @@
       var rt = window.xfruntime;
       if (!rt || !rt.running_layout || rt.running_layout.name !== LAYOUT) return;
       if (typeof window.c2_callFunction !== 'function') return;
+      var c = rt.canvas;
+      if (!c || ev.target !== c) return;                     // 只处理点在画布上的事件，别拦输入框/弹窗
+      if (ev.type === 'mousedown' && ev.button !== 0) return;
       if (window.xf && xf.MessageBox && xf.MessageBox.isMessageBoxShow && xf.MessageBox.isMessageBoxShow()) return;
+      if (dlgOpen(rt)) return;                                // 已经开着就不再重复打开
       var now = Date.now();
       if (now - last < 500) return;
-      var c = rt.canvas;
-      if (!c) return;
       var t = ev.changedTouches && ev.changedTouches[0];
-      var px = (t ? t.pageX : ev.pageX) - c.offsetLeft;
-      var py = (t ? t.pageY : ev.pageY) - c.offsetTop;
-      if (!(px >= 0 && py >= 0 && px <= c.clientWidth && py <= c.clientHeight)) return;
-      if (!hitDoor(rt, px, py)) return;
+      var g = toGlobal(c, t ? t.pageX : ev.pageX, t ? t.pageY : ev.pageY);
+      if (!g || !isFinite(g.x) || !isFinite(g.y)) return;
+      if (g.x < 0 || g.y < 0 || g.x > rt.running_layout.width || g.y > rt.running_layout.height) return;
+      if (!hitDoor(rt, g.x, g.y)) return;
       last = now;
       if (ev.cancelable) ev.preventDefault();
       ev.stopPropagation();
       window.__TQ_DLG_TS = Date.now();
       window.c2_callFunction('功能界面创建', ['天启之塔层数选择']);
-    } catch (e) {}
+    } catch (e) { warnOnce('door', e); }
   }
 
   document.addEventListener('touchstart', onDown, true);
@@ -234,15 +296,32 @@
   var PCT  = '\u52a0\u8f7d\u754c\u9762\u767e\u5206\u53f7';
   var HINT = '\u52a0\u8f7d\u63d0\u793a';
 
+  /* 类型只查一次，之后每轮只遍历这几个类型的实例 */
+  var T = { r: null, name: null, num: null, pct: null, hint: null };
+  function types(){
+    var rt = window.xfruntime;
+    if (!rt) return null;
+    if (T.r !== rt) {
+      T.r = rt; T.name = T.num = T.pct = T.hint = null;
+      var ts = rt.types_by_index || [];
+      for (var i = 0; i < ts.length; i++) {
+        var t = ts[i]; if (!t) continue;
+        if (t.name === NAME) T.name = t;
+        else if (t.name === NUM) T.num = t;
+        else if (t.name === PCT) T.pct = t;
+        else if (t.name === HINT) T.hint = t;
+      }
+    }
+    return T;
+  }
+
   function hintY(){
     try{
-      var rt = window.xfruntime, ts = rt.types_by_index || [];
-      for(var i=0;i<ts.length;i++){
-        var t=ts[i];
-        if(t && t.name===HINT && t.instances && t.instances.length){
-          for(var j=0;j<t.instances.length;j++){
-            if(t.instances[j] && !t.instances[j].isDestroyed && t.instances[j].visible !== false) return t.instances[j].y;
-          }
+      var C = types(), t = C && C.hint;
+      if (t && t.instances) {
+        for (var j = 0; j < t.instances.length; j++) {
+          var o = t.instances[j];
+          if (o && !o.isDestroyed && o.visible !== false) return o.y;
         }
       }
     }catch(e){}
@@ -283,17 +362,20 @@
   }
 
   function sweep(){
-    var rt = window.xfruntime;
-    if(!rt) return;
-    var typs = rt.types_by_index || [];
-    for(var k=0;k<typs.length;k++){
-      var t = typs[k];
-      if(!t || (t.name!==NAME && t.name!==NUM && t.name!==PCT) || !t.instances) continue;
-      for(var j=0;j<t.instances.length;j++) apply(t.instances[j]);
+    var C = types();
+    if (!C) return;
+    var list = [C.name, C.num, C.pct];
+    for (var k = 0; k < list.length; k++) {
+      var t = list[k];
+      if (!t || !t.instances) continue;
+      for (var j = 0; j < t.instances.length; j++) apply(t.instances[j]);
     }
   }
 
-  setInterval(function(){ if(install()) sweep(); }, 30);
+  /* 加载界面的对象是“布局预置实例”，引擎用 createInstanceFromInit 创建，
+     不会经过被包装的 createInstance；所以不能只在安装成功时扫一次，
+     必须持续 sweep（只遍历 3 个类型，成本可忽略）。 */
+  setInterval(function(){ install(); sweep(); }, 200);
 })();
 
 /* 天启之塔地图 BOSS 待机动画 v5
@@ -302,8 +384,9 @@
      每层只有 1 帧，动画名 = BOSS 名，所以地图上永远静止。
    - 战斗里的 BOSS 立绘是按 BOSS名+"_2" 取类型（战斗系统事件：
      BOSS信息数组.At(0,指针) + "_2"），并播放「站立」动画。
-   - 1823 那一帧与「XX_2 / 站立」的第 1 帧是同一张图（尺寸 275x228 vs 279x229 等），
-     所以用 XX_2 的「站立」替换即可与对战待机完全一致。
+   - 1823 那一帧与「XX_2 / 站立」的第 1 帧是同一套美术（资源文件其实不同，
+     尺寸也略有差异，如 275x228 vs 279x229），所以用 XX_2 的「站立」替换即可
+     与对战待机保持一致（尺寸再按图标实测值拉齐）。
    【做法】原图标保留在最上层，只把透明度设 0（visible=false 会失去点击命中），
    新立绘插到图标下面一层，既不挡点击，又能播放与战斗相同的待机动画。
    双 BOSS 层（5/10/15/20/25/30）：保持两只原本的连线方向，以右侧那只
@@ -342,11 +425,25 @@
       return inst;
     };
   }
-  function typeByName(n){
-    var r = R(); if (!r || !r.types_by_index) return null;
-    var ts = r.types_by_index;
-    for (var i = 0; i < ts.length; i++) if (ts[i] && ts[i].name === n) return ts[i];
-    return null;
+  /* 类型缓存：以前 swap/space/revive 每帧各扫一遍 2,600+ 个类型，纯浪费 */
+  var TY = { r: null, icon: null, map: {} };
+  function iconType(r){
+    if (!r) return null;
+    if (TY.r !== r) { TY.r = r; TY.icon = null; TY.map = {}; }
+    if (!TY.icon) {
+      var ts = r.types_by_index || [];
+      for (var i = 0; i < ts.length; i++) if (ts[i] && ts[i].name === ICON) { TY.icon = ts[i]; break; }
+    }
+    return TY.icon;
+  }
+  function typeByName(r, n){
+    if (!r) return null;
+    if (TY.r !== r) iconType(r);
+    if (Object.prototype.hasOwnProperty.call(TY.map, n)) return TY.map[n];
+    var ts = r.types_by_index || [], t = null;
+    for (var i = 0; i < ts.length; i++) if (ts[i] && ts[i].name === n) { t = ts[i]; break; }
+    TY.map[n] = t;
+    return t;
   }
   /* 取类型的「站立」动画（运行时动画对象，按类型缓存） */
   function standAnim(type){
@@ -428,32 +525,29 @@
   }
   function swap(){
     var r = R(); if (!r) return;
-    var ts = r.types_by_index || [];
-    for (var i = 0; i < ts.length; i++) {
-      var t = ts[i];
-      if (!t || t.name !== ICON || !t.instances) continue;
-      for (var j = 0; j < t.instances.length; j++) {
-        var o = t.instances[j];
-        if (!o || o.isDestroyed) continue;
-        var a = o.cur_animation; if (!a) continue;
-        var nm = a.name || ''; if (!nm) continue;
-
-        var s = o.__tqSprite;
-        var ok = s && !s.isDestroyed && s.layer === o.layer && o.__tqName === nm;
-        if (ok) continue;                 // 立绘有效，什么都不做
-
-        var target = typeByName(nm + '_2');
-        if (!target) continue;
-        makeSprite(r, o, nm, target);
-      }
+    var t = iconType(r); if (!t || !t.instances) return;
+    for (var j = 0; j < t.instances.length; j++) {
+      var o = t.instances[j];
+      if (!o || o.isDestroyed) continue;
+      var a = o.cur_animation;
+      var nm = (a && a.name) || '';
+      if (!nm) { if (o.opacity !== 1) o.opacity = 1; continue; }   // 没动画就退回原图标，不能让它整只消失
+      var s = o.__tqSprite;
+      var ok = s && !s.isDestroyed && s.layer === o.layer && o.__tqName === nm;
+      if (ok) continue;                 // 立绘有效，什么都不做
+      var target = typeByName(r, nm + '_2');
+      if (!target) { if (o.opacity !== 1) o.opacity = 1; continue; }
+      makeSprite(r, o, nm, target);
     }
   }
 
   /* 双 BOSS 间距（每 250ms 按原始锚点重算并写回，游戏重置位置也会被立刻纠正）
      以右侧那只（原 x=343）为基准不动；左侧那只沿两只原始中心的连线后移，
      使中心距 = 原始中心距 + 30px。 */
-  function hedge(o){          // 边缘与中心
-    var x = o.x || 0, y = o.y || 0, w = o.width || 0, h = o.height || 0;
+  function hedge(o, x, y){          // 边缘与中心（x/y 用原始锚点，避免被当前位移污染）
+    x = (typeof x === 'number') ? x : (o.x || 0);
+    y = (typeof y === 'number') ? y : (o.y || 0);
+    var w = o.width || 0, h = o.height || 0;
     var hx = (typeof o.hotspotX === 'number') ? o.hotspotX
            : (o.curFrame && typeof o.curFrame.hotspotX === 'number' ? o.curFrame.hotspotX : 0.5);
     var hy = (typeof o.hotspotY === 'number') ? o.hotspotY
@@ -462,26 +556,23 @@
              cy: y + (0.5 - hy) * h, h: h, hy: hy };
   }
   function place(p, x, y){
-    p.icon.x = x; p.icon.y = y; p.icon.bbox_changed = true;
+    if (p.icon.x !== x) { p.icon.x = x; p.icon.bbox_changed = true; }
+    if (p.icon.y !== y) { p.icon.y = y; p.icon.bbox_changed = true; }
     if (p.sp.x !== x) { p.sp.x = x; p.sp.bbox_changed = true; }
     if (p.sp.y !== y) { p.sp.y = y; p.sp.bbox_changed = true; }
   }
   function space(){
     var r = R(); if (!r) return;
     var list = [], seen = {};
-    var ts = r.types_by_index || [];
-    for (var i = 0; i < ts.length; i++) {
-      var t = ts[i];
-      if (!t || t.name !== ICON || !t.instances) continue;
-      for (var j = 0; j < t.instances.length; j++) {
-        var o = t.instances[j];
-        var s = o && o.__tqSprite;
-        if (!o || !s || s.isDestroyed || s.layer !== o.layer || o.__tqOx === undefined) continue;
-        var k = Math.round(o.__tqOx) + '_' + Math.round(o.__tqOy);
-        if (seen[k]) continue;          // 同一原始位置的重复实例只算一只
-        seen[k] = 1;
-        list.push({ icon: o, sp: s });
-      }
+    var t = iconType(r); if (!t || !t.instances) return;
+    for (var j = 0; j < t.instances.length; j++) {
+      var o = t.instances[j];
+      var s = o && o.__tqSprite;
+      if (!o || !s || s.isDestroyed || s.layer !== o.layer || o.__tqOx === undefined) continue;
+      var k = Math.round(o.__tqOx) + '_' + Math.round(o.__tqOy);
+      if (seen[k]) continue;          // 同一原始位置的重复实例只算一只
+      seen[k] = 1;
+      list.push({ icon: o, sp: s });
     }
     if (list.length < 2) return;        // 只有双 BOSS 层（5/10/15/20/25/30）才处理
     list.sort(function (p, q) { return (p.icon.__tqOx || 0) - (q.icon.__tqOx || 0); });
@@ -491,7 +582,8 @@
     /* 位移只算一次并缓存：hotspot 会随动画帧变化（每帧热区不同），
        若每轮都用当前 hotspot 重算锚点，BOSS 会随待机动画左右抖动。 */
     if (!A.icon.__tqPlaced || !B.icon.__tqPlaced) {
-      var ea = hedge(A.sp), eb = hedge(B.sp);
+      var ea = hedge(A.icon, A.icon.__tqOx, A.icon.__tqOy);
+      var eb = hedge(B.icon, B.icon.__tqOx, B.icon.__tqOy);
       var oax = A.icon.__tqOx + (0.5 - ea.hx) * ea.w;     // 原始中心
       var oay = A.icon.__tqOy + (0.5 - ea.hy) * ea.h;
       var obx = B.icon.__tqOx + (0.5 - eb.hx) * eb.w;
@@ -514,15 +606,11 @@
   /* 看门狗：万一动画被停掉（切换场景、事件重置等），自动重新播放 */
   function revive(){
     var r = R(); if (!r) return;
-    var ts = r.types_by_index || [];
-    for (var i = 0; i < ts.length; i++) {
-      var t = ts[i];
-      if (!t || t.name !== ICON || !t.instances) continue;
-      for (var j = 0; j < t.instances.length; j++) {
-        var o = t.instances[j], s = o && o.__tqSprite;
-        if (!o || !s || s.isDestroyed) continue;
-        if (!s.animPlaying) play(s, s.type);
-      }
+    var t = iconType(r); if (!t || !t.instances) return;
+    for (var j = 0; j < t.instances.length; j++) {
+      var o = t.instances[j], s = o && o.__tqSprite;
+      if (!o || !s || s.isDestroyed) continue;
+      if (!s.animPlaying) play(s, s.type);
     }
   }
 
@@ -570,7 +658,7 @@
   var IPT = '天启之塔层数输入框';
   var GAP = 20, UP = 2;
   var cache = { r: null, btn: null, ipt: null };
-  var lastClone = null;
+  var warnOnce = window.__TQ_WARN__ || function(){};
 
   function R(){ return window.xfruntime; }
   function typeOf(r, n){
@@ -594,6 +682,12 @@
       if (o && !o.isDestroyed) out.push(o);
     }
     return out;
+  }
+  /* 同类型可能同时有隐藏/池化残留实例，取“可见的那个”更可靠 */
+  function pickLive(t){
+    var l = live(t);
+    for (var i = 0; i < l.length; i++) if (l[i].visible !== false) return l[i];
+    return l[0] || null;
   }
   function maxFloor(r){
     try {
@@ -657,14 +751,13 @@
       if (c === cnd && inst && inst.__tqNext) {
         var ip = null, old = null, ok = false;
         try {
-          var l = live(typeOf(r, IPT));
-          ip = l.length ? l[0] : null;
+          ip = pickLive(typeOf(r, IPT));
           if (ip) {
             old = ip.value; ok = true;
             var nv = nextVal(r, ip);
             writeIp(ip, String(nv.next));
           }
-        } catch (e) {}
+        } catch (e) { warnOnce('next-write', e); }
         var out;
         try { out = orig.apply(this, arguments); }          // 参数必须原样透传
         finally {
@@ -687,8 +780,19 @@
   var CLONES = [];                 // 我们建的副本，用于池化复用时清理标记
 
   function art(kind){
-    if (kind === 1) { if (!imgOK)   { imgOK   = new Image(); imgOK.src   = SRC_OK;   } return imgOK; }
-    if (!imgNext)   { imgNext = new Image(); imgNext.src = SRC_NEXT; }
+    if (kind === 1) {
+      if (!imgOK) {
+        imgOK = new Image();
+        imgOK.onerror = function(){ warnOnce('art-ok', '加载失败 ' + SRC_OK); };
+        imgOK.src = SRC_OK;
+      }
+      return imgOK;
+    }
+    if (!imgNext) {
+      imgNext = new Image();
+      imgNext.onerror = function(){ warnOnce('art-next', '加载失败 ' + SRC_NEXT); };
+      imgNext.src = SRC_NEXT;
+    }
     return imgNext;
   }
   function artsReady(){ return art(1).width > 0 && art(2).width > 0; }
@@ -703,7 +807,7 @@
   function ensureArt(ni, img){
     if (!ni || ni.isDestroyed) return;
     try { if (ni.btnImg && ni.btnImg.source === img) return; } catch (e) {}
-    applyArt(ni, img);
+    try { applyArt(ni, img); } catch (e) { warnOnce('apply-art', e); }
   }
   /* 副本与「确定」必须完全同几何：宽高、热区、缩放、角度都逐帧同步。
      热区是每帧各自的值（normal/hover/pressed 帧的热区可能不同），
@@ -764,7 +868,6 @@
         try { r.DestroyInstance(clones[k]); } catch (e) {}
       }
       CLONES.length = 0;
-      lastClone = null;
       return;
     }
     var clone = orig.__tqClone;
@@ -776,18 +879,21 @@
         try { r.DestroyInstance(clones[k2]); } catch (e) {}
       }
     }
-    if (orig.__tqLaid) { place(orig, clone); return; }
-    if (!live(typeOf(r, IPT)).length) return;     // 等输入框一起建好再摆
+    /* 输入框优先取可见实例（同类型可能有隐藏残留） */
+    var ip = pickLive(typeOf(r, IPT));
+    if (!ip) return;                              // 等输入框一起建好再摆
 
     var w  = orig.width || 94;
-    var cx = orig.x || 0;
     /* 以「输入框包围盒中心」为两个按钮的整体中轴，与输入框的垂直线严格重合 */
-    var ip = live(typeOf(r, IPT))[0] || null;
-    if (ip) {
-      var hx = (typeof ip.hotspotX === 'number') ? ip.hotspotX : 0.5;
-      var iw = ip.width || 0;
-      if (iw > 0) cx = (ip.x || 0) + (0.5 - hx) * iw;
-    }
+    var hx = (typeof ip.hotspotX === 'number') ? ip.hotspotX : 0.5;
+    var iw = ip.width || 0;
+    var cx = (iw > 0) ? ((ip.x || 0) + (0.5 - hx) * iw) : (orig.x || 0);
+
+    /* 输入框位置/宽度变了（重建、换分辨率）要重算，不能一直用第一次算出的坐标 */
+    if (orig.__tqLaid && Math.abs(cx - orig.__tqCX0) > 0.6) orig.__tqLaid = 0;
+    if (orig.__tqLaid) { place(orig, clone); return; }
+
+    orig.__tqCX0 = cx;
     orig.__tqX  = cx - (w + GAP) / 2;
     orig.__tqCX = cx + (w + GAP) / 2;
     orig.__tqY  = (orig.y || 0) - UP;
@@ -805,7 +911,6 @@
         if (orig.height) ni.height = orig.height;
       } catch (e) {}
       orig.__tqClone = ni;
-      lastClone = ni;
       CLONES.push(ni);
       ensureArt(ni, art(2));
     }
@@ -815,13 +920,30 @@
   function install(r){
     if (!r || r.__tqNextTick || typeof r.tick !== 'function') return false;
     r.__tqNextTick = true;
+    /* 池化复用会把上一轮的 __tqNext/__tqLaid 带回来；
+       新实例先清干净，避免把真按钮误当副本。 */
+    if (!r.__tqNextCI && typeof r.createInstance === 'function') {
+      r.__tqNextCI = true;
+      var ci = r.createInstance;
+      r.createInstance = function(){
+        var inst = ci.apply(this, arguments);
+        try {
+          if (inst && inst.type && inst.type.name === BTN) {
+            inst.__tqNext = 0; inst.__tqLaid = 0; inst.__tqClone = null;
+            inst.__tqX = undefined; inst.__tqY = undefined;
+            inst.__tqCX = undefined; inst.__tqCX0 = undefined;
+          }
+        } catch (e) { warnOnce('next-create', e); }
+        return inst;
+      };
+    }
     var orig = r.tick;
     r.tick = function () {
       var out = orig.apply(this, arguments);
-      try { run(); } catch (e) {}
+      try { run(); } catch (e) { warnOnce('next-run', e); }
       return out;
     };
-    return true;
+    return !!(r.__tqNextTick && r.__tqNextCI);
   }
   if (!install(R())) {
     var timer = setInterval(function () {
@@ -842,7 +964,8 @@
     '装备秘境兑换按钮': -2
   };
 
-  function R(){ return window.xfruntime; }
+  var R = function(){ return window.xfruntime; };
+  var warnOnce = window.__TQ_WARN__ || function(){};
 
   function fix(o){
     if (!o || o.isDestroyed || !o.type) return;
@@ -855,14 +978,25 @@
     }
   }
 
+  /* 类型只查一次，之后每帧只遍历这两个类型 */
+  var SHOP_T = { r: null, list: null };
+  function types(r){
+    if (SHOP_T.r !== r) { SHOP_T.r = r; SHOP_T.list = null; }
+    if (!SHOP_T.list) {
+      SHOP_T.list = [];
+      var all = r.types_by_index || [];
+      for (var i = 0; i < all.length; i++) if (all[i] && OFFSET[all[i].name]) SHOP_T.list.push(all[i]);
+    }
+    return SHOP_T.list;
+  }
+
   function sweep(){
     var r = R();
     if (!r) return;
-    var list = r.types_by_index || r.types;
-    if (!list || !list.length) return;
+    var list = types(r);
     for (var i = 0; i < list.length; i++){
       var t = list[i];
-      if (!t || !OFFSET[t.name] || !t.instances) continue;
+      if (!t.instances) continue;
       for (var j = 0; j < t.instances.length; j++) fix(t.instances[j]);
     }
   }
@@ -874,7 +1008,7 @@
       var ci = r.createInstance;
       r.createInstance = function(){
         var inst = ci.apply(this, arguments);
-        try { fix(inst); } catch (e) {}
+        try { fix(inst); } catch (e) { warnOnce('shop-create', e); }
         return inst;
       };
     }
@@ -883,7 +1017,7 @@
       var tk = r.tick;
       r.tick = function(){
         var out = tk.apply(this, arguments);
-        try { sweep(); } catch (e) {}
+        try { sweep(); } catch (e) { warnOnce('shop-sweep', e); }
         return out;
       };
     }
@@ -914,13 +1048,15 @@
     '购买按钮': 1
   };
 
-  function R(){ return window.xfruntime; }
+  var R = function(){ return window.xfruntime; };
+  var warnOnce = window.__TQ_WARN__ || function(){};
 
   function alive(o){
     if (!o || o.isDestroyed || !o.type) return false;
     if (o.visible === false) return false;
     if (typeof o.x !== 'number' || typeof o.y !== 'number' || !isFinite(o.x) || !isFinite(o.y)) return false;
-    return !o.layer || o.layer.visible !== false;
+    /* 层的 visible 可能是 0/1，不能只跟 false 比 */
+    return !o.layer || (o.layer.visible !== false && o.layer.visible !== 0);
   }
 
   function move(o){
@@ -933,14 +1069,24 @@
     }
   }
 
+  var MALL_T = { r: null, list: null };
+  function types(r){
+    if (MALL_T.r !== r) { MALL_T.r = r; MALL_T.list = null; }
+    if (!MALL_T.list) {
+      MALL_T.list = [];
+      var all = r.types_by_index || [];
+      for (var i = 0; i < all.length; i++) if (all[i] && NAMES[all[i].name]) MALL_T.list.push(all[i]);
+    }
+    return MALL_T.list;
+  }
+
   function sweep(){
     var r = R();
     if (!r) return;
-    var list = r.types_by_index || r.types;
-    if (!list || !list.length) return;
+    var list = types(r);
     for (var i = 0; i < list.length; i++){
       var t = list[i];
-      if (!t || !NAMES[t.name] || !t.instances) continue;
+      if (!t.instances) continue;
       for (var j = 0; j < t.instances.length; j++){
         if (alive(t.instances[j])) move(t.instances[j]);
       }
@@ -954,7 +1100,7 @@
       var ci = r.createInstance;
       r.createInstance = function(){
         var inst = ci.apply(this, arguments);
-        try { if (inst && inst.type && NAMES[inst.type.name]) move(inst); } catch (e) {}
+        try { if (inst && inst.type && NAMES[inst.type.name]) move(inst); } catch (e) { warnOnce('mall-create', e); }
         return inst;
       };
     }
@@ -963,7 +1109,7 @@
       var tk = r.tick;
       r.tick = function(){
         var out = tk.apply(this, arguments);
-        try { sweep(); } catch (e) {}
+        try { sweep(); } catch (e) { warnOnce('mall-sweep', e); }
         return out;
       };
     }
@@ -1019,6 +1165,7 @@
   var PW = 1377, PH = 660;            // 面板底图素材尺寸
   var utilInst = [];
   var utilFails = 0;
+  var warnOnce = window.__TQ_WARN__ || function(){};
 
   function R(){ return window.xfruntime; }
   function fin(v){ return typeof v === 'number' && isFinite(v); }
@@ -1035,10 +1182,14 @@
     /* 宽高都必须是有效正数，否则这一帧不动，等引擎写好再来 */
     if (!fin(o.width) || o.width <= 0 || !fin(o.height) || o.height <= 0) return;
 
-    /* 只要当前值不是我们自己算出来的缩放值（差超过 0.5），就视为引擎给的原始尺寸 */
+    /* 只在“当前值既不是原始值、也不是我们上一帧写的缩放值”时更新基准，
+       避免把缩放值当原始值逐帧再乘一次（S=0.857 会一路缩向中心） */
     var bw = o.__tqSw, bh = o.__tqSh;
-    if (!fin(bw) || bw <= 0 || !fin(bh) || bh <= 0 ||
-        Math.abs(o.width - bw * S) > 0.5 || Math.abs(o.height - bh * S) > 0.5){
+    var atBase = fin(bw) && bw > 0 && fin(bh) && bh > 0 &&
+                 Math.abs(o.width - bw) <= 0.6 && Math.abs(o.height - bh) <= 0.6;
+    var atOurs = (o.__tqSwW !== undefined) &&
+                 Math.abs(o.width - o.__tqSwW) <= 0.6 && Math.abs(o.height - o.__tqSwH) <= 0.6;
+    if (!atBase && !atOurs){
       bw = o.width; bh = o.height;
       o.__tqSw = bw; o.__tqSh = bh;
     }
@@ -1048,6 +1199,7 @@
     if (Math.abs(o.width - w) > 0.01 || Math.abs(o.height - h) > 0.01){
       o.width = w; o.height = h; o.bbox_changed = true;
     }
+    o.__tqSwW = w; o.__tqSwH = h;
   }
 
   /* 位置：面板与子元素整体右移 DX；子元素按面板中心等比换算 */
@@ -1058,8 +1210,10 @@
       if (!fin(o.x)) return;
       if (!fin(o.__tqPX)) o.__tqPX = o.x;
       var px = o.__tqPX + DX;
-      if (Math.abs(o.x - px) > 0.6){ o.__tqPX = o.x; px = o.x + DX; }
+      var atOursX = (o.__tqPXX !== undefined) && Math.abs(o.x - o.__tqPXX) <= 0.6;
+      if (!atOursX && Math.abs(o.x - px) > 0.6){ o.__tqPX = o.x; px = o.x + DX; }
       if (o.x !== px){ o.x = px; o.bbox_changed = true; }
+      o.__tqPXX = px;
       return;
     }
     if (n !== MEDAL && !CHILD[n]) return;
@@ -1072,15 +1226,18 @@
     if (n === MEDAL){ tx += MDX; ty += MDY; }
 
     /* 当前坐标既不是我们算出来的值 → 说明引擎重新放置过，刷新基准 */
-    if (Math.abs(o.x - tx) > 0.6){ o.__tqBX = o.x; tx = AX + (o.x - AX) * S + DX + (n === MEDAL ? MDX : 0); }
-    if (Math.abs(o.y - ty) > 0.6){ o.__tqBY = o.y; ty = AY + (o.y - AY) * S + (n === MEDAL ? MDY : 0); }
+    var atOursX = (o.__tqTXX !== undefined) && Math.abs(o.x - o.__tqTXX) <= 0.6;
+    var atOursY = (o.__tqTYY !== undefined) && Math.abs(o.y - o.__tqTYY) <= 0.6;
+    if (!atOursX && Math.abs(o.x - tx) > 0.6){ o.__tqBX = o.x; tx = AX + (o.x - AX) * S + DX + (n === MEDAL ? MDX : 0); }
+    if (!atOursY && Math.abs(o.y - ty) > 0.6){ o.__tqBY = o.y; ty = AY + (o.y - AY) * S + (n === MEDAL ? MDY : 0); }
 
     if (o.x !== tx || o.y !== ty){ o.x = tx; o.y = ty; o.bbox_changed = true; }
+    o.__tqTXX = tx; o.__tqTYY = ty;
   }
 
-  /* 兑换界面：整体放大 1.2 倍，以窗口中心 (556,391) 为基准；
-     放大后左边会出界 40、下边出界 29，统一回推，保证边框完整。 */
-  var EXS = 1.1, ECX = 556, ECY = 391, EXW = 993, EXH = 564;
+  /* 兑换界面：整体放大 1.1 倍，以窗口中心 (556,391) 为基准；
+     放大后若出界就整体回推，保证边框完整。 */
+  var EXS = 1.1, ECX = 556, ECY = 391;
   var EXDX = 0, EXDY = 0;
   (function(){
     var l = ECX - EXW * EXS / 2, r = ECX + EXW * EXS / 2;
@@ -1114,8 +1271,10 @@
      CreateObjectByName 在**同一个事件帧内**创建），所以这批实例与窗口同帧。
      从窗口创建开始开一个短时间窗，窗内创建的 EXSET 实例打 __tqExOwn，
      此后只变换被认领的实例；别的任何界面创建的同类图标永远不会被认领。 */
-  var EX_TAG_MS = 1000;
-  var exTagUntil = 0;
+  /* 只认「与兑换窗口同一个引擎帧创建」的实例。
+     用 tickcount 而不是墙钟：不依赖设备快慢，也不会把 1 秒内别的界面建的对象误认进来。 */
+  var EX_TAG_TICKS = 2;
+  var exClaimTick = -1;
 
   function exOwn(o){
     return !!(o && o.__tqExOwn && !o.isDestroyed);
@@ -1129,10 +1288,13 @@
         (o.width !== b.w || o.height !== b.h || o.x !== b.x || o.y !== b.y)){
       o.width = b.w; o.height = b.h; o.x = b.x; o.y = b.y;
       o.bbox_changed = true;
+      if (o.updateTextLayout) o.updateTextLayout();
     }
     o.__tqEx = null;
     o.__tqExOwn = 0;
     o.__tqCol = undefined;
+    o.__tqExOW = undefined;
+    o.__tqExOH = undefined;
   }
 
   var EXMUL = { '天启勋章商店道具名': 1.5 };   /* 加大文本框，禁止商品名换行 */
@@ -1204,11 +1366,27 @@
 
     var b = o.__tqEx;
     var isName = nm === '天启勋章商店道具名';
-    if (!b || Math.abs(o.width - tw(b)) > 0.5 || Math.abs(o.height - th(b)) > 0.5 ||
-        (!isName && Math.abs(o.x - tx(b)) > 0.6) || Math.abs(o.y - ty(b)) > 0.6){
+    if (!b) b = o.__tqEx = { w: o.width, h: o.height, x: o.x, y: o.y };
+
+    /* 基准只在“引擎把尺寸换成第三值”时更新：
+       当前值既不是原始值、也不是我们上一帧写进去的缩放值，才说明引擎改过。
+       旧逻辑拿当前值当基准，会把 1.1/1.5 倍的缩放值继续当原始值再乘，逐帧放大。 */
+    var w0 = tw(b), h0 = th(b);
+    var atBase = Math.abs(o.width - b.w) <= 0.6 && Math.abs(o.height - b.h) <= 0.6;
+    var atOurs = (o.__tqExOW !== undefined) &&
+                 Math.abs(o.width - o.__tqExOW) <= 0.6 && Math.abs(o.height - o.__tqExOH) <= 0.6;
+    if (!atBase && !atOurs){
       b = o.__tqEx = { w: o.width, h: o.height, x: o.x, y: o.y };
+      w0 = tw(b); h0 = th(b);
     }
-    var w = tw(b), h = th(b), x = tx(b), y = ty(b);
+
+    var w = w0, h = h0, y = ty(b), x = tx(b);
+
+    /* 先改尺寸，再让文本按新宽度重排，最后用最新文字宽度重新对中 */
+    if (Math.abs(o.width - w) > 0.01 || Math.abs(o.height - h) > 0.01){
+      o.width = w; o.height = h; o.bbox_changed = true;
+      if (o.updateTextLayout) o.updateTextLayout();
+    }
     if (isName && o.__tqCol !== undefined){
       var C = ECX + (ICON_X[o.__tqCol] - ECX) * EXS + EXDX;
       if (fin(LIMIT_C[o.__tqCol])) C = LIMIT_C[o.__tqCol];   /* 用同列“限购*次”的文字中心作基准 */
@@ -1223,10 +1401,10 @@
       x = C + hx * w - ha * Math.max(0, w - lw) - lw / 2;
     }
     if (!fin(w) || !fin(h) || !fin(x) || !fin(y) || w <= 1 || h <= 1) return;
-    if (Math.abs(o.width - w) > 0.01 || Math.abs(o.height - h) > 0.01 ||
-        Math.abs(o.x - x) > 0.01 || Math.abs(o.y - y) > 0.01){
-      o.width = w; o.height = h; o.x = x; o.y = y; o.bbox_changed = true;
+    if (Math.abs(o.x - x) > 0.01 || Math.abs(o.y - y) > 0.01){
+      o.x = x; o.y = y; o.bbox_changed = true;
     }
+    o.__tqExOW = w; o.__tqExOH = h;
   }
 
   var EXSET = { '天启勋章兑换界面':1, '天启勋章兑换按钮':1,
@@ -1259,11 +1437,13 @@
     return null;
   }
 
-  /* 由面板实例的实测位置/尺寸换算出按钮应处的屏幕坐标 */
+  /* 由面板实例的实测位置/尺寸换算出按钮应处的屏幕坐标（按真实 hotspot，不写死 0.5） */
   function utilPos(p, u){
     var kx = p.width / PW, ky = p.height / PH;
-    var x = (p.x - p.width / 2) + u[1] * kx + u[5];
-    var y = (p.y - p.height / 2) + u[2] * ky + u[6];
+    var hx = (typeof p.hotspotX === 'number') ? p.hotspotX : 0.5;
+    var hy = (typeof p.hotspotY === 'number') ? p.hotspotY : 0.5;
+    var x = (p.x - hx * p.width) + u[1] * kx + u[5];
+    var y = (p.y - hy * p.height) + u[2] * ky + u[6];
     return [x, y];
   }
 
@@ -1305,12 +1485,12 @@
         o.width = u[3]; o.height = u[4]; o.bbox_changed = true;
         o.__tqUtil = u;
         utilInst.push(o);
-      } catch (e) {}
+      } catch (e) { warnOnce('util-create', e); }
     }
   }
 
   function utilSync(p){
-    var vis = !(p.visible === false || (p.layer && p.layer.visible === false));
+    var vis = instVis(p);
     for (var i = 0; i < utilInst.length; i++){
       var o = utilInst[i], u = o.__tqUtil;
       if (!o || o.isDestroyed || !u) continue;
@@ -1334,10 +1514,10 @@
         if (r && typeof r.DestroyInstance === 'function') r.DestroyInstance(o);
         else if (r && typeof r.destroyInstance === 'function') r.destroyInstance(o);
         else if (typeof o.destroy === 'function') o.destroy();
-      } catch (e) {}
+        else warnOnce('util-destroy', '引擎没有可用的销毁接口');
+      } catch (e) { warnOnce('util-destroy', e); }
     }
     utilInst = [];
-    utilFails = 0;
   }
 
   function utilAlive(){
@@ -1348,55 +1528,65 @@
     return false;
   }
 
+  /* 类型只查一次：以前每帧全表扫 2,600+ 个类型 */
+  var CT = { r: null, panel: null, medal: null, exch: null, limit: null, all: [] };
+  function types(r){
+    if (CT.r !== r) { CT.r = r; CT.panel = CT.medal = CT.exch = CT.limit = null; CT.all = []; }
+    if (!CT.all.length) {
+      var L = r.types_by_index || [];
+      for (var i = 0; i < L.length; i++) {
+        var t = L[i]; if (!t || !t.name) continue;
+        if (t.name === PANEL) CT.panel = t;
+        else if (t.name === MEDAL) CT.medal = t;
+        else if (t.name === EXCH) CT.exch = t;
+        else if (t.name === '天启勋章商店道具限购次数') CT.limit = t;
+        if (t.name === PANEL || t.name === MEDAL || CHILD[t.name] || EXSET[t.name]) CT.all.push(t);
+      }
+    }
+    return CT;
+  }
+  /* 层的 visible 可能是 0/1，不能只跟 false 比 */
+  function layerVis(l){ return !l || (l.visible !== false && l.visible !== 0); }
+  function instVis(o){ return !!o && !o.isDestroyed && o.visible !== false && layerVis(o.layer); }
+
   function sweep(){
     var r = R();
     if (!r) return;
-    var list = r.types_by_index || r.types;
-    if (!list || !list.length) return;
+    var C = types(r);
 
     /* 蓝圈按钮的存亡最先处理，前面的阶段即使抛异常也不影响它 */
-    try { utilPanel(list); } catch (e) {}
+    try { utilPanel(C); } catch (e) { warnOnce('util-panel', e); }
 
     /* 兑换界面是否真的开着：必须存在实例、未销毁、可见。
        已销毁的实例仍会留在 type.instances 里，若只看长度，
        关掉兑换界面后它的缩放/位移会一直套用到别的界面同类型图标上。 */
-    var exOpen = false, i, t;
-    for (i = 0; i < list.length; i++){
-      t = list[i];
-      if (!t || t.name !== EXCH || !t.instances) continue;
-      for (var ei = 0; ei < t.instances.length; ei++){
-        var eo = t.instances[ei];
-        if (eo && !eo.isDestroyed && eo.visible !== false &&
-            !(eo.layer && eo.layer.visible === false)){ exOpen = true; break; }
+    var exOpen = false;
+    if (C.exch && C.exch.instances){
+      for (var ei = 0; ei < C.exch.instances.length; ei++){
+        if (instVis(C.exch.instances[ei])) { exOpen = true; break; }
       }
-      if (exOpen) break;
     }
 
     /* 先摆好“限购*次”，并记下每一列文字的真实中心，供商品名对齐。
        只处理认领实例，别的界面同类型文本一律不碰。 */
-    if (exOpen){
+    if (exOpen && C.limit && C.limit.instances){
       LIMIT_C[0] = LIMIT_C[1] = LIMIT_C[2] = LIMIT_C[3] = null;
-      for (i = 0; i < list.length; i++){
-        t = list[i];
-        if (!t || t.name !== '天启勋章商店道具限购次数' || !t.instances) continue;
-        for (var q = 0; q < t.instances.length; q++){
-          var lo = t.instances[q];
-          if (!exOwn(lo)) continue;
-          exScale(lo);
-          var lc = limitCol(lo);
-          if (lc >= 0) LIMIT_C[lc] = textCenter(lo);
-        }
+      for (var q = 0; q < C.limit.instances.length; q++){
+        var lo = C.limit.instances[q];
+        if (!exOwn(lo)) continue;
+        exScale(lo);
+        var lc = limitCol(lo);
+        if (lc >= 0) LIMIT_C[lc] = textCenter(lo);
       }
     }
 
-    for (i = 0; i < list.length; i++){
-      t = list[i];
-      if (!t || !t.instances || !t.name) continue;
+    for (var i = 0; i < C.all.length; i++){
+      var t = C.all[i];
+      if (!t || !t.instances) continue;
       if (t.name === EXCH){
         for (var k = 0; k < t.instances.length; k++) exScale(t.instances[k]);
         continue;
       }
-      if (t.name !== PANEL && t.name !== MEDAL && !CHILD[t.name] && !EXSET[t.name]) continue;
       for (var j = 0; j < t.instances.length; j++){
         var o = t.instances[j];
         if (!o || o.isDestroyed) continue;
@@ -1411,31 +1601,31 @@
     }
   }
 
-  function utilPanel(list){
-    var p = null, i, t;
-    for (i = 0; i < list.length; i++){
-      t = list[i];
-      if (!t || t.name !== PANEL || !t.instances) continue;
+  function utilPanel(C){
+    var p = null;
+    var t = C && C.panel;
+    if (t && t.instances){
       for (var pi = 0; pi < t.instances.length; pi++){
         var cand = t.instances[pi];
-        if (cand && !cand.isDestroyed && cand.visible !== false){ p = cand; break; }
+        if (instVis(cand)) { p = cand; break; }
       }
-      if (p) break;
     }
     if (p){
-      var pVis = !(p.visible === false || (p.layer && p.layer.visible === false));
       if (!utilAlive()){
-        if (pVis && utilFails < 5){
+        if (utilFails < 5){
           utilInst = [];
           utilCreate(p);
-          if (utilAlive()) utilFails = 0; else utilFails++;
+          /* 只建出一部分（比如模板缺失）就销毁重试，别留半套按钮 */
+          if (utilInst.length === UTIL.length) utilFails = 0;
+          else { utilDestroy(); utilFails++; }
         }
       } else {
-        if (pVis) utilFails = 0;
+        utilFails = 0;
         utilSync(p);
       }
     } else if (utilInst.length){
       utilDestroy();
+      utilFails = 0;
     }
   }
 
@@ -1455,17 +1645,17 @@
           inst.__tqEx = null;
           inst.__tqCol = undefined;
           if (nm === EXCH){
-            /* 兑换窗口是这一批里第一个被创建的（见上方注释），从这里开始认领 */
-            exTagUntil = Date.now() + EX_TAG_MS;
+            /* 兑换窗口与它的图标由同一个事件帧创建，用 tickcount 认领这一批 */
+            exClaimTick = (r.tickcount | 0);
             exScale(inst);
-          } else if (nm && EXSET[nm] && Date.now() < exTagUntil){
+          } else if (nm && EXSET[nm] && (r.tickcount | 0) <= exClaimTick + EX_TAG_TICKS){
             inst.__tqExOwn = 1;      /* 只认领与窗口同批创建的兑换界面实例 */
             exScale(inst);
           } else {
             /* 其它界面创建的同类图标：不认领、不缩放、不位移 */
             sizeAt(inst); place(inst);
           }
-        } catch (e) {}
+        } catch (e) { warnOnce('chal-create', e); }
         return inst;
       };
     }
@@ -1474,7 +1664,7 @@
       var tk = r.tick;
       r.tick = function(){
         var out = tk.apply(this, arguments);
-        try { sweep(); } catch (e) {}
+        try { sweep(); } catch (e) { warnOnce('chal-sweep', e); }
         return out;
       };
     }
@@ -1484,7 +1674,7 @@
   if (!install(R())) {
     var timer = setInterval(function(){
       if (install(R())) { clearInterval(timer); return; }
-      try { sweep(); } catch (e) {}
+      try { sweep(); } catch (e) { warnOnce('chal-fallback', e); }
     }, 100);
   }
 })();
