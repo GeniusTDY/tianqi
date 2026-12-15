@@ -2312,73 +2312,253 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
   sync();
 })();
 
-/* 亚比背包「亚比能力」界面顶部补上蓝色名字底板。
-   「亚比信息」和「亚比能力」是同一张面板图的两个帧：
-   信息帧自带那块蓝底名字框，能力帧没有（美术漏画）。
-   这里让能力帧生效时改用信息帧，底板就和信息界面完全一致（连光源高光都一样），
-   不用自己画，也不用估坐标。 */
+/* 「亚比能力」界面顶部的亚比名，补上「亚比信息」界面那块蓝色名字底板。
+   底板只画在信息界面的面板图上（能力界面的面板图没画），
+   所以直接把信息图最上面那块底板像素裁下来，贴在名字底下：
+   面板本身不动，别的地方也不动。裁切范围在真机上按图片透明度自动找。 */
 (function(){
   if (window.__TQ_BP_NAMEPLATE__) return;
   window.__TQ_BP_NAMEPLATE__ = true;
 
-  var TYPE = '亚比背包面板';
-  var LACK = '能力';   /* 没有名字底板的那一帧 */
-  var WITH = '信息';   /* 带名字底板的那一帧 */
+  var PANEL = '亚比背包面板';      /* 两个帧：信息帧带底板，能力帧没有 */
+  var NAME = '背包亚比名字';       /* 顶部那个亚比名文本 */
+  var INFO = '信息';
+  var ABILITY = '能力';
   var warnOnce = window.__TQ_WARN__ || function(){};
 
-  /* 类型表 2,600+ 项，只查一次 */
-  var scan = { rt: null, t: null };
-  function typeOf(rt){
-    if (scan.rt !== rt){ scan.rt = rt; scan.t = null; }
-    if (scan.t) return scan.t;
-    var list = rt.types_by_index || [];
+  var st = {
+    rt: null, info: null,
+    crop: undefined,               /* undefined=还没量  null=量不出来  {x,y,w,h}=底板在图上的范围 */
+    plate: null, frame: null
+  };
+
+  var typed = { rt: null, map: null };
+  function find(rt, name){
+    if (typed.rt !== rt){ typed.rt = rt; typed.map = {}; st.info = null; }
+    if (typed.map.hasOwnProperty(name)) return typed.map[name];
+    var t = null, list = rt.types_by_index || [];
     for (var i = 0; i < list.length; i++){
-      if (list[i] && list[i].name === TYPE){ scan.t = list[i]; break; }
+      if (list[i] && list[i].name === name){ t = list[i]; break; }
     }
-    return scan.t;
+    typed.map[name] = t;
+    return t;
   }
 
   function animName(o){
     try {
-      if (o.changeAnimName) return o.changeAnimName;      /* 本帧刚切过去、还没生效的也算 */
+      if (o.changeAnimName) return o.changeAnimName;
       if (o.cur_animation) return String(o.cur_animation.name || '');
     } catch (e) {}
     return '';
   }
 
-  /* 引擎里「设置动画」是动作函数，挂在插件上，用 call 作用到实例 */
-  function setAnimOf(t){
-    if (t.__tqSetAnim !== undefined) return t.__tqSetAnim;
-    var fn = null;
+  function infoFrameOf(t){
+    if (st.info) return st.info;
+    var a = t.animations || [];
+    for (var i = 0; i < a.length; i++){
+      if (a[i] && String(a[i].name) === INFO && a[i].frames && a[i].frames.length){
+        st.info = a[i].frames[0];
+        break;
+      }
+    }
+    return st.info;
+  }
+
+  /* 取图片像素。真机上资源是本地文件，画布可能被判定为“污染”读不了，
+     那就用 XHR 重新取成 blob 再画一次（游戏自己也是用 XHR 读 data.json 的）。 */
+  function readPixels(ctx, cv){
+    try { return { d: ctx.getImageData(0, 0, cv.width, cv.height).data, w: cv.width, h: cv.height }; }
+    catch (e) { return null; }
+  }
+  function pixels(img, cb){
+    var cv = document.createElement('canvas');
+    cv.width = img.width || 0; cv.height = img.height || 0;
+    if (!cv.width || !cv.height){ cb(null); return; }
+    var ctx = cv.getContext('2d');
+    try { ctx.drawImage(img, 0, 0); } catch (e) {}
+    var r = readPixels(ctx, cv);
+    if (r){ cb(r); return; }
+    try {
+      var xhr = new XMLHttpRequest();
+      xhr.open('GET', img.src, true);
+      xhr.responseType = 'blob';
+      xhr.onload = function(){
+        var url = null;
+        try { url = URL.createObjectURL(xhr.response); } catch (e) { cb(null); return; }
+        var im = new Image();
+        im.onload = function(){
+          try { ctx.clearRect(0, 0, cv.width, cv.height); ctx.drawImage(im, 0, 0); } catch (e) {}
+          try { URL.revokeObjectURL(url); } catch (e) {}
+          cb(readPixels(ctx, cv));
+        };
+        im.onerror = function(){ try { URL.revokeObjectURL(url); } catch (e) {} cb(null); };
+        im.src = url;
+      };
+      xhr.onerror = function(){ cb(null); };
+      xhr.send();
+    } catch (e) { cb(null); }
+  }
+
+  /* 底板是图片最上面的那块内容，下面隔着一条全透明的缝。
+     从 y=0 往下扫：先扫到不透明行，再扫到空行结束；
+     只要这条内容一直连到扫描下限（说明是面板本体），就当作没找到。 */
+  function cropOf(r){
+    var d = r.d, w = r.w, h = r.h, x, y;
+    var limit = Math.min(h, Math.max(16, Math.floor(h * 0.25)));
+    var top = -1, bottom = -1, gap = false;
+    for (y = 0; y < limit; y++){
+      var has = false;
+      for (x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 8){ has = true; break; }
+      if (has){ if (top < 0) top = y; bottom = y; }
+      else if (top >= 0){ gap = true; break; }
+    }
+    if (top < 0 || !gap) return null;
+    var minX = w, maxX = -1;
+    for (y = top; y <= bottom; y++){
+      for (x = 0; x < w; x++){
+        if (d[(y * w + x) * 4 + 3] > 8){
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+        }
+      }
+    }
+    if (maxX < 0) return null;
+    var cw = maxX - minX + 1, ch = bottom - top + 1;
+    if (cw < 40 || ch < 10 || cw / ch < 2.5) return null;   /* 不像横条就是量错了，宁可不加 */
+    return { x: minX, y: top, w: cw, h: ch };
+  }
+
+  /* 用信息帧复制一份，只改贴图里的取景范围 */
+  function cropFrame(fr, c, img){
+    var f = {}, k;
+    for (k in fr) if (Object.prototype.hasOwnProperty.call(fr, k)) f[k] = fr[k];
+    f.offx = c.x; f.offy = c.y;
+    f.width = c.w; f.height = c.h;
+    f.hotspotX = 0.5; f.hotspotY = 0.5;
+    f.spritesheeted = true;
+    f.sheetTex = {
+      left: c.x / img.width, top: c.y / img.height,
+      right: (c.x + c.w) / img.width, bottom: (c.y + c.h) / img.height
+    };
+    return f;
+  }
+
+  /* 底板实例和面板同类型，游戏的「设置动画」会连它一起改，
+     这里拦一下：标了 __tqPlate 的实例不吃这套。 */
+  function guardAnim(t){
     try {
       var acts = t.plugin && t.plugin.acts;
-      if (acts && typeof acts.SetAnim === 'function') fn = acts.SetAnim;
+      if (!acts || acts.__tqPlateGuard || typeof acts.SetAnim !== 'function') return;
+      var orig = acts.SetAnim;
+      acts.SetAnim = function(name, from){
+        if (this && this.__tqPlate) return;
+        return orig.call(this, name, from);
+      };
+      acts.__tqPlateGuard = 1;
     } catch (e) {}
-    t.__tqSetAnim = fn;
-    return fn;
   }
 
-  function fix(){
+  function hide(){
+    try {
+      if (st.plate && !st.plate.isDestroyed && st.plate.visible) st.plate.visible = false;
+    } catch (e) {}
+  }
+
+  function sync(){
     try {
       var rt = window.xfruntime;
-      if (!rt) return;
-      var t = typeOf(rt);
-      if (!t || !t.instances) return;
-      var setAnim = setAnimOf(t);
-      if (!setAnim) return;
-      for (var i = 0; i < t.instances.length; i++){
-        var o = t.instances[i];
-        if (!o || o.isDestroyed) continue;
-        if (o.visible === false || o.visible === 0) continue;
-        if (animName(o) !== LACK) continue;
-        setAnim.call(o, WITH, 1);
+      if (!rt || !rt.running_layout) { hide(); return; }
+      var pm = find(rt, PANEL);
+      var nt = find(rt, NAME);
+      var i, o, p = null, nm = null;
+
+      if (pm && pm.instances){
+        for (i = 0; i < pm.instances.length; i++){
+          o = pm.instances[i];
+          if (!o || o.isDestroyed || o.__tqPlate) continue;
+          if (o.visible === false || o.visible === 0) continue;
+          p = o; break;
+        }
       }
-    } catch (e) { warnOnce('bp-nameplate', e); }
+      if (!p || animName(p) !== ABILITY){ hide(); return; }
+
+      if (nt && nt.instances){
+        for (i = 0; i < nt.instances.length; i++){
+          o = nt.instances[i];
+          if (!o || o.isDestroyed) continue;
+          if (o.visible === false || o.visible === 0) continue;
+          nm = o; break;
+        }
+      }
+      if (!nm){ hide(); return; }
+
+      var fr = infoFrameOf(pm);
+      var img = fr && fr.texture_img;
+      if (!img || !img.width || !img.height){ hide(); return; }
+
+      if (st.crop === undefined){
+        st.crop = null;
+        pixels(img, function(r){
+          var c = r ? cropOf(r) : null;
+          st.crop = c;
+          if (!c) warnOnce('bp-nameplate', '量不出底板范围');
+          sync();
+        });
+        return;
+      }
+      if (!st.crop) return;
+
+      guardAnim(pm);
+      try { if (pm.loadTextures) pm.loadTextures(); } catch (e) {}
+
+      var c = st.crop;
+      var sx = p.width / img.width, sy = p.height / img.height;
+      var left = p.x - (typeof p.hotspotX === 'number' ? p.hotspotX : 0.5) * p.width;
+      var top = p.y - (typeof p.hotspotY === 'number' ? p.hotspotY : 0.5) * p.height;
+      var cx = left + (c.x + c.w / 2) * sx;
+      var cy = top + (c.y + c.h / 2) * sy;
+      var cw = c.w * sx, ch = c.h * sy;
+      if (!(cw > 1 && ch > 1)){ hide(); return; }
+
+      if (!st.plate || st.plate.isDestroyed || st.plate.layer !== p.layer){
+        st.plate = rt.createInstance(pm, p.layer, cx, cy);
+        if (!st.plate) return;
+        st.frame = null;
+      }
+      var pl = st.plate;
+      pl.__tqPlate = true;
+      if (!st.frame) st.frame = cropFrame(fr, c, img);
+
+      var key = c.x + '|' + c.y + '|' + c.w + '|' + c.h + '|' + cx + '|' + cy + '|' + cw + '|' + ch;
+      if (pl.__tqKey !== key || pl.curFrame !== st.frame){
+        pl.curFrame = st.frame;
+        pl.curWebGLTexture = st.frame.webGL_texture;
+        pl.cur_anim_speed = 0;
+        pl.animPlaying = false;
+        pl.changeAnimName = '';
+        pl.hotspotX = 0.5;
+        pl.hotspotY = 0.5;
+        pl.width = cw;
+        pl.height = ch;
+        pl.x = cx;
+        pl.y = cy;
+        pl.opacity = (typeof p.opacity === 'number') ? p.opacity : 1;
+        if (pl.set_bbox_changed) pl.set_bbox_changed();
+        if (pl.update_bbox) pl.update_bbox();
+        pl.__tqKey = key;
+      }
+      pl.visible = true;
+
+      /* 层级：压在面板上、名字下 */
+      var ins = pl.layer.instances || [];
+      var pi = ins.indexOf(pl), ni = ins.indexOf(nm);
+      if (ni >= 0 && pi > ni && pl.layer.moveInstanceAdjacent){
+        pl.layer.moveInstanceAdjacent(pl, nm, false);
+      }
+    } catch (e) { warnOnce('bp-nameplate-run', e); }
   }
 
-  /* 动画只在「点左栏亚比能力/亚比信息」时变一次，不需要每帧盯：
-     100ms 看一次就够，切过去半帧内就补上底板。 */
-  window.__TQ_BP_NAMEPLATE_FIX__ = fix;
-  setInterval(fix, 100);
-  fix();
+  window.__TQ_BP_NAMEPLATE_SYNC__ = sync;
+  setInterval(sync, 100);
+  sync();
 })();
