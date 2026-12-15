@@ -1878,3 +1878,157 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     }, 100);
   }
 })();
+
+/* 天启之塔「王者奖励」兑换商店：商品名 / 限购*次 对准各自棕色横条的中心
+   【代码事实】
+   - 商店窗口是单个精灵「天启之塔兑换商店」(1796)，背景图 1257x717 里每个商品格
+     自带上下两条棕色横条；运行时窗口被游戏设成 1100x627（缩放约 0.875）。
+   - 游戏摆文本用的是 753+150*col / 215+150*row 的等距网格，但格子在图里并不等距，
+     越往右/下偏得越多（第 4 个格子横向差约 9px）。
+   - 文本插件（插件 6「文本」）30px 高的文本框里字形是从框顶开始画的
+     （实测 layout 里字块 rect = x:20,y:0,90x15），所以名字实际中心比横条中心高约 6.5px。
+   做法：读文本插件已经算好的字形外框（layout.m_lines[].blocks[].rect），
+   把它整体平移到对应横条中心 —— 不改字号、不改文本框宽高、不改对齐方式。 */
+(function(){
+  if (window.__TQ_TOWERSHOP__) return;
+  window.__TQ_TOWERSHOP__ = true;
+
+  var WIN = '天启之塔兑换商店';
+  var NAME = '天启之塔商品名';
+  var LIMIT = '天启之塔商品限购次数';
+  var IW = 1257, IH = 717;                 /* 背景图原始尺寸 */
+
+  /* 背景图坐标系里的格子：9 个右侧格子（3 列 x 3 行）+ 4 个底部格子，
+     每个格子给出上横条 / 下横条的 y 范围（实测像素，见文件注释）。 */
+  var COLS_R = [[727, 876], [901, 1050], [1075, 1224]];
+  var COLS_B = [[34, 183], [208, 357], [382, 530], [555, 704]];
+  var ROWS_R = [{ t: [191, 215], b: [313, 344] },
+                { t: [360, 385], b: [482, 513] },
+                { t: [530, 555], b: [652, 683] }];
+  var ROWS_B = [{ t: [447, 471], b: [569, 599] }];
+
+  var CELLS = [];                          /* {cx, top:[y0,y1], bot:[y0,y1]} */
+  (function(){
+    var i, j;
+    for (j = 0; j < ROWS_R.length; j++)
+      for (i = 0; i < COLS_R.length; i++)
+        CELLS.push({ cx: (COLS_R[i][0] + COLS_R[i][1]) / 2,
+                     top: ROWS_R[j].t, bot: ROWS_R[j].b });
+    for (j = 0; j < ROWS_B.length; j++)
+      for (i = 0; i < COLS_B.length; i++)
+        CELLS.push({ cx: (COLS_B[i][0] + COLS_B[i][1]) / 2,
+                     top: ROWS_B[j].t, bot: ROWS_B[j].b });
+  })();
+
+  var warnOnce = window.__TQ_WARN__ || function(){};
+  function fin(v){ return typeof v === 'number' && isFinite(v); }
+  function R(){ return window.xfruntime; }
+
+  var TY = { r: null, win: null, name: null, lim: null };
+  function types(r){
+    if (TY.r !== r){
+      TY.r = r; TY.win = TY.name = TY.lim = null;
+      var L = r.types_by_index || [];
+      for (var i = 0; i < L.length; i++){
+        var t = L[i]; if (!t) continue;
+        if (t.name === WIN) TY.win = t;
+        else if (t.name === NAME) TY.name = t;
+        else if (t.name === LIMIT) TY.lim = t;
+      }
+    }
+    return TY;
+  }
+
+  /* 文本插件算出来的“字形外框”（实例本地坐标） */
+  function glyphBox(o){
+    var lay = o && o.layout, lines = lay && lay.m_lines;
+    if (!lines || !lines.length) return null;
+    var L = 1e9, T = 1e9, Rr = -1e9, B = -1e9, any = false;
+    for (var i = 0; i < lines.length; i++){
+      var bl = lines[i] && lines[i].blocks;
+      if (!bl) continue;
+      for (var j = 0; j < bl.length; j++){
+        var rect = bl[j] && bl[j].rect;
+        if (!rect) continue;
+        var x0 = rect.x, y0 = rect.y, x1 = x0 + rect.width, y1 = y0 + rect.height;
+        if (!fin(x0) || !fin(y0) || !fin(x1) || !fin(y1)) continue;
+        if (x0 < L) L = x0;
+        if (y0 < T) T = y0;
+        if (x1 > Rr) Rr = x1;
+        if (y1 > B) B = y1;
+        any = true;
+      }
+    }
+    return any ? { l: L, t: T, r: Rr, b: B } : null;
+  }
+
+  function center(o, cells, isName, win){
+    var g = glyphBox(o);
+    if (!g) return;
+    var best = null, bd = 1e9;
+    for (var i = 0; i < cells.length; i++){
+      var d = Math.abs(o.x - cells[i].cx);
+      if (d < bd){ bd = d; best = cells[i]; }
+    }
+    if (!best || bd > 90) return;                    /* 不是这个商店的实例 */
+    var band = isName ? best.top : best.bot;
+    var hx = (typeof o.hotspotX === 'number') ? o.hotspotX : 0.5;
+    var hy = (typeof o.hotspotY === 'number') ? o.hotspotY : 0.5;
+    var ky = win.height / IH;
+    var cx = best.cx;                                  /* 调用方已换算成布局坐标 */
+    var cy = (win.y - hy * win.height) + (band[0] + band[1]) / 2 * ky;
+    var nx = cx + hx * o.width - (g.l + g.r) / 2;
+    var ny = cy + hy * o.height - (g.t + g.b) / 2;
+    if (!fin(nx) || !fin(ny)) return;
+    if (Math.abs(o.x - nx) > 0.2 || Math.abs(o.y - ny) > 0.2){
+      o.x = nx; o.y = ny; o.bbox_changed = true;
+    }
+  }
+
+  function run(){
+    var r = R(); if (!r) return;
+    var T = types(r);
+    if (!T.win || !T.win.instances || !T.name || !T.lim) return;
+    var win = null;
+    for (var i = 0; i < T.win.instances.length; i++){
+      var w = T.win.instances[i];
+      if (w && !w.isDestroyed && w.visible !== false && w.width > 100){ win = w; break; }
+    }
+    if (!win) return;                                 /* 商店没开 */
+    var cells = [], j, kx = win.width / IW;
+    var hx = (typeof win.hotspotX === 'number') ? win.hotspotX : 0.5;
+    var left = win.x - hx * win.width;
+    for (j = 0; j < CELLS.length; j++){
+      cells.push({ cx: left + CELLS[j].cx * kx, top: CELLS[j].top, bot: CELLS[j].bot });
+    }
+    var lists = [[T.name, true], [T.lim, false]];
+    for (var n = 0; n < lists.length; n++){
+      var type = lists[n][0], insts = type && type.instances;
+      if (!insts) continue;
+      for (var m = 0; m < insts.length; m++){
+        var o = insts[m];
+        if (!o || o.isDestroyed || o.visible === false || o.layer !== win.layer) continue;
+        if (o.x < left - 20 || o.x > left + win.width + 20) continue;
+        try { center(o, cells, lists[n][1], win); } catch (e) { warnOnce('towershop', e); }
+      }
+    }
+  }
+
+  function install(r){
+    if (!r || r.__tqShopTick || typeof r.tick !== 'function') return false;
+    r.__tqShopTick = true;
+    var orig = r.tick;
+    r.tick = function(){
+      var out = orig.apply(this, arguments);
+      try { run(); } catch (e) { warnOnce('towershop-run', e); }
+      return out;
+    };
+    return true;
+  }
+  if (!install(R())){
+    var timer = setInterval(function(){
+      if (install(R())) { clearInterval(timer); return; }
+      try { run(); } catch (e) {}
+    }, 100);
+  }
+})();
