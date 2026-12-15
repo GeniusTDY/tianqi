@@ -2650,6 +2650,7 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
 
   var warnOnce = window.__TQ_WARN__ || function(){};
   var TEXT = '装备属性';
+  var COUNT = '亚比道具数量';
   var PANEL = '装备详细信息';
   var OFFSET = 35;     /* 悬停时文本相对底图的顶部偏移，事件里写死的 */
   var PAD = 4;
@@ -2703,6 +2704,28 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     setH(p, p.__tqBaseH + delta);
   }
 
+  /* 背包道具格子上的数量文本（亚比道具数量）：格子宽 51、字号 20，
+     数字一多就在宽度里折行，看起来是“999 叠成两行”。
+     文本的折行由排版对象的 multiline 开关控制（Text 插件创建时按对象属性
+     设置），关掉它就不会换行；再把宽度补到“单行实际宽度”，避免被画布裁掉。
+     热点是 0.5，加宽后依然以图标为中心，数字向两侧对称溢出。 */
+  function nowrap(t, orig){
+    var lay = t.layout;
+    if (!lay) return;
+    if (t.__tqBaseW === undefined) t.__tqBaseW = t.width || 0;
+    if (lay.multiline !== false){
+      lay.multiline = false;
+      orig.call(t);                    /* 按单行重新排版，textWidth 才是整串宽度 */
+    }
+    var tw = lay.textWidth || 0;
+    var need = Math.max(t.__tqBaseW, tw + 2);
+    if (Math.abs((t.width || 0) - need) > 0.5){
+      t.width = need;
+      if (typeof t.set_bbox_changed === 'function') t.set_bbox_changed();
+      orig.call(t);
+    }
+  }
+
   function install(rt){
     if (!rt || rt.__tqFitInstalled) return false;
     var P = window.drama && drama.plugins_ && drama.plugins_.Text;
@@ -2731,7 +2754,9 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     proto.updateTextLayout = function(){
       var r = orig.apply(this, arguments);
       try {
-        if (this.type && this.type.name === TEXT) fit(this);
+        var tn = this.type && this.type.name;
+        if (tn === TEXT) fit(this);
+        else if (tn === COUNT) nowrap(this, orig);
       } catch (e) { warnOnce('tipfit', e); }
       return r;
     };
