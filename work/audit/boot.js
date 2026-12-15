@@ -9,7 +9,7 @@ const proc=spawn(CHROME,['--headless=new','--remote-debugging-port='+PORT,'--no-
 proc.stderr.on('data',()=>{});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const t0=Date.now();
-const log=(...a)=>console.log(new Date().toISOString().slice(11,19),...a);
+const log=(...a)=>{ const s=new Date().toISOString().slice(11,19)+' '+a.join(' '); console.log(s); try{ fs.appendFileSync('/workspace/work/audit/boot.log', s+'\n'); }catch(e){} };
 const TEX_ONLY=process.env.TEX_ALLOW?process.env.TEX_ALLOW.split(',').map(s=>s.trim()).filter(Boolean):null;
 const TEX_TYPES=process.env.TEX_TYPES?process.env.TEX_TYPES.split(',').map(s=>s.trim()).filter(Boolean):null;
 let ALLOW=TEX_ONLY;
@@ -24,31 +24,9 @@ if(!ALLOW && TEX_TYPES){
   ALLOW=Array.from(set);
   log('tex allow', TEX_TYPES.join('|'), '->', ALLOW.length, 'files');
 }
-const STUB=`
-  window.prompt = function(){ return null; };
-  window.alert = function(){};
-  window.confirm = function(){ return true; };
-  (function(){
-    var ONE='data:image/webp;base64,UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==';
-    var allow=${ALLOW?JSON.stringify(ALLOW):'null'};
-    window.__TQ_TEX_ALLOW__=allow;
-    var d=Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,'src');
-    Object.defineProperty(HTMLImageElement.prototype,'src',{configurable:true,get:d.get,set:function(v){
-      try{
-        if(typeof v==='string' && v.indexOf('assets/images/')>=0){
-          var ok=false;
-          if(allow){
-            if(typeof allow.test==='function') ok=allow.test(v);
-            else ok=allow.indexOf(v.replace(/^.*\\//,'').split('?')[0])>=0;
-          }
-          if(!ok){ window.__TQ_TEX_BLOCKED__=(window.__TQ_TEX_BLOCKED__||0)+1; v=ONE; }
-          else { window.__TQ_TEX_LOADED__=(window.__TQ_TEX_LOADED__||0)+1; }
-        }
-      }catch(e){}
-      d.set.call(this,v);
-    }});
-  })();
-`;
+/* 提示：prompt/alert/confirm 桩和贴图按需加载都放在测试副本的 __tq_test_stub.js 里，
+   由 index.html 第一个 <script> 加载（CDP 的 addScriptToEvaluateOnNewDocument 在本机不可靠），
+   白名单通过 ?tqallow=文件名,... 传进去。 */
 (async()=>{
   let bw=null;
   for(let i=0;i<80;i++){ try{const r=await fetch('http://127.0.0.1:'+PORT+'/json/version'); bw=(await r.json()).webSocketDebuggerUrl; break;}catch(e){await sleep(250);} }
@@ -71,9 +49,10 @@ const STUB=`
   const att=await send('Target.attachToTarget',{targetId,flatten:true});
   S=(m,p)=>send(m,p,att.sessionId);
   await S('Page.enable'); await S('Runtime.enable');
-  await S('Page.addScriptToEvaluateOnNewDocument',{source:STUB});
-  log('navigate');
-  await S('Page.navigate',{url:URL});
+  await S('Page.addScriptToEvaluateOnNewDocument',{source:'window.__TQ_CDP_INJECT__=1;'}).catch(()=>{});
+  const nav=URL + (ALLOW && ALLOW.length ? ('?tqallow='+encodeURIComponent(ALLOW.join(','))) : '');
+  log('navigate', nav.slice(0,120));
+  await S('Page.navigate',{url:nav});
   const ev=async(x,to=20000)=>{
     const r=await Promise.race([S('Runtime.evaluate',{expression:x,returnByValue:true,awaitPromise:true}).then(v=>v).catch(err=>({error:err.message})), sleep(to).then(()=>({timeout:true}))]);
     if(r.timeout) return {timeout:true};

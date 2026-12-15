@@ -1,0 +1,18 @@
+00:39:16 tex allow 天启勋章|天启勋章数量文本|物品图标|数量文本|天启之塔挑战图标|确定层数按钮|天启之塔层数输入框|天启之塔商品名|天启之塔商品限购次数|天启之塔商店兑换按钮|加载地点|加载进度|加载界面百分号|加载提示 -> 12 files
+00:39:17 navigate http://127.0.0.1:8080/index.html?tqallow=1655614904.webp%2C1606510310.webp%2C218469250.webp%2C564202751.webp%2C153497370
+00:39:17 DIALOG prompt ""
+00:39:19 DIALOG prompt "[]"
+00:39:19 DIALOG prompt "[]"
+00:39:19 DIALOG prompt "[]"
+00:39:19 DIALOG prompt "[]"
+00:39:20 deviceready: {"value":"fired android"}
+00:39:34 DIALOG prompt "[12,\"landscape\"]"
+00:39:34 DIALOG prompt "[12,\"landscape\"]"
+00:39:35 DIALOG prompt "[12,\"landscape\"]"
+00:39:35 DIALOG prompt "[12,\"landscape\"]"
+00:39:47 12s {"lay":null,"p":47}
+00:40:08 tex allow 天启勋章|天启勋章数量文本|物品图标|数量文本|天启之塔挑战图标|确定层数按钮|天启之塔层数输入框|天启之塔商品名|天启之塔商品限购次数|天启之塔商店兑换按钮|加载地点|加载进度|加载界面百分号|加载提示 -> 12 files
+00:40:08 navigate http://127.0.0.1:8080/index.html?tqallow=1655614904.webp%2C1606510310.webp%2C218469250.webp%2C564202751.webp%2C153497370
+00:40:12 deviceready: {"value":"fired android"}
+00:40:30 READY {"lay":"登录界面","p":100} tex={"blocked":8384,"loaded":15} port=9330 elapsed=23s
+00:40:30 HARNESS_ALIVE port=9330
