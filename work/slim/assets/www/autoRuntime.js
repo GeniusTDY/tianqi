@@ -1,14 +1,5 @@
-(function waitRuntime(){
-    var rt = window.xfruntime || window._C2_rt;
-
-    // 双保险：万一 xfruntime 还没有，再等
-    if (!rt || !rt.types || !rt.objectsByUid) {
-        setTimeout(waitRuntime, 500);
-        return;
-    }
-
-    window._C2_rt = rt;
-    console.log('AI版已就绪');
+(function(){
+    /* 等运行时就绪由下面的 __TQ_READY__ 统一负责（监听赋值，不轮询） */
 })();
 
 /* 统一的失败日志：以前的空 catch 会让“功能静默消失”完全查不到原因。
@@ -19,6 +10,78 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     if (seen[tag]) return;
     seen[tag] = 1;
     try { console.warn('[TQ] ' + tag + ' 失败:', e && (e.message || e)); } catch (e2) {}
+  };
+})();
+
+/* 统一的“运行时就绪 / 实例创建”入口。
+   autoRuntime.js 在 app.js 之前加载，运行时对象是之后才赋值的，所以不再用 setInterval
+   轮询等待：这里直接监听 window.xfruntime 的赋值，赋值那一刻就执行等待中的初始化。
+   初始化如果因为数据还没加载完而失败，就推迟到下一次“创建实例”（加载布局必然创建实例）
+   再试，同样不使用定时器。 */
+window.__TQ_READY__ = window.__TQ_READY__ || (function(){
+  var waiting = [], rt = null, wrapped = false, onCreate = [];
+
+  function drain(){
+    if (!rt || !waiting.length) return;
+    for (var i = waiting.length - 1; i >= 0; i--){
+      var ok = false;
+      try { ok = waiting[i](rt) !== false; } catch (e) {}
+      if (ok) waiting.splice(i, 1);
+    }
+  }
+
+  function notify(inst){
+    for (var i = 0; i < onCreate.length; i++){
+      try { onCreate[i](inst); } catch (e) {}
+    }
+  }
+
+  function wrapCreate(){
+    if (wrapped || !rt) return;
+    wrapped = true;
+    var keys = ['createInstance', 'createInstanceFromInit'];
+    for (var k = 0; k < keys.length; k++){
+      (function(key){
+        var orig = rt[key];
+        if (typeof orig !== 'function') return;
+        rt[key] = function(){
+          var inst = orig.apply(this, arguments);
+          try { drain(); } catch (e) {}
+          try { notify(inst); } catch (e) {}
+          return inst;
+        };
+      })(keys[k]);
+    }
+  }
+
+  function fire(r){
+    if (!r || rt) return;
+    rt = r;
+    wrapCreate();
+    drain();
+  }
+
+  if (window.xfruntime) fire(window.xfruntime);
+  else {
+    var v;
+    try {
+      Object.defineProperty(window, 'xfruntime', {
+        configurable: true,
+        get: function(){ return v; },
+        set: function(x){ v = x; fire(x); }
+      });
+    } catch (e) {}
+  }
+
+  window.__TQ_ON_CREATE__ = function(fn){ onCreate.push(fn); };
+
+  return function(fn){
+    if (rt){
+      var ok = false;
+      try { ok = fn(rt) !== false; } catch (e) {}
+      if (ok) return;
+    }
+    waiting.push(fn);
   };
 })();
 
@@ -172,6 +235,30 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
                只靠“隐藏->可见”的转换判断不出来（销毁后重建时一开始就是可见）。
                新实例必须把状态清空，否则从第二次打开起永远不填。 */
             inst.__tqFill = { done: false, ts: 0, vis: false, wrote: '' };
+            /* 弹窗是常驻实例、靠显隐控制：给它挂一个 visible 访问器，
+               变成可见的那一刻填一次，替代原来的 200ms 轮询。 */
+            if (!inst.__tqVisHook){
+              inst.__tqVisHook = true;
+              (function(o){
+                var vv = o.visible;
+                try {
+                  Object.defineProperty(o, 'visible', {
+                    configurable: true,
+                    get: function(){ return vv; },
+                    set: function(x){
+                      vv = x;
+                      try {
+                        /* 隐藏时也要记下来，否则再次打开时判断不出“刚变可见”（旧轮询每 200ms 都会读一次 visible） */
+                        var s = st(o), nv = (x !== false && x !== 0);
+                        if (nv && !s.vis) s.done = false;
+                        s.vis = nv;
+                        if (nv) fill(o, window.__TQ_DLG_TS || 0);
+                      } catch (e) {}
+                    }
+                  });
+                } catch (e) {}
+              })(inst);
+            }
             fill(inst, window.__TQ_DLG_TS || 0);
           }
         } catch (e) { warnOnce('prefill', e); }
@@ -181,14 +268,8 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     } catch (e) { return false; }
   }
 
-  if (!window.__TQ_PREFILL_WRAP__) {
-    window.__TQ_PREFILL_WRAP__ = setInterval(function(){
-      if (install()) clearInterval(window.__TQ_PREFILL_WRAP__);
-    }, 200);
-  }
-  if (!window.__TQ_PREFILL_POLL__) {
-    window.__TQ_PREFILL_POLL__ = setInterval(scan, 200);
-  }
+  window.__TQ_READY__(install);
+  window.__TQ_PREFILL_RESCAN__ = scan;
 })();
 
 /* 天启之塔：点击「发光门洞」直接打开选择层数（不必先走到门口）。
@@ -502,10 +583,10 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     }
   }
 
-  /* 加载界面的对象是“布局预置实例”，引擎用 createInstanceFromInit 创建，
-     不会经过被包装的 createInstance；所以不能只在安装成功时扫一次，
-     必须持续 sweep（只遍历 3 个类型，成本可忽略）。 */
-  setInterval(function(){ install(); sweep(); }, 200);
+  /* 加载界面的对象是“布局预置实例”，引擎用 createInstanceFromInit 创建。
+     统一入口会把每个新建实例回调出来，所以不需要定时 sweep。 */
+  window.__TQ_READY__(install);
+  window.__TQ_ON_CREATE__(function(inst){ try { apply(inst); } catch (e) {} });
 })();
 
 /* 天启之塔地图 BOSS 待机动画 v5
@@ -795,12 +876,7 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     return true;
   }
 
-  if (!installTick(R())) {
-    var timer = setInterval(function () {          // 运行时还没就绪时的兜底
-      if (installTick(R())) { clearInterval(timer); return; }
-      try { run(); } catch (e) {}
-    }, 30);
-  }
+  window.__TQ_READY__(installTick);
 })();
 
 /* 天启之塔「选择层数」弹窗：把「确定」按钮再复制一个「下一层」放在它右边。
@@ -1174,12 +1250,7 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     };
     return !!(r.__tqNextTick && r.__tqNextCI);
   }
-  if (!install(R())) {
-    var timer = setInterval(function () {
-      if (install(R())) { clearInterval(timer); return; }
-      try { run(); } catch (e) {}
-    }, 100);
-  }
+  window.__TQ_READY__(function(rt){ return install(rt); });
 })();
 
 /* 装备秘境兑换商店的坐标微调（按类型名，逐帧以首次见到的 y 为基准重算，
@@ -1253,12 +1324,7 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     return !!(r.__tqShopPriceCI && r.__tqShopPriceTick);
   }
 
-  if (!install(R())) {
-    var timer = setInterval(function(){
-      if (install(R())) { clearInterval(timer); return; }
-      try { sweep(); } catch (e) {}
-    }, 100);
-  }
+  window.__TQ_READY__(function(rt){ return install(rt); });
 })();
 
 /* 商城（9 个商品）整体右移 5px、上移 20px。
@@ -1345,12 +1411,7 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     return !!(r.__tqMallCI && r.__tqMallTick);
   }
 
-  if (!install(R())) {
-    var timer = setInterval(function(){
-      if (install(R())) { clearInterval(timer); return; }
-      try { sweep(); } catch (e) {}
-    }, 100);
-  }
+  window.__TQ_READY__(function(rt){ return install(rt); });
 })();
 
 /* 天启挑战之路：让 1377x698 的背景完整落在 1200x700 画面内。
@@ -1900,12 +1961,7 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     return !!(r.__tqChalCI && r.__tqChalTick);
   }
 
-  if (!install(R())) {
-    var timer = setInterval(function(){
-      if (install(R())) { clearInterval(timer); return; }
-      try { sweep(); } catch (e) { warnOnce('chal-fallback', e); }
-    }, 100);
-  }
+  window.__TQ_READY__(function(rt){ return install(rt); });
 })();
 
 /* 天启之塔「王者奖励」兑换商店：商品名 / 限购*次 对准各自棕色横条的中心
@@ -2196,12 +2252,8 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     };
     return true;
   }
-  if (!install(R())){
-    var timer = setInterval(function(){
-      if (install(R())) { clearInterval(timer); return; }
-      try { run(); } catch (e) {}
-    }, 100);
-  }
+  /* 不再用 100ms 轮询等运行时：__TQ_READY__ 在 xfruntime 赋值那一刻执行，失败就等下一次建实例再试 */
+  window.__TQ_READY__(function(rt){ return install(rt); });
 })();
 
 /* 天启之塔「历史最高层数记录」同步（v584）
@@ -2219,7 +2271,7 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
       进度不会留下任何痕迹（指针不存档），只能靠再上一层触发。
    本版做法：
    · 数字解析（字符串/数字都吃）；
-   · 每帧（rt.tick 之后）同步 + 500ms 兜底轮询；
+   · 每帧（rt.tick 之后）同步，不再加任何兜底定时器；
    · 层数来源取「层数指针」和「当前进入场景＝天启之塔第N层」的较大值；
    · 已打开的弹窗里「层数记录文本」若还是旧值，直接改文本（不依赖下次创建）。 */
 (function(){
@@ -2302,13 +2354,7 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
   }
 
   window.__TQ_TOWER_REC_SYNC__ = sync;
-  if (!install(window.xfruntime)){
-    var timer = setInterval(function(){
-      if (install(window.xfruntime)) clearInterval(timer);
-      sync();
-    }, 100);
-  }
-  setInterval(sync, 500);
+  window.__TQ_READY__(function(rt){ return install(rt); });
   sync();
 })();
 
@@ -2477,11 +2523,7 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     return true;
   }
 
-  if (!install(R())){
-    var timer = setInterval(function(){
-      if (install(R())) clearInterval(timer);
-    }, 200);
-  }
+  window.__TQ_READY__(install);
 })();
 
 /* ------------------------------------------------------------------
@@ -2554,11 +2596,7 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     return true;
   }
 
-  if (!install(R())){
-    var timer = setInterval(function(){
-      if (install(R())) clearInterval(timer);
-    }, 200);
-  }
+  window.__TQ_READY__(install);
 })();
 
 /* ------------------------------------------------------------------
@@ -2617,11 +2655,7 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     return true;
   }
 
-  if (!install(R())){
-    var timer = setInterval(function(){
-      if (install(R())) clearInterval(timer);
-    }, 200);
-  }
+  window.__TQ_READY__(install);
 })();
 
 /* ------------------------------------------------------------------
@@ -2772,11 +2806,7 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     return true;
   }
 
-  if (!install(R())){
-    var timer = setInterval(function(){
-      if (install(R())) clearInterval(timer);
-    }, 200);
-  }
+  window.__TQ_READY__(install);
 })();
 
 /* 信息卡「背包物品」：图标（背包道具，60×59，热点居中）和格子背景（信息卡物品背景，
@@ -2914,27 +2944,49 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     snap(o);
   }
 
+  /* 图标/格子一创建就登记。
+     引擎把新实例先塞进 runtime.createRow，直到 ClearDeathRow（每帧事件跑完）才写进
+     type.instances；所以“刚创建就对齐”这一刻还看不到同一批创建的格子，
+     必须等注册完成之后再补一次。这里挂在 ClearDeathRow 上，不轮询。 */
+  var pending = [], cellDirty = false;
+
+  function afterRegister(){
+    if (!pending.length && !cellDirty) return;
+    var list = pending;
+    pending = [];
+    for (var i = 0; i < list.length; i++) snap(list[i]);
+    if (cellDirty){ cellDirty = false; snapAll(); }
+  }
+
   function install(rt){
-    if (!rt || rt.__tqIconFitInstalled || typeof rt.createInstance !== 'function') return false;
+    if (!rt || rt.__tqIconFitInstalled) return false;
+    if (typeof rt.ClearDeathRow !== 'function') return false;
     rt.__tqIconFitInstalled = true;
-    var orig = rt.createInstance;
-    rt.createInstance = function(){
-      var inst = orig.apply(this, arguments);
-      try {
-        mark(rt);
-        var t = (inst && inst.type) || arguments[0];
-        if (t && t.__tqIsIcon) hookIcon(inst);
-        else if (t && t.__tqIsCell) snapAll();
-      } catch (e) {}
-      return inst;
+    var orig = rt.ClearDeathRow;
+    rt.ClearDeathRow = function(){
+      var out = orig.apply(this, arguments);
+      try { afterRegister(); } catch (e) {}
+      return out;
     };
     return true;
   }
 
-  if (!install(R())){
-    var timer = setInterval(function(){
-      if (install(R())) clearInterval(timer);
-    }, 200);
-  }
+  window.__TQ_ON_CREATE__(function(inst){
+    try {
+      var rt = R();
+      if (!rt || !inst || inst.isDestroyed) return;
+      mark(rt);
+      var t = inst.type;
+      if (!t) return;
+      if (t.__tqIsIcon){
+        hookIcon(inst);
+        if (!inst.__tqPending && pending.length < 200){ inst.__tqPending = true; pending.push(inst); }
+      } else if (t.__tqIsCell){
+        cellDirty = true;
+      }
+    } catch (e) {}
+  });
+
+  window.__TQ_READY__(install);
 })();
 
