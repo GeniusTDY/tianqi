@@ -1,237 +1,282 @@
 # 天启 H5 本地运行时调试环境
 
-用于在无图形界面的服务器上加载《天启》H5 引擎（`app.js` + `data.json`），直接调用 Runtime API 构造对象、读写属性、截图，从而在不依赖真机的情况下验证坐标/尺寸/缩放逻辑。
+在无图形界面的服务器上加载《天启》H5 引擎（`app.js` + `data.json`），通过 Runtime API 构造对象、读写属性、截图，用于坐标/尺寸/缩放逻辑排查与画面级回归。
 
-> 适用：排查「对象被引擎重置」「属性写入无效」「尺寸来源」这类问题。
-> 不适用：验证真实画面效果 — 见文末「已知限制」。
+- **适用**：对象被引擎重置、属性写入无效、尺寸来源判定、界面几何与像素回归。
+- **前提**：使用 APK 解出的完整素材，并启用本文的「按需加载贴图」。
+- **替代方案**：旧版 `work/slim` 目录为占位素材版，仅可用于几何验证。
 
 ---
 
-## 一、前置条件
+## 1. 环境构成
 
-| 项 | 说明 |
+| 组件 | 说明 |
 |---|---|
-| 引擎文件 | 从 APK 解出的 `assets/www/`（含 `app.js`、`data.json`、`index.html`、`assets/`） |
-| Chrome | 可用 puppeteer 自带的 Chrome，例如 `/root/.cache/puppeteer/chrome/linux-<ver>/chrome-linux64/chrome` |
-| Playwright | 例如 `/root/.npm/_npx/<hash>/node_modules/playwright`，用绝对路径 `require` 更稳 |
-| Python | 仅用于起静态文件服务 |
+| 引擎 | APK 解出的 `assets/www/`（`app.js`、`data.json`、`index.html`、`assets/`） |
+| 浏览器 | puppeteer 自带 Chrome，如 `/root/.cache/puppeteer/chrome/linux-<ver>/chrome-linux64/chrome` |
+| 驱动 | 原生 CDP + WebSocket（Node 18+ 内置），不依赖 Playwright / Puppeteer 库 |
+| 静态服务 | 自建 Node 服务，HTTP/1.1 + keep-alive（见 §3.3） |
+| 磁盘占用 | 完整素材解压后约 1.1 GB |
+
+### 1.1 素材版本核对
+
+| 项 | 实测值 |
+|---|---|
+| `TianQi.apk` | 1,118,553,202 B，MD5 `7a83bb69bd21e9109083fc97ec36f1e4` |
+| `assets/www` | 8,595 个文件 / 1,076 MB |
+| `assets/images` | 8,435 张 / 1,016 MB |
+| APK `data.json` | 20,359,019 B，MD5 `1be0e61edfb07edeb7389033b2f62e43` |
+| 补丁 `data.json` | 同上，**md5 完全一致** |
+| `autoRuntime.js` | APK 58,830 B → 补丁 60,145 B（唯一实质差异） |
+
+补丁内其余图片在 APK 中均已存在且 MD5 一致。因此 **「APK + 最新补丁」等价于：解出 www 后仅替换 `autoRuntime.js`**，不存在 `data.json` 版本错配风险。
 
 ---
 
-## 二、步骤
-
-### 1. 准备引擎目录
-
-```bash
-mkdir -p /workspace/work/slim
-# 把 APK 里的 assets/www 解到这里
-unzip -o 天启.apk 'assets/www/*' -d /workspace/work/slim
-ls /workspace/work/slim/assets/www   # 应看到 app.js data.json index.html assets
-```
-
-### 2. 安装 Chrome 依赖的系统库
-
-先定位缺哪些库：
+## 2. 系统依赖
 
 ```bash
 ldd /root/.cache/puppeteer/chrome/linux-*/chrome-linux64/chrome | grep "not found"
-```
 
-按缺失项安装（Debian/Ubuntu）：
-
-```bash
-apt-get install -y --no-install-recommends libnspr4 libnss3
 apt-get install -y --no-install-recommends \
-  libatk1.0-0 libatk-bridge2.0-0 libxcomposite1 libxdamage1 \
-  libatspi2.0-0 libxtst6 libgbm1 libxkbcommon0 \
-  libpango-1.0-0 libcairo2 libasound2t64
+  libnspr4 libnss3 libatk1.0-0 libatk-bridge2.0-0 libatspi2.0-0 \
+  libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libxtst6 \
+  libgbm1 libxkbcommon0 libpango-1.0-0 libcairo2 libasound2t64
 ```
 
-> `libgbm1`、`libnss3` 缺失时 Chrome 直接启动失败；`libatk-*`、`libatspi` 缺失时报 `error while loading shared libraries`。
+环境重置后依赖库会丢失，典型报错：`error while loading shared libraries: libatk-1.0.so.0`。
 
-### 3. 启动静态文件服务
+---
+
+## 3. 构建步骤
+
+### 3.1 解包与打补丁
 
 ```bash
-cd /workspace/work/slim/assets/www
-python3 -m http.server 8080
+mkdir -p /workspace/work/fullapk
+unzip -o /workspace/work/apk/TianQi.apk 'assets/www/*' -d /workspace/work/fullapk
+cp <patch>/autoRuntime.js /workspace/work/fullapk/assets/www/autoRuntime.js
+ls /workspace/work/fullapk/assets/www        # app.js data.json index.html assets
 ```
 
-必须走 HTTP。引擎通过 XHR 读取 `data.json` 与图片，`file://` 会被同源策略拦截。
+### 3.2 目录约定
 
-### 4. 用 Playwright 启动 headless Chrome
+| 目录 | 素材 | 用途 |
+|---|---|---|
+| `work/fullapk/assets/www` | 完整（1,016 MB 真实图片） | 几何 + 画面回归 |
+| `work/slim/assets/www` | 占位（7,948/8,404 张为 1×1） | 仅几何验证 |
 
-关键参数：
+### 3.3 静态服务
 
-```js
-const { chromium } = require('/root/.npm/_npx/<hash>/node_modules/playwright');
+必须走 HTTP：引擎通过 XHR 读取 `data.json` 与贴图，`file://` 会被同源策略拦截。
 
-const browser = await chromium.launch({
-  executablePath: '/root/.cache/puppeteer/chrome/linux-<ver>/chrome-linux64/chrome',
-  args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader']
-});
-const page = await browser.newPage({ viewport: { width: 1200, height: 700 } });
-```
-
-- `--no-sandbox`：容器内 root 运行必需；
-- `--use-gl=swiftshader` + `--enable-unsafe-swiftshader`：无 GPU 时用软件光栅化跑 WebGL，否则引擎初始化 WebGL 会失败；
-- viewport 用 1200×700，与项目设计分辨率一致。
-
-### 5. 按引擎的启动顺序引导 runtime
+服务需满足三项：HTTP/1.1 keep-alive、小文件内存缓存、缓存按 `mtime` 失效（否则修改文件后页面仍拿旧内容）。
 
 ```js
-await page.goto('http://127.0.0.1:8080/index.html', { waitUntil: 'load' });
-
-await page.evaluate(() => {
-  window.xf.gameInfo = { projectId: 'tianqi001', playerId: 'p1' };
-  const rt = window.cr_createRuntime({ exportType: 'html5', isMiniGame: false });
-  window.xfruntime = rt;
-  rt.requestProjectData && rt.requestProjectData();   // 异步加载 data.json
-});
-
-// 轮询等待布局真正加载完成（data.json 约 20MB，首次较慢）
-for (let i = 0; i < 40; i++) {
-  await page.waitForTimeout(5000);
-  const lay = await page.evaluate(
-    () => (window.xfruntime.running_layout && window.xfruntime.running_layout.name) || null
-  );
-  if (lay) break;
+const cache = new Map();
+function load(p) {
+  const st = fs.statSync(p);
+  const c = cache.get(p);
+  if (c && c.mtime === st.mtimeMs && c.size === st.size) return c;
+  const buf = fs.readFileSync(p);
+  const rec = { buf, mime: MIME[path.extname(p).toLowerCase()], mtime: st.mtimeMs, size: st.size };
+  cache.set(p, rec);
+  return rec;
 }
 ```
 
-要点：
-
-- 不注入 `xf.gameInfo` 会卡在登录/校验分支；
-- `cr_createRuntime` 是引擎暴露的入口，`exportType:'html5'`；
-- 布局未加载完时 `createInstance` 拿不到 layer，必须等 `running_layout` 出现。
-
-### 6. 构造对象并验证
-
-```js
-const r = await page.evaluate(() => {
-  const rt = window.xfruntime;
-  const list = rt.types_by_index || [];
-  const type = list.find(t => t && t.name === '挑战之路面板');
-  const layout = rt.running_layout;
-  const layer = layout.layers[layout.layers.length - 1];
-  layer.visible = true;
-
-  const o = rt.createInstance(type, layer, 589, 357);   // 返回前即可读到 width/height
-  window.__o = o;
-  return { w: o.width, h: o.height, tex: !!o.curWebGLTexture, frame: o.curFrame && o.curFrame.width };
-});
-console.log('CREATE', r);
-
-await page.screenshot({ path: '/workspace/work/shot.png' });
+```bash
+node server.js /workspace/work/fullapk/assets/www 8080
 ```
 
-常用验证手法：
+吞吐对比（2,000 个贴图请求）：`python3 -m http.server` **370 rps**（单线程 + HTTP/1.0 短连接），Node 服务 **1,289 rps**；同一份资源进入首个布局的耗时由 **87s 降至 23s**。
 
-- **写后读**：改 `o.width/o.x`，等一帧，看是否被引擎改回（判断「引擎每帧重置」是否成立）；
-- **帧来源**：读 `type.all_frames[0].width/height` 与 `o.width` 对比，判断实例尺寸来自帧还是图片；
-- **纹理**：`window.xf.loadTextures(type)` 后检查 `frame.webGL_texture`、`texture_img.width`；
-- **NaN 防护**：故意写入 `undefined`，确认代码路径不会把 0/NaN 写进宽高。
+### 3.4 启动浏览器
+
+```js
+spawn(CHROME, [
+  '--headless=new', '--remote-debugging-port=9300', '--no-sandbox',
+  '--disable-dev-shm-usage', '--mute-audio',
+  '--enable-unsafe-swiftshader', '--use-angle=swiftshader',
+  '--window-size=1280,720', '--user-data-dir=/tmp/cp9300'
+]);
+```
+
+无 GPU 时必须启用 SwiftShader，否则引擎 WebGL 初始化失败。连接流程：`GET /json/version` 取 `webSocketDebuggerUrl` → `Target.createTarget` → `Target.attachToTarget({flatten:true})` → 以 `sessionId` 发送 `Page.*` / `Runtime.*`。
+
+### 3.5 页面启动桩（两项必需）
+
+#### （1）prompt 桩
+
+`cordova.js` 判定平台为 android，采用 prompt 同步桥：`androidExec.init()` 弹一次 `prompt('','gap_init:…')`，随后每 50 ms 轮询再弹一次。无头环境无人关闭，主线程永久阻塞。
+
+**症状**：`Runtime.evaluate` 全部超时、`Page.javascriptDialogOpening type=prompt`、贴图请求数为 0、`Fetch.requestPaused` 计数为 0。表面似"加载卡住"，实为模态框阻塞。
+
+```js
+window.prompt = () => null;
+window.alert = () => {};
+window.confirm = () => true;
+```
+
+#### （2）deviceready 触发
+
+`app.js` 的启动分支为 `if (window.cordova) document.addEventListener('deviceready', …)`。桥被桩掉后事件永不触发，引擎停留 0%。
+
+```js
+// 页面 load 之后
+window.cordova.fireDocumentEvent('deviceready');
+```
+
+等价的手动引导（兜底方案）：
+
+```js
+window.xf.gameInfo = { projectId: 'tianqi001', playerId: 'p1' };
+const rt = window.cr_createRuntime({ projectDataUrl: undefined, exportType: 'h5' });
+window.xfruntime = rt;
+rt.requestProjectData();
+```
+
+#### 注入方式
+
+本机 `Page.addScriptToEvaluateOnNewDocument` 不可靠：返回 `{identifier:"1"}` 但脚本未执行（`window.prompt` 仍为 native）。改用文件注入，位置必须在 `cordova.js` 之前：
+
+```html
+<script src="__tq_test_stub.js"></script>
+```
+
+> 该桩文件仅用于本地回归，不得打入发布包。
+
+### 3.6 按需加载贴图
+
+启动时引擎遍历 `data.json` 中全部 8,287 个贴图引用（约 8,400 次 `src` 赋值）。未命中白名单的贴图替换为 1×1，避免下载与解码；命中白名单的加载真实像素。
+
+**可行性依据**：`xf.updateFrameUV` 仅在 `frame.width === 0` 时采用图片尺寸；`data.json` 中每个 frame 均带真实宽高，因此替换为 1×1 不影响任何几何计算。
+
+```js
+const ONE = 'data:image/webp;base64,UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==';
+const allow = new URLSearchParams(location.search).get('tqallow')?.split(',') ?? null;
+
+const d = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+Object.defineProperty(HTMLImageElement.prototype, 'src', {
+  configurable: true,
+  get: d.get,
+  set(v) {
+    if (typeof v === 'string' && v.includes('assets/images/')) {
+      const base = v.replace(/^.*\//, '').split('?')[0];
+      const ok = /^tq_/.test(base) || allow?.includes(base);   // tq_* 为补丁自带素材，始终放行
+      if (!ok) { window.__TQ_TEX_BLOCKED__ = (window.__TQ_TEX_BLOCKED__ || 0) + 1; v = ONE; }
+      else { window.__TQ_TEX_LOADED__ = (window.__TQ_TEX_LOADED__ || 0) + 1; }
+    }
+    d.set.call(this, v);
+  }
+});
+```
+
+**白名单生成**：先取目标布局实际使用的类型名，再由类型名映射贴图文件名。
+
+```js
+// ① 运行中布局的可见实例类型
+const names = [];
+for (const t of rt.types_by_index) {
+  if (!t?.instances?.length) continue;
+  for (const o of t.instances) {
+    if (o && !o.isDestroyed && o.layer?.layout === rt.running_layout && o.visible !== false) {
+      names.push(t.name);
+      break;
+    }
+  }
+}
+```
+
+```js
+// ② data.json 的 project[3] 为对象类型表；按类型名反查贴图并去重
+const types = JSON.parse(fs.readFileSync('data.json', 'utf8')).project[3];
+const allow = new Set();
+for (const t of types) {
+  if (!Array.isArray(t) || !names.includes(t[0])) continue;
+  for (const u of JSON.stringify(t).match(/assets\/images\/[^"]+?\.(webp|png)/g) ?? []) {
+    allow.add(u.replace(/^.*\//, ''));
+  }
+}
+// 启动地址：index.html?tqallow=<encodeURIComponent([...allow].join(','))>
+```
+
+实测（完整素材 + 登录界面白名单）：`blocked=8370 / loaded=29`，23s 进入 `登录界面`，截图为真实画面。
 
 ---
 
-## 三、完整示例脚本
-
-`mod3.js`（节选，可直接运行）：
+## 4. 运行时校验
 
 ```js
-const { chromium } = require('/root/.npm/_npx/<hash>/node_modules/playwright');
-
-(async () => {
-  const b = await chromium.launch({
-    executablePath: '/root/.cache/puppeteer/chrome/linux-<ver>/chrome-linux64/chrome',
-    args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader']
-  });
-  const p = await b.newPage({ viewport: { width: 1200, height: 700 } });
-  p.on('pageerror', e => console.log('ERR:', (e.stack || e.message).slice(0, 160)));
-
-  await p.goto('http://127.0.0.1:8080/index.html', { waitUntil: 'load', timeout: 60000 });
-  await p.waitForTimeout(1500);
-
-  await p.evaluate(() => {
-    window.xf.gameInfo = { projectId: 'tianqi001', playerId: 'p1' };
-    window.xfruntime = window.cr_createRuntime({ exportType: 'html5', isMiniGame: false });
-    window.xfruntime.requestProjectData && window.xfruntime.requestProjectData();
-  });
-
-  for (let i = 0; i < 40; i++) {
-    await p.waitForTimeout(5000);
-    const lay = await p.evaluate(
-      () => (window.xfruntime.running_layout && window.xfruntime.running_layout.name) || null
-    );
-    if (lay) break;
-  }
-
-  const info = await p.evaluate(() => {
-    const rt = window.xfruntime;
-    const t = (rt.types_by_index || []).find(x => x && x.name === '挑战之路面板');
-    if (!t) return 'type missing';
-    try { window.xf.loadTextures(t); } catch (e) { return 'loadTextures err ' + e.message; }
-    const f = (t.all_frames || [])[0];
-    return {
-      loaded: !!t.has_loaded_textures, tex: !!(f && f.webGL_texture),
-      fw: f && f.width, fh: f && f.height,
-      img: f && f.texture_img && { w: f.texture_img.width, h: f.texture_img.height }
-    };
-  });
-  console.log('LOAD', JSON.stringify(info));
-
-  const created = await p.evaluate(() => {
-    const rt = window.xfruntime;
-    const t = (rt.types_by_index || []).find(x => x && x.name === '挑战之路面板');
-    const lay = rt.running_layout;
-    const L = lay.layers[lay.layers.length - 1];
-    L.visible = true;
-    const o = rt.createInstance(t, L, 589, 357);
-    window.__o = o;
-    return { w: o.width, h: o.height, tex: !!o.curWebGLTexture };
-  });
-  console.log('CREATE', JSON.stringify(created));
-
-  await p.waitForTimeout(1200);
-  await p.screenshot({ path: '/workspace/work/shot_full.png' });
-
-  const scaled = await p.evaluate(() => {
-    const o = window.__o; o.width = 1180; o.height = 598; o.bbox_changed = true;
-    return { w: o.width, h: o.height };
-  });
-  console.log('SCALED', JSON.stringify(scaled));
-
-  await b.close();
-})();
+const rt = window.xfruntime;
+const type = rt.types_by_index.find(t => t && t.name === '确定层数按钮');
+const layer = rt.running_layout.layers.find(l => l.visible !== false);
+const o = rt.createInstance(type, layer, 600, 360);
 ```
 
-运行：
+### 4.1 帧模型（影响所有校验）
+
+| 机制 | 表现 | 处理 |
+|---|---|---|
+| 延迟注册 | `createInstance` 仅写入 `rt.createRow`，下一帧才进入 `type.instances` | 校验前推帧 |
+| 主循环可能停摆 | 页面 rAF 正常（~60 fps），但 `rt.tickcount` 卡住不动 | 手动 `rt.tick()` 恢复 |
+| 渲染帧率低 | SwiftShader 下实测 4–15 fps | 不用"等待 N 秒"作为同步手段 |
+
+主循环停摆原因：`tick` 在函数开头注册下一帧，帧内异常或 `isSuspended` 都会中断调度链。手动推帧亦为确定性校验的推荐做法：
+
+```js
+for (let i = 0; i < 5; i++) { rt.tick(); await new Promise(r => setTimeout(r, 60)); }
+```
+
+### 4.2 校验手法
+
+- **写后读**：修改 `o.width` / `o.x`，推一帧后复读，判断引擎是否每帧重置。
+- **尺寸来源**：对比 `type.all_frames[0].width/height` 与 `o.width`，判断来自帧还是图片。
+- **纹理**：`window.xf.loadTextures(type)` 后检查 `frame.webGL_texture`、`texture_img.naturalWidth`。
+- **NaN 防护**：写入 `undefined`，确认代码路径不会把 0 / NaN 写入宽高。
+- **截图**：`Page.captureScreenshot` 输出 PNG，直接核对画面。
+
+---
+
+## 5. 常驻 harness
+
+一次启动、多次检查，避免重复支付约 23s 启动成本。
+
+| 脚本 | 职责 |
+|---|---|
+| `server.js` | 静态服务（keep-alive + mtime 失效） |
+| `boot.js` | 启动 Chrome → 触发 deviceready → 等待 `running_layout` → 常驻（`CDP_PORT`、`TEX_TYPES`） |
+| `ev.js` | 附着常驻页面求值：`node ev.js '<expr>'` 或 `-f script.js` |
+| `shot.js` | 截图：`node shot.js out.png` |
 
 ```bash
-node mod3.js
+node server.js /workspace/work/fullapk/assets/www 8080 &
+CDP_PORT=9340 TEX_TYPES='登录界面背景,登录输入窗口,账号登录按钮,交互UI' node boot.js &
+CDP_PORT=9340 node ev.js 'JSON.stringify({lay: xfruntime.running_layout.name, p: Math.round(xfruntime.progress)})'
+CDP_PORT=9340 node shot.js /workspace/work/audit/shot.png
 ```
 
 ---
 
-## 四、已知限制
+## 6. 资源与限制
 
-本地这份 `slim` 目录里的图片**全是 1×1 占位图**（`texture_img` 为 1×1、`webGL_texture` 为空），原因是解包时没有带完整素材。
-
-因此：
-
-- ✅ 可以验证：实例初始尺寸、属性写入是否生效、是否被引擎重置、帧尺寸与图片尺寸的关系、NaN/0 拦截、事件执行顺序；
-- ❌ 不能验证：真实画面是否显示、纹理是否正确、视觉对齐。
-
-需要看真实渲染时，改为**设备端诊断**：在补丁里注入一段代码，把关键对象的 `name / x / y / width / height / 当前动画` 渲染成屏幕左上角的一行文字，让用户截图回传。已验证有效（挑战之路面板尺寸、兑换窗口 993×564、8 个商品图标的真实锚点都是这样拿到的）。
+- 音频不参与启动加载：`preloadSounds = true`，实测启动期仅请求 2 个 media 文件；4 个字体文件全量加载。
+- 未进入白名单的对象以 1×1 拉伸渲染，属预期行为，不代表代码缺陷。
+- 全量加载真实素材会显著延长启动时间（8,400 张 × 真实解码）。
 
 ---
 
-## 五、常见问题
+## 7. 故障排查
 
 | 现象 | 原因 / 处理 |
 |---|---|
-| Chrome 启动即退出 | 缺 `libnss3`、`libgbm1` 等，用 `ldd` 查 `not found` 补齐 |
-| 页面白屏、控制台报 WebGL 错误 | 缺少 `--use-gl=swiftshader --enable-unsafe-swiftshader` |
-| `data.json` 读取失败 | 用了 `file://`，改用 `python3 -m http.server` |
-| `running_layout` 一直为 null | `data.json` 未加载完（约 20MB），延长轮询；或未调用 `requestProjectData()` |
-| `createInstance` 报 layer 为空 | 同上，布局未就绪 |
-| 截图全黑/透明 | 图片为 1×1 占位图，属预期，不代表代码有问题 |
+| Chrome 启动即退出 | 缺少 `libnss3`、`libgbm1`、`libatk-1.0.so.0`，用 `ldd` 查 `not found` 补齐 |
+| 页面白屏、控制台 WebGL 报错 | 缺少 `--enable-unsafe-swiftshader --use-angle=swiftshader` |
+| `Runtime.evaluate` 全部超时、贴图 0 请求 | cordova prompt 桥弹出模态框 → 桩掉 `window.prompt` |
+| 进度恒为 0、无 `xfruntime` | 未触发 `deviceready` → `cordova.fireDocumentEvent('deviceready')` |
+| 注入脚本"返回成功但不生效" | `Page.addScriptToEvaluateOnNewDocument` 不可靠 → 改用 `index.html` 首个 `<script>` |
+| 修改 `index.html` 后页面仍是旧内容 | 服务端内存缓存未按 `mtime` 失效 |
+| `createInstance` 成功但 `type.instances` 为空 | 实例在 `createRow` 中等待下一帧 → 显式 `rt.tick()` |
+| `rt.tickcount` 不增长、逻辑不执行 | 引擎主循环已停 → 手动 `rt.tick()` 恢复 |
+| `running_layout` 恒为 null | `data.json` 未加载完（延长轮询）；或未调用 `requestProjectData()` |
+| 截图全黑或呈色块 | 对象未进入贴图白名单 → 将类型名加入 `TEX_TYPES` |
