@@ -1991,26 +1991,63 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     return any ? { l: L, t: T, r: Rr, b: B } : null;
   }
 
-  /* 把一段文字的字形中心搬到格子的横条中心。
-     【必须二维就近匹配】右侧 9 个格子是 3 列 x 3 行，三行的文字 x 完全一样
-     （753/903/1053），只按 x 找格子会把第 2、3 行的文字全塞到第 1 行，
-     叠在一起——这就是上一版“一塌糊涂”的原因。 */
+  /* 量出“字实际画在哪”：文本插件会把整段文字渲染到自己的 mycanvas 里
+     （画布 ≈ 文本框 + 对称的描边/阴影留白），所以画布上墨迹的中心相对画布中心，
+     就等于字形中心相对文本框中心。上一版只按 layout 的字块矩形算，
+     结果实测偏下——说明插件真正落笔的位置和字块矩形不一致。
+     这里直接读画布像素，按“看得见的字”居中，不再依赖 layout 假设。 */
+  function inkOffset(o){
+    var c = o.mycanvas, ctx = o.myctx;
+    if (!c || !ctx || !c.width || !c.height) return null;
+    var sig = String(o.text) + '|' + o.width + '|' + o.height + '|' + c.width + 'x' + c.height;
+    var st = o.__tqInk;
+    if (st && st.sig === sig) return st;
+    var minX = 1e9, minY = 1e9, maxX = -1, maxY = -1;
+    try {
+      var d = ctx.getImageData(0, 0, c.width, c.height).data;
+      for (var y = 0; y < c.height; y++){
+        for (var x = 0; x < c.width; x++){
+          if (d[(y * c.width + x) * 4 + 3] > 8){
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+    } catch (e) { return null; }
+    if (maxX < 0) return null;                          /* 画布上还没有字 */
+    var dx = ((minX + maxX + 1) / 2 - c.width / 2) * (o.width / c.width);
+    var dy = ((minY + maxY + 1) / 2 - c.height / 2) * (o.height / c.height);
+    st = { sig: sig, dx: dx, dy: dy };
+    o.__tqInk = st;
+    return st;
+  }
+
   function center(o, cells, isName){
-    var g = glyphBox(o);
-    if (!g) return;
-    var best = null, bcy = 0, bd = 1e9;
+    var best = null, bd = 1e9, cx = 0, cy = 0;
     for (var i = 0; i < cells.length; i++){
       var c = cells[i];
-      var cy = isName ? c.topCy : c.botCy;
-      var dx = o.x - c.cx, dy = o.y - cy;
+      var bandY = isName ? c.topCy : c.botCy;
+      var dx = o.x - c.cx, dy = o.y - bandY;
       var d = dx * dx + dy * dy;
-      if (d < bd){ bd = d; best = c; bcy = cy; }
+      if (d < bd){ bd = d; best = c; cx = c.cx; cy = bandY; }
     }
     if (!best || bd > 120 * 120) return;               /* 不是这个商店的实例 */
-    var hx = (typeof o.hotspotX === 'number') ? o.hotspotX : 0.5;
-    var hy = (typeof o.hotspotY === 'number') ? o.hotspotY : 0.5;
-    var nx = best.cx + hx * o.width - (g.l + g.r) / 2;
-    var ny = bcy + hy * o.height - (g.t + g.b) / 2;
+
+    var ink = inkOffset(o);
+    var nx, ny;
+    if (ink){
+      nx = cx - ink.dx;                                 /* 看得见的字居中 */
+      ny = cy - ink.dy;
+    } else {
+      var g = glyphBox(o);
+      if (!g) return;
+      var hx = (typeof o.hotspotX === 'number') ? o.hotspotX : 0.5;
+      var hy = (typeof o.hotspotY === 'number') ? o.hotspotY : 0.5;
+      nx = cx + hx * o.width - (g.l + g.r) / 2;
+      ny = cy + hy * o.height - (g.t + g.b) / 2;
+    }
     if (!fin(nx) || !fin(ny)) return;
     if (Math.abs(o.x - nx) > 0.2 || Math.abs(o.y - ny) > 0.2){
       o.x = nx; o.y = ny; o.bbox_changed = true;
