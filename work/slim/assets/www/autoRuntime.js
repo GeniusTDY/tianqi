@@ -2561,3 +2561,66 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
   }
 })();
 
+/* ------------------------------------------------------------------
+   背包「圣域」页的两段描述文字：原来每行只能放十四个字左右，
+   字一多就往下溢出卡片底部。这里在创建时把宽度加 5 个字的宽度，
+   每行能多放 5 个字，行数自然减少，不再溢到框外。
+
+   这两个文本（圣域描述 / 圣域技能描述）热点都是 0.5（居中），
+   所以加宽的同时把 x 右移半个增量，保证左边界原地不动、只往右扩。
+   字号直接从文本自己的 style 里读，不写死像素值。
+   ------------------------------------------------------------------ */
+(function(){
+  if (window.__TQ_TEXT_WIDEN__) return;
+  window.__TQ_TEXT_WIDEN__ = true;
+
+  var warnOnce = window.__TQ_WARN__ || function(){};
+  var WIDEN = { '圣域描述': 1, '圣域技能描述': 1 };
+  var EXTRA_CHARS = 5;
+
+  function R(){ return window.xfruntime; }
+
+  function fontSizeOf(inst){
+    try {
+      var st = inst.style;
+      var a = st && st.$style;
+      if (a && typeof a[3] === 'number' && a[3] > 0) return a[3];
+    } catch (e) {}
+    try {
+      var p = inst.properties;
+      if (p && typeof p[3] === 'number' && p[3] > 0) return p[3];
+    } catch (e2) {}
+    return 16;
+  }
+
+  function install(rt){
+    if (!rt || rt.__tqTextWiden || typeof rt.createInstance !== 'function') return false;
+    rt.__tqTextWiden = true;
+
+    var orig = rt.createInstance;
+    rt.createInstance = function(type, layer, x, y){
+      var inst = orig.apply(this, arguments);
+      try {
+        var n = type && type.name;
+        if (inst && !inst.isDestroyed && WIDEN[n]){
+          var add = fontSizeOf(inst) * EXTRA_CHARS;
+          var w = inst.width || 0;
+          if (add > 0 && w > 0){
+            inst.width = w + add;
+            inst.x += add / 2;          /* 热点 0.5，往右扩、左边界不动 */
+            inst.need_text_redraw = true;
+          }
+        }
+      } catch (e) { warnOnce('text-widen', e); }
+      return inst;
+    };
+    return true;
+  }
+
+  if (!install(R())){
+    var timer = setInterval(function(){
+      if (install(R())) clearInterval(timer);
+    }, 200);
+  }
+})();
+
