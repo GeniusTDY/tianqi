@@ -1011,26 +1011,18 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       return isNaN(n) ? 0 : n;
     } catch (e) { return 0; }
   }
-  /* 当前进入的场景名（如「天启之塔第30层」）里的层数 */
-  function sceneFloor(r){
+  function inHub(r){
     try {
-      var v = r.varsByName && r.varsByName['当前进入场景'];
-      var m = /天启之塔第(\d+)层/.exec(String(v ? v.data : ''));
-      return m ? parseInt(m[1], 10) : -1;
-    } catch (e) { return -1; }
-  }
-  function recFloor(r){
-    try {
-      var v = r.varsByName && r.varsByName['天启之塔最高纪录'];
-      var n = v ? parseInt(String(v.data), 10) : NaN;
-      return isNaN(n) ? -1 : n;
-    } catch (e) { return -1; }
+      var l = r.running_layout || r.layout;
+      return !!l && /入口/.test(String(l.name || ''));   // 大厅布局名就是「入口」
+    } catch (e) { return false; }
   }
   function nextVal(r, ip){
-    /* 基准取“当前进度的最大值”：层数指针、当前场景（天启之塔第N层）、历史最高纪录。
-       以前在大厅（入口布局）固定按第 0 层算，打通 30 层后在塔界面点「下一层」
-       算出来永远是 1，所以怎么点都进不去 31。 */
-    var cur = Math.max(curFloor(r), sceneFloor(r), recFloor(r));
+    /* 基准是「当前所在层」：在大厅（天启之塔入口）时视为第 0 层，
+       所以下一层 = 第 1 层；在塔内某层时读全局变量 天启之塔层数指针。
+       注意别改成“取最高纪录/场景层的最大值”：那样在低层重打时，
+       下一层会跳到纪录层而不是当前层的下一层，行为就变了。 */
+    var cur = inHub(r) ? 0 : curFloor(r);
     if (cur < 0) cur = 0;
     var nxt = cur + 1, lim = maxLimit(r);
     var content = tableMaxFloor(r);
