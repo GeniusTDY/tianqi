@@ -2484,3 +2484,80 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
   }
 })();
 
+/* ------------------------------------------------------------------
+   背包左上角的属性（系别）图标：让它正好落在「系别背景板」方格的正中间。
+
+   事件里是这么摆的（亚比背包系统 → 函数「亚比背包系别图标创建」）：
+   先 CreateObject 一块 系别背景板(51×51，中心点)，再用 CreateObjectByName
+   按名字创建属性图标的 Sprite（火/水/冰/机械/木/土/神秘/数码/上古/爬行/电/
+   飞行/暗黑/格斗/光明/龙/神兵/王/圣灵…），位置写死成 (70,17) 和 (124,17)。
+   这些图标的帧大小各不相同（火 25×26、水 44×55、龙 29×31…），
+   只有把坐标写死成某几个尺寸的“平均值”，所以换个属性、或者双属性时就会歪。
+
+   这里改成按实际包围盒居中：引擎里图标总是紧跟在它那格背景板后面创建，
+   于是记下刚刚创建的那块背景板，下一个属性图标创建完就把它对到板心。
+   双属性就是 板→图标→板→图标，天然各对各的，不依赖具体属性是什么。
+   ------------------------------------------------------------------ */
+(function(){
+  if (window.__TQ_ELEM_CENTER__) return;
+  window.__TQ_ELEM_CENTER__ = true;
+
+  var warnOnce = window.__TQ_WARN__ || function(){};
+
+  var BOARD = '系别背景板';
+  var ICONS = {};
+  ('火 水 冰 机械 木 土 神秘 数码 上古 爬行 电 飞行 暗黑 格斗 光明 龙 神兵 王 圣灵 普通')
+    .split(' ').forEach(function(n){ ICONS[n] = 1; });
+
+  function R(){ return window.xfruntime; }
+
+  /* 以包围盒中心对齐：图标热点不是 0.5，直接用 x/y 减会算错 */
+  function boundsOf(o){
+    try {
+      var b = o.getBounds && o.getBounds();
+      if (b && isFinite(b.left) && isFinite(b.right)) return b;
+    } catch (e) {}
+    var w = o.width || 0, h = o.height || 0;
+    var hx = typeof o.hotspotX === 'number' ? o.hotspotX : 0.5;
+    var hy = typeof o.hotspotY === 'number' ? o.hotspotY : 0.5;
+    return { left: o.x - hx * w, top: o.y - hy * h, right: o.x + (1 - hx) * w, bottom: o.y + (1 - hy) * h };
+  }
+
+  function install(rt){
+    if (!rt || rt.__tqElemCenter || typeof rt.createInstance !== 'function') return false;
+    rt.__tqElemCenter = true;
+
+    var pending = null;   /* 刚创建、还没配到图标的那块背景板 */
+
+    var orig = rt.createInstance;
+    rt.createInstance = function(type, layer, x, y){
+      var inst = orig.apply(this, arguments);
+      try {
+        var n = type && type.name;
+        if (n === BOARD){
+          pending = { inst: inst, ts: Date.now() };
+        } else if (inst && !inst.isDestroyed && ICONS[n]){
+          var p = pending;
+          pending = null;
+          var b = p && (Date.now() - p.ts < 2000) ? p.inst : null;
+          if (b && !b.isDestroyed && (!b.layer || !inst.layer || b.layer === inst.layer)){
+            var bb = boundsOf(b);
+            var ib = boundsOf(inst);
+            var dx = (bb.left + bb.right) / 2 - (ib.left + ib.right) / 2;
+            var dy = (bb.top + bb.bottom) / 2 - (ib.top + ib.bottom) / 2;
+            if (dx || dy){ inst.x += dx; inst.y += dy; }
+          }
+        }
+      } catch (e) { warnOnce('elem-center', e); }
+      return inst;
+    };
+    return true;
+  }
+
+  if (!install(R())){
+    var timer = setInterval(function(){
+      if (install(R())) clearInterval(timer);
+    }, 200);
+  }
+})();
+
