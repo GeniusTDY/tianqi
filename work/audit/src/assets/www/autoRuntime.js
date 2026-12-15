@@ -255,8 +255,8 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
       for (var i = 0; i < t.instances.length; i++){
         var o = t.instances[i];
         if (!visInst(o)) continue;
-        var b = boundsOf(o), m = 8;          // 8px 手指余量
-        if (gx >= b.left - m && gx <= b.right + m && gy >= b.top - m && gy <= b.bottom + m) return true;
+        var b = boundsOf(o);
+        if (gx >= b.left && gx <= b.right && gy >= b.top && gy <= b.bottom) return true;
       }
     }
     /* 兜底：引擎图层命中（多边形未偏移的构建仍可用） */
@@ -738,9 +738,12 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     for (var i = 0; i < l.length; i++) if (l[i].visible !== false) return l[i];
     return l[0] || null;
   }
-  function maxFloor(r){
+  /* 硬上限：天启之塔最高层数限制（默认 40）。
+     不能再用「最高纪录」夹紧——纪录是“已通关层”，
+     在纪录层打通 BOSS 后，下一层就是纪录+1；用纪录夹会原地重进同一层。 */
+  function maxLimit(r){
     try {
-      var v = r.varsByName && r.varsByName['天启之塔最高纪录'];
+      var v = r.varsByName && r.varsByName['天启之塔最高层数限制'];
       var n = v ? parseInt(String(v.data), 10) : NaN;
       return isNaN(n) ? 0 : n;
     } catch (e) { return 0; }
@@ -763,8 +766,8 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
        所以下一层 = 第 1 层；在塔内某层时读全局变量 天启之塔层数指针。 */
     var cur = inHub(r) ? 0 : curFloor(r);
     if (cur < 0) cur = 0;
-    var nxt = cur + 1, mx = maxFloor(r);
-    if (mx > 0 && nxt > mx) nxt = mx;
+    var nxt = cur + 1, lim = maxLimit(r);
+    if (lim > 0 && nxt > lim) nxt = lim;
     return { cur: cur, next: nxt };
   }
   function writeIp(ip, v){
