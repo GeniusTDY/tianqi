@@ -2650,7 +2650,7 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
 
   var warnOnce = window.__TQ_WARN__ || function(){};
   var TEXT = '装备属性';
-  var COUNT = '亚比道具数量';
+  var COUNT = /(数量|个数)/;   /* 所有数量类文本统一强制单行 */
   var PANEL = '装备详细信息';
   var OFFSET = 35;     /* 悬停时文本相对底图的顶部偏移，事件里写死的 */
   var PAD = 4;
@@ -2752,7 +2752,7 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
       try {
         var tn = this.type && this.type.name;
         if (tn === TEXT) fit(this);
-        else if (tn === COUNT) nowrap(this, orig);
+        else if (tn && COUNT.test(tn)) nowrap(this, orig);
       } catch (e) { warnOnce('tipfit', e); }
       return r;
     };
