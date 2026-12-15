@@ -272,6 +272,27 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     }
     return false;
   }
+  /* 是否有「窗口类」界面开着。
+     只看第 3 层以上：第 2 层（UI界面）常驻主界面面板 1214x131 和底部按钮，不能算窗口。
+     判定与点击点是否重叠无关——窗口开在别处时，点地图也不该直接开战。
+     面积阈值 200x200：小于它的都是按钮/图标/文字。 */
+  function modalOpen(rt){
+    var lay = rt.running_layout;
+    if (!lay || !lay.layers) return false;
+    var top = Math.min(lay.layers.length - 1, 17);      /* 18/19 是获得物品、Buff 这类瞬时提示层 */
+    for (var i = top; i >= 3; i--){
+      var l = lay.layers[i];
+      if (!l || l.visible === false || l.visible === 0) continue;
+      var ins = l.instances || [];
+      for (var j = ins.length - 1; j >= 0; j--){
+        var o = ins[j];
+        if (!o || o.isDestroyed || o.visible === false || o.visible === 0) continue;
+        if (o.opacity === 0) continue;
+        if (Math.abs(o.width || 0) * Math.abs(o.height || 0) >= 40000) return true;
+      }
+    }
+    return false;
+  }
   /* 点击点是否被上层界面挡住。
      BOSS 立绘在地图背景层（图层 0），背包/仓库/信息卡/商城/弹窗都在它上面的图层；
      只要上层有可见实例的包围盒盖住点击点，就当作“界面开着”，不再触发开战。
@@ -366,6 +387,8 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
       if (ev.type === 'mousedown' && ev.button !== 0) return;
       if (window.xf && xf.MessageBox && xf.MessageBox.isMessageBoxShow && xf.MessageBox.isMessageBoxShow()) return;
       if (dlgOpen(rt)) return;                                // 已经开着就不再重复打开
+      /* 背包/仓库/商城/信息卡/任务/孵化器… 这些窗口开着时，地图上的点击一律不接管 */
+      if (modalOpen(rt)) return;
       var now = Date.now();
       if (now - last < 500) return;
       var t = ev.changedTouches && ev.changedTouches[0];
@@ -2077,19 +2100,26 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
   var REC = '天启之塔最高纪录';
   var warnOnce = window.__TQ_WARN__ || function(){};
 
+  /* 全局变量里存的不一定是数字：存档「数据读取」是 LocalStorage 插件取出来的**字符串**
+     （数据里是 设置 天启之塔最高纪录 = 取存档项“天启之塔纪录”），
+     所以这里必须按数字解析，不能只认 typeof === 'number'（旧写法会让整段同步静默失效）。 */
+  function num(v){
+    if (typeof v === 'number') return isFinite(v) ? v : null;
+    var n = parseInt(String(v === null || v === undefined ? '' : v), 10);
+    return isFinite(n) ? n : null;
+  }
   function sync(){
     try {
       var rt = window.xfruntime;
       if (!rt) return;
-      var lay = rt.running_layout;
-      if (!lay || lay.name !== '天启之塔') return;
       var p = rt.varsByName && rt.varsByName[PTR];
       var r = rt.varsByName && rt.varsByName[REC];
       if (!p || !r) return;
-      var pv = p.data, rv = r.data;
-      if (typeof pv !== 'number' || !isFinite(pv)) return;
-      if (typeof rv !== 'number' || !isFinite(rv)) return;
-      if (pv > rv) r.data = pv;
+      var pv = num(p.data), rv = num(r.data);
+      if (pv === null || rv === null) return;
+      var lim = num((rt.varsByName['天启之塔最高层数限制'] || {}).data);
+      if (lim !== null && lim > 0 && pv > lim) return;   /* 指针异常值（非当前层）不同步 */
+      if (pv > rv) r.data = pv;                          /* 统一写成数字，后面比较不再受字符串影响 */
     } catch (e) { warnOnce('tower-rec', e); }
   }
   window.__TQ_TOWER_REC_SYNC__ = sync;
