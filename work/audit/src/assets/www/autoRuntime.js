@@ -272,6 +272,29 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     }
     return false;
   }
+  /* 点击点是否被上层界面挡住。
+     BOSS 立绘在地图背景层（图层 0），背包/仓库/信息卡/商城/弹窗都在它上面的图层；
+     只要上层有可见实例的包围盒盖住点击点，就当作“界面开着”，不再触发开战。
+     不透明 0 的命中辅助层不算遮挡（否则会永远点不到）。 */
+  function covered(rt, gx, gy, layer){
+    var lay = rt.running_layout;
+    if (!lay || !lay.layers) return false;
+    var idx = lay.layers.indexOf(layer);
+    if (idx < 0) return false;
+    for (var i = lay.layers.length - 1; i > idx; i--){
+      var l = lay.layers[i];
+      if (!l || l.visible === false || l.visible === 0) continue;
+      var ins = l.instances || [];
+      for (var j = ins.length - 1; j >= 0; j--){
+        var o = ins[j];
+        if (!o || o.isDestroyed || o.visible === false || o.visible === 0) continue;
+        if (o.opacity === 0) continue;
+        var b = boundsOf(o);
+        if (gx >= b.left && gx <= b.right && gy >= b.top && gy <= b.bottom) return true;
+      }
+    }
+    return false;
+  }
   /* BOSS 立绘（天启之塔挑战图标 1823）：点立绘直接开战。
      【代码事实】游戏自己的开战事件是「小奥拉 与 天启之塔挑战图标 碰撞」，
      动作依次是：调用函数「加载挑战」→ 设「对战类型」= 天启之塔 → 系统动作
@@ -292,7 +315,10 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
       /* 优先用看得见的立绘包围盒（玩家的点击目标），没有立绘就用原图标 */
       var s = o.__tqSprite;
       var b = boundsOf(s && !s.isDestroyed && s.layer === o.layer ? s : o);
-      if (gx >= b.left && gx <= b.right && gy >= b.top && gy <= b.bottom) return true;
+      if (gx < b.left || gx > b.right || gy < b.top || gy > b.bottom) continue;
+      /* 打开了别的界面（背包/仓库/信息卡/弹窗…）时立绘区域虽然看不见，但点击不能被它抢走 */
+      if (covered(rt, gx, gy, o.layer)) continue;
+      return true;
     }
     return false;
   }
@@ -350,6 +376,9 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
         window.__TQ_DLG_TS = now;
         var opened = false;
         try {
+          /* 弹窗里的“历史最高层数记录”是创建时一次性写入的，
+             先把纪录补齐（见文件末尾的记录同步），避免显示旧层数。 */
+          if (typeof window.__TQ_TOWER_REC_SYNC__ === 'function') window.__TQ_TOWER_REC_SYNC__();
           window.c2_callFunction('功能界面创建', ['天启之塔层数选择']);
           opened = dlgOpen(rt);                 // 确认真的开出来了
         } catch (e) { warnOnce('door-call', e); }
@@ -2031,4 +2060,39 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
       try { run(); } catch (e) {}
     }, 100);
   }
+})();
+
+/* 天启之塔「历史最高层数记录」同步
+   【代码事实】游戏只在「小奥拉 碰撞 1814（下一层楼梯）」事件的子事件里做
+   “天启之塔层数指针 > 天启之塔最高纪录 → 纪录 = 指针”；
+   用「选择层数」弹窗（含补丁的点击门洞 / 「下一层」按钮）跳层时，指针变了，
+   这条子事件不跑，于是纪录停在旧层数（例如已到第 17 层，纪录还是 15）。
+   这里补一条同步：在天启之塔地图上，指针 > 纪录就把纪录抬到指针。
+   指针本身由游戏自己的事件夹在「天启之塔最高层数限制」以内，所以不用再夹。 */
+(function(){
+  if (window.__TQ_TOWER_REC__) return;
+  window.__TQ_TOWER_REC__ = true;
+
+  var PTR = '天启之塔层数指针';
+  var REC = '天启之塔最高纪录';
+  var warnOnce = window.__TQ_WARN__ || function(){};
+
+  function sync(){
+    try {
+      var rt = window.xfruntime;
+      if (!rt) return;
+      var lay = rt.running_layout;
+      if (!lay || lay.name !== '天启之塔') return;
+      var p = rt.varsByName && rt.varsByName[PTR];
+      var r = rt.varsByName && rt.varsByName[REC];
+      if (!p || !r) return;
+      var pv = p.data, rv = r.data;
+      if (typeof pv !== 'number' || !isFinite(pv)) return;
+      if (typeof rv !== 'number' || !isFinite(rv)) return;
+      if (pv > rv) r.data = pv;
+    } catch (e) { warnOnce('tower-rec', e); }
+  }
+  window.__TQ_TOWER_REC_SYNC__ = sync;
+  setInterval(sync, 500);
+  sync();
 })();
