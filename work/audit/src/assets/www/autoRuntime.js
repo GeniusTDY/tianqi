@@ -624,10 +624,15 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
     var t = iconType(r); if (!t || !t.instances) return;
     for (var j = 0; j < t.instances.length; j++) {
       var o = t.instances[j];
-      var s = o && o.__tqSprite;
-      if (!o || !s || s.isDestroyed || s.layer !== o.layer || o.__tqOx === undefined) continue;
-      var k = Math.round(o.__tqOx) + '_' + Math.round(o.__tqOy);
-      if (seen[k]) continue;          // 同一原始位置的重复实例只算一只
+      if (!o || o.isDestroyed || o.__tqOx === undefined || !o.cur_animation || !o.cur_animation.name) continue;
+      /* 没有 XX_2 立绘（后面 31~40 层的 BOSS 可能没有）时，用图标本身参与间距，
+         否则这只会被过滤掉、双 BOSS 只剩一只，间距就不处理了。 */
+      var s = o.__tqSprite;
+      if (!s || s.isDestroyed || s.layer !== o.layer) s = o;
+      /* 去重键带上动画名：同位置的两只“不同 BOSS”必须都保留；
+         只有同位置、同动画的重复实例才合并。 */
+      var k = Math.round(o.__tqOx) + '_' + Math.round(o.__tqOy) + '_' + o.cur_animation.name;
+      if (seen[k]) continue;
       seen[k] = 1;
       list.push({ icon: o, sp: s });
     }
@@ -647,15 +652,21 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
       var oby = B.icon.__tqOy + (0.5 - eb.hy) * eb.h;
 
       var dx = oax - obx, dy = oay - oby;
-      var d0 = Math.sqrt(dx * dx + dy * dy) || 1;
+      var d0 = Math.sqrt(dx * dx + dy * dy);
       /* 基础多让 30px；后面双 BOSS 层的立绘更大，按立绘宽度等比例加，
          否则 300px 的旧基准放到更大的 BOSS 上还是会挤在一起。上限 60px。 */
       var wmax = Math.max(A.sp.width || 0, B.sp.width || 0) || 300;
       var extra = 30 * Math.max(1, Math.min(2, wmax / 300));
-      var k  = (d0 + extra) / d0;       // 中心距 +extra，方向不变
 
-      A.icon.__tqDx = dx * (k - 1); A.icon.__tqDy = dy * (k - 1);
-      B.icon.__tqDx = 0;            B.icon.__tqDy = 0;
+      if (d0 < 1) {
+        /* 两只被游戏放在同一点（31~40 层会出现）：没有方向可沿用，直接左右分开 */
+        A.icon.__tqDx = -extra / 2; A.icon.__tqDy = 0;
+        B.icon.__tqDx =  extra / 2; B.icon.__tqDy = 0;
+      } else {
+        var k  = (d0 + extra) / d0;     // 中心距 +extra，方向不变
+        A.icon.__tqDx = dx * (k - 1); A.icon.__tqDy = dy * (k - 1);
+        B.icon.__tqDx = 0;            B.icon.__tqDy = 0;
+      }
       A.icon.__tqPlaced = true;     B.icon.__tqPlaced = true;
     }
 
