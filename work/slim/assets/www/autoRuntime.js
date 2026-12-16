@@ -2968,6 +2968,81 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     return false;
   }
 
+  /* 道具页的图标是几十个独立对象类型（性格改造卡、超级摇摇果实…），靠类型名
+     白名单永远收不全，而这一页的方格又是烤在面板底图里的（没有格子在实例）。
+     所以这里不认名字、不认格子，只看几何：把同一行里等距排列、尺寸相近的
+     精灵认定为格子图标，按它们的节距算出格子边长，逐个缩进去、中心不动。
+     只在道具页可见时执行。 */
+  var GRID = { t: 0 };
+  function median(a){
+    a = a.slice().sort(function(p, q){ return p - q; });
+    return a[Math.floor(a.length / 2)];
+  }
+  function pageGrid(){
+    if (!itemPageOpen()) return;
+    var now = Date.now();
+    if (now - GRID.t < 400) return;
+    GRID.t = now;
+    var rt = R(), ts = rt.types_by_index || [], i, j;
+    var items = [], rows = [];
+    for (i = 0; i < ts.length; i++){
+      var t = ts[i];
+      if (!t || !t.instances) continue;
+      for (j = 0; j < t.instances.length; j++){
+        var o = t.instances[j];
+        if (!o || o.isDestroyed || o.visible === false || o.visible === 0) continue;
+        if (o.cur_frame === undefined && !o.cur_animation) continue;
+        if (!layerOn(o)) continue;
+        var b = box(o), w = b.w, h = b.h;
+        if (w < 22 || w > 160 || h < 22 || h > 160) continue;
+        if (Math.abs(w - h) > 70) continue;
+        items.push({ o: o, b: b });
+      }
+    }
+    for (i = 0; i < items.length; i++){
+      var cy = (items[i].b.t + items[i].b.b) / 2, put = false;
+      for (j = 0; j < rows.length; j++){
+        if (Math.abs(rows[j].y - cy) < 32){
+          rows[j].it.push(items[i]);
+          rows[j].y = (rows[j].y * (rows[j].it.length - 1) + cy) / rows[j].it.length;
+          put = true; break;
+        }
+      }
+      if (!put) rows.push({ y: cy, it: [items[i]] });
+    }
+    for (j = 0; j < rows.length; j++) applyRow(rows[j]);
+  }
+
+  function applyRow(row){
+    if (row.it.length < 3) return;
+    var i, ds = [];
+    row.it.sort(function(p, q){ return (p.b.l + p.b.r) - (q.b.l + q.b.r); });
+    for (i = 1; i < row.it.length; i++){
+      var d = ((row.it[i].b.l + row.it[i].b.r) - (row.it[i - 1].b.l + row.it[i - 1].b.r)) / 2;
+      if (d > 50 && d < 140) ds.push(d);
+    }
+    if (ds.length < 2) return;
+    var mn = Math.min.apply(null, ds), mx = Math.max.apply(null, ds);
+    if (mx - mn > 4) return;                    /* 必须等距，否则不是格子 */
+    var pitch = median(ds), side = pitch * 0.78;
+    for (i = 0; i < row.it.length; i++){
+      var it = row.it[i], o = it.o, w = it.b.w, h = it.b.h;
+      var s = Math.min(1, side / w, side / h);
+      if (s >= 0.999) continue;
+      var nw = w * s, nh = h * s;
+      var hx = (typeof o.hotspotX === 'number') ? o.hotspotX : 0.5;
+      var hy = (typeof o.hotspotY === 'number') ? o.hotspotY : 0.5;
+      var bcx = (it.b.l + it.b.r) / 2, bcy = (it.b.t + it.b.b) / 2;
+      o.__tqBusy = true;
+      o.width = nw;
+      o.height = nh;
+      o.x = bcx - (0.5 - hx) * nw;
+      o.y = bcy - (0.5 - hy) * nh;
+      if (typeof o.set_bbox_changed === 'function') o.set_bbox_changed();
+      o.__tqBusy = false;
+    }
+  }
+
   function rowSnap(o){
     if (!itemPageOpen()) return;
     var list = visList(iconTypes), rows = [], i, j;
@@ -3023,7 +3098,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       if (o.__tqBusy) return;
       if (!layerOn(o)) return;
       var cells = cellsFor(o);
-      if (!cells.length){ rowSnap(o); return; }
+      if (!cells.length){ pageGrid(); rowSnap(o); return; }
 
       var ib = box(o), icx = (ib.l + ib.r) / 2, icy = (ib.t + ib.b) / 2;
       var best = null, bestD = Infinity;
@@ -3118,6 +3193,9 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       try { afterRegister(); } catch (e) {}
       return out;
     };
+    /* 道具页的图标类型太多（每个道具一个类型），逐个 hook 不现实；
+       页面打开期间每 800ms 按几何网格扫一次，页面不可见时是空操作。 */
+    try { setInterval(function(){ try { pageGrid(); } catch (e) {} }, 800); } catch (e) {}
     return true;
   }
 
@@ -3138,73 +3216,4 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   });
 
   window.__TQ_READY__(install);
-})();
-
-
-/* ---------- 临时诊断：亚比信息「道具」页的图标与格子实况 ----------
-   打开道具页时在右上角显示：格子数量 + 该页可见道具图的类型名/尺寸/坐标/热点。
-   用来确认图标到底属于哪个类型、有没有可用的格子对象。定位后删除。 */
-(function(){
-  if (window.__TQ_ICONDIAG__) return;
-  window.__TQ_ICONDIAG__ = true;
-
-  function R(){ return window.xfruntime; }
-
-  function pageOpen(rt){
-    var ts = rt.types_by_index || [];
-    for (var i = 0; i < ts.length; i++){
-      var t = ts[i];
-      if (!t || t.name !== '道具当前页码' || !t.instances) continue;
-      for (var j = 0; j < t.instances.length; j++){
-        var o = t.instances[j];
-        if (o && !o.isDestroyed && o.visible !== false && o.visible !== 0) return true;
-      }
-    }
-    return false;
-  }
-
-  function dump(rt){
-    var ts = rt.types_by_index || [], lines = [], cells = 0, icons = 0;
-    for (var i = 0; i < ts.length; i++){
-      var t = ts[i];
-      if (!t || !t.instances) continue;
-      for (var j = 0; j < t.instances.length; j++){
-        var o = t.instances[j];
-        if (!o || o.isDestroyed || o.visible === false || o.visible === 0) continue;
-        if (!o.layer || o.layer.visible === false || o.layer.visible === 0) continue;
-        var w = o.width || 0, h = o.height || 0;
-        if (t.name === '信息卡物品背景'){ cells++; continue; }
-        if (w < 30 || w > 140) continue;
-        if (lines.length < 9){
-          lines.push(t.name + ' ' + Math.round(w) + 'x' + Math.round(h) +
-            ' @' + Math.round(o.x) + ',' + Math.round(o.y) +
-            ' h' + (typeof o.hotspotX === 'number' ? o.hotspotX.toFixed(2) : '?') +
-            ',' + (typeof o.hotspotY === 'number' ? o.hotspotY.toFixed(2) : '?'));
-        }
-        icons++;
-      }
-    }
-    return { cells: cells, icons: icons, lines: lines };
-  }
-
-  setInterval(function(){
-    try {
-      var rt = R();
-      var el = document.getElementById('tq-diag');
-      if (!rt || !rt.running_layout || !pageOpen(rt)){
-        if (el) el.style.display = 'none';
-        return;
-      }
-      var d = dump(rt);
-      if (!el){
-        el = document.createElement('div');
-        el.id = 'tq-diag';
-        el.style.cssText = 'position:fixed;right:6px;top:6px;z-index:99999;background:#000d;color:#0f0;' +
-          'font:12px/1.35 monospace;padding:6px 8px;border-radius:4px;max-width:620px;white-space:pre;pointer-events:none';
-        document.body.appendChild(el);
-      }
-      el.style.display = 'block';
-      el.textContent = '[SNAP] cells=' + d.cells + ' icons=' + d.icons + '\n' + d.lines.join('\n');
-    } catch (e) {}
-  }, 1500);
 })();
