@@ -14,12 +14,12 @@
 | 引擎目录 | `/workspace/work/slim/assets/www` |
 | `app.js` | 2,609,294 字节（最新 APK 版，支持新数据的 `type 20` 参数分支） |
 | `index.html` | 64,831 字节（自带启动页覆盖层 + `cr_createRuntime` 包装） |
-| `autoRuntime.js` | 128,616 字节（APK 自带版，已内建 `__TQ_WARN__` / `__TQ_READY__` / 数字输入过滤 / 层数输入框预填） |
-| `data.json` | 20,359,305 字节，md5 `46dfb2f8c653a284c3221257217f5e40` |
+| `autoRuntime.js` | 136,702 字节（APK 自带版 + 本项目补丁：数字输入过滤、层数预填、道具页网格对齐等） |
+| `data.json` | 20,359,202 字节，md5 `938290b46988e24f3ffc6fe038e3fc88`（含第七节的数据修改） |
 | 素材 | 1.1GB / 8,533 个文件（`work/slim/assets/www/assets`，**不进 git**） |
 | APK 备份 | `/run/shared/tianqi/TianQi-1.0.4.apk`（1,118,585,946 字节） |
 
-补丁基线为 **v3.11.618**：`data.json` 里改了两处（表达式 + 31~40 层进度表），`autoRuntime.js` 不含任何数据修正。
+补丁基线为 **v3.11.624**：`data.json` 含第七节全部修改；`autoRuntime.js` 只做引擎层补丁，不改数据。
 
 ### 素材不进 git，怎么恢复
 
@@ -118,7 +118,35 @@ for (let i = 0; i < 40; i++) {
 
 - `cr_createRuntime` 在新版 `index.html` 里被包了一层（等 `ready` 后再调原始实现），必须传 `{ projectDataUrl, exportType: 'preview' }`；
 - `xf.gameInfo` 必须注入，否则 `app.js` 在存档 SDK 初始化处报 `Cannot read properties of undefined (reading 'substring')`；用 getter/setter 兜住，防止被引擎写回空对象；
-- 启动后默认停在 `登录界面`，`data.json` 约 20MB，首次加载 10~30 秒。
+- 启动后默认停在 `登录界面`，`data.json` 约 20MB，首次加载 10~30 秒；完整走进游戏约 60~90 秒。
+
+### 登录与读档（纯本地，不需要服务器）
+
+`登录界面` 打开时会先弹「版本更新公告」（层 `版本更新`），它盖在登录面板上方，**必须先关掉**，否则点登录按钮无效。
+
+| 步骤 | 对象 | 坐标（1200×700 设计坐标） |
+|---|---|---|
+| 关公告 | `版本更新按钮关闭` | 1030, 140 |
+| 填账号 | `多多号输入框` | 414, 493 |
+| 填密码 | `密码输入框` | 414, 541 |
+| 登录 | `账号登录按钮` | 808, 533 |
+
+点击要按 canvas 实际 `boundingRect` 换算：`rect.left + x * rect.width / 1200`（y 同理除以 700）。点完登录依次进入 `数据载入界面` → `加载界面` → 地图。
+
+**读档**：游戏用 localForage，库名 `localforage`、store `keyvaluepairs`，值就是存档里那个 JSON 字符串原文。写入时机要在**创建 runtime 之后、点登录之前**：
+
+```js
+await page.evaluate(async (kv) => {
+  const open = n => new Promise((res, rej) => { const r = indexedDB.open(n); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  const db = await open('localforage');
+  const tx = db.transaction('keyvaluepairs', 'readwrite'), st = tx.objectStore('keyvaluepairs');
+  kv.forEach(it => st.put(it[1], it[0]));          // [key, 字符串]
+  await new Promise(r => { tx.oncomplete = r; tx.onerror = r; });
+  db.close();
+}, SAVEKV);                                        // SAVEKV = Object.entries(save.json)
+```
+
+验证读档成功：「亚比道具数组」实例的 `arr[0].length - 1` 等于存档里的道具条数（实测 21）。若为 0，说明存档没写进去或写入时机在登录之后。
 
 ---
 
@@ -177,8 +205,8 @@ const shots = await page.evaluate(async () => {
 | `Unknown parameter type: 20` | 新版数据里有 24 处参数用了 `type 20`（对象 478、动作 78 的一条批量赋值）。引擎新旧版本都会报，**原版 APK 同样报**，不影响加载，属数据/引擎不一致，不要试图改数据去“修”它 |
 | `Cannot read properties of undefined (reading 'substring')` | 没注入 `xf.gameInfo`，见第三节 |
 | `running_layout` 一直为 null | `data.json` 未加载完，延长轮询；或没传 `projectDataUrl` |
-| `createInstance` 报 `... .length of undefined` | 新版 `autoRuntime.js` 叠了多层 `createInstance` 包装，本地手动调可能踩到；验证画面建议直接裁精灵帧（第四节），不必真的创建实例 |
-| `rt.changelayout(天启之塔)` 后没有图标实例 | headless 下布局内的创建事件不一定会跑，属环境行为；真机正常。要验证取值，直接读表 + 裁帧 |
+| `createInstance` 报 `... .length of undefined` | 手动建实例会踩到多层包装；不必手动建，按第三节「登录与读档」进入真实界面即可 |
+| `rt.changelayout(...)` 后对象/图标不生成 | 手动切布局时布局内的创建事件不跑；走正常登录流程就没有这个问题 |
 
 ---
 
@@ -195,7 +223,7 @@ QQ 文件分享页的下载直链是**一次性 rkey**，必须用浏览器会�
 
 ---
 
-## 七、data.json 里已做的修改（截至 v3.11.619）
+## 七、data.json 里已做的修改（v3.11.618~619）
 
 1. **立绘取数表达式**（2 组共 4 处，`sid` 落在塔地图与塔战斗事件里）
    - `int(mid(str(挑战进度[0,层数指针]),0,2))` → `int(str(挑战进度[0,层数指针]))`
@@ -208,3 +236,31 @@ QQ 文件分享页的下载直链是**一次性 rkey**，必须用浏览器会�
 > 还没数据化的（原因写在代码注释里）：地图 BOSS 待机立绘（需要新建实例/调层级/复制动画，数据表达不了）、商店与面板的逐帧坐标补偿（游戏会按自己的网格重置位置）、文本自适应高度（引擎按文本对象 height 建画布裁剪）、背包属性图标居中（事件里写死 (70,17)/(124,17)，各属性图尺寸不同，单一常量无解）。
 
 改数据脚本思路：先 `JSON.parse` 全量，在解析树里按结构定位节点，取 `JSON.stringify(节点)` 作为原文锚点做定点文本替换（不要整体重新序列化 20MB，会改变浮点与格式），替换后再 `JSON.parse` 校验一遍。
+
+---
+
+## 八、autoRuntime.js 补丁分类：哪些本该进数据
+
+`autoRuntime.js` 里每个补丁都做了判定，只有「数据本身错了」的才回写 `data.json`，其余是引擎能力/交互限制，数据层无解。
+
+| 补丁 | 落点 | 能否数据化 | 依据 |
+|---|---|---|---|
+| 塔 31~40 层立绘与战斗 BOSS | data.json | ✅ 已做 | `mid(串,0,2)` 截两位，三位数被截错 |
+| 塔进度表 31~40 行 | data.json | ✅ 已做 | 表只到第 30 行 |
+| BOSS_2「站立」循环 | data.json | ✅ 已做 | 17 个对象 `loop=false`，另 78 个为 true，属数据不一致 |
+| 调试残留 `最高纪录 = 25` | data.json | ✅ 已做 | 「按钮_13」点击事件里的写死常量 |
+| 道具格数量上限 9999 | autoRuntime | ❌ | 数量文本由事件动态创建，数据里没有单一常量 |
+| 道具页图标缩进格子并居中 | autoRuntime | ❌ | 见下节：图标每道具一个类型、格子是底图烤图 |
+| 文本自适应高度 | autoRuntime | ❌ | 引擎按文本对象 height 建画布裁剪 |
+| 商店/面板逐帧坐标补偿 | autoRuntime | ❌ | 游戏按自己的等距网格把位置重置回去 |
+| 输入过滤、弹窗预填、点门洞、下一层按钮 | autoRuntime | ❌ | 交互与引擎能力，不是数据错误 |
+
+### 道具页图标对齐（v3.11.624）
+
+亚比信息 →「道具」页的图标是**每个道具各自一个对象类型**（性格改造卡、超级摇摇果实…几十个），而浅蓝方格是**烤在面板底图里的**（诊断 `cells=0`）。所以按类型名白名单找图标、按实例找格子都必然落空。
+
+`pageGrid()` 的做法：页面可见时收集所有可见精灵 → 按 y 聚行（容差 32）→ 行内相邻中心距极差 ≤4 才认定为等距网格 → 节距取中位数 × 0.78 得格子边长 → 图标等比缩进（只缩不放），中心不动。页面不可见时是空操作。
+
+实测（设计坐标）：列中心 `692 / 772 / 852 / 932 / 1012`，行中心 `188 / 268 / 348`，节距 80，格子边长 62.4；`超级摇摇果实` 由 81×82 缩到 62×62，本来就小的卡片（52×53）不动。
+
+打开方式：`亚比背包` @1079,638 → `道具界面按钮` @864,85。
