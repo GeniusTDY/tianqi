@@ -2,6 +2,84 @@
     /* 等运行时就绪由下面的 __TQ_READY__ 统一负责（监听赋值，不轮询） */
 })();
 
+/* 天启之塔地图立绘：在数据加载阶段就把游戏自己的取值逻辑改对。
+   原逻辑给「天启之塔挑战图标」挑动画时，是把 BOSS 序号字符串用 mid(串,0,2)
+   截前两位——1～30 层序号是两位数（20、21…88），截两位刚好是完整序号；
+   31～40 层是三位数，119 被截成 11，立绘就成了 11 号的噬月武神。第二个 BOSS
+   用 mid(串,3,2)，三位数同样会截错。
+   这里不做事后纠正，而是在 data.json 下载完成、还没交给引擎解析之前，把这两处
+   表达式换掉（补丁仍然只有一个 js，不用随包带 19MB 数据）：
+     第一个 BOSS：mid(int(str(序号串)),0,2) → int(str(序号串))      （parseInt 遇到逗号自动停在第一个数）
+     第二个 BOSS：mid(...,3,2)             → mid(...,3,3)          （"77,78"→"78"，"123,124"→"124"）
+   这样动画名从一开始就是对的。数据版本对不上（字符串没命中）就什么都不做，
+   后面还有一段每帧核对的兜底。 */
+(function(){
+  if (window.__TQ_DATA_PATCH__ || !window.XMLHttpRequest) return;
+  window.__TQ_DATA_PATCH__ = true;
+
+  var HEAD = '[[20,1813,42,false,null,[[0,0],[23,"天启之塔层数指针"]]]]';
+  var MID1 = '[19,113,[[19,132,[[19,48,' + HEAD + ']]]],[0,0],[0,2]]';
+  var NEW1 = '[19,132,[[19,48,' + HEAD + ']]]';
+  var MID2 = '[19,113,[[19,132,[[19,48,' + HEAD + ']]]],[0,3],[0,2]]';
+  var NEW2 = '[19,113,[[19,132,[[19,48,' + HEAD + ']]]],[0,3],[0,3]]';
+
+  function patch(t){
+    if (!t || t.indexOf(MID1) < 0 && t.indexOf(MID2) < 0) return t;
+    var a = 0, b = 0;
+    if (t.indexOf(MID1) >= 0) { a = t.split(MID1).length - 1; t = t.split(MID1).join(NEW1); }
+    if (t.indexOf(MID2) >= 0) { b = t.split(MID2).length - 1; t = t.split(MID2).join(NEW2); }
+    window.__TQ_DATA_PATCHED__ = a + '/' + b;
+    return t;
+  }
+
+  var desc = Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, 'responseText');
+  var rdesc = Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, 'response');
+  if (desc && desc.get) {
+    var open = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function(m, u){
+      try {
+        if (/data\.json(\?|#|$)/i.test(String(u || ''))) {
+          var self = this;
+          if (rdesc && rdesc.get) {
+            Object.defineProperty(self, 'response', {
+              configurable: true,
+              get: function(){
+                var v = rdesc.get.call(self);
+                if (typeof v !== 'string') return v;        /* arraybuffer 之类的不动 */
+                if (!self.__tqData) self.__tqData = patch(v);
+                return self.__tqData;
+              }
+            });
+          }
+          Object.defineProperty(self, 'responseText', {
+            configurable: true,
+            get: function(){
+              if (!self.__tqData) self.__tqData = patch(desc.get.call(self));
+              return self.__tqData;
+            }
+          });
+        }
+      } catch (e) {}
+      return open.apply(this, arguments);
+    };
+  }
+
+  /* 引擎的加载器也可能走 fetch */
+  if (typeof window.fetch === 'function') {
+    var of = window.fetch;
+    window.fetch = function(input, init){
+      var url = typeof input === 'string' ? input : ((input && input.url) || '');
+      var p = of.apply(this, arguments);
+      if (!/data\.json(\?|#|$)/i.test(url)) return p;
+      return p.then(function(res){
+        return res.text().then(function(t){
+          return new Response(patch(t), { status: res.status, statusText: res.statusText, headers: res.headers });
+        });
+      });
+    };
+  }
+})();
+
 /* 统一的失败日志：以前的空 catch 会让“功能静默消失”完全查不到原因。
    每个 tag 只打一次，避免每帧刷屏。 */
 window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
