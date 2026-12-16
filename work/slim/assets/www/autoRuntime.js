@@ -2839,160 +2839,92 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   window.__TQ_READY__(install);
 })();
 
-/* 信息卡「背包物品」：图标（背包道具，60×59，热点居中）和格子背景（信息卡物品背景，
-   72×72，热点左上）是两套对象，游戏按 120 间距摆格子、图标按槽位中心摆，
-   于是图标相对白格整体偏右下，且比格子大一圈。
-   这里把两者配对：图标中心对齐格子中心，图标比格子大时缩到格子尺寸（只缩不放）。 */
+/* ================= 道具/物品图标对齐（全部事件驱动，无定时器） =================
+   A. 信息卡「背包物品」：图标（背包道具族）与格子（信息卡物品背景，72×72 实例）
+      是两套对象，游戏按 120 间距摆格子、图标按槽位中心摆，图标相对白格偏右下且更大。
+      这里配对：图标中心对齐格子中心，超出格子时缩小（只缩不放）。
+
+   B. 亚比信息「道具」页：15 个格子是烤在「信息面板」底图（动画「道具界面」）里的，
+      数据里没有格子对象，所以用底图像素实测的 15 个格子矩形，按面板实例的实际尺寸
+      缩放成布局坐标，在**每次渲染前**把图标缩进格子并居中。
+      渲染前处理是关键：游戏在创建之后还会改图标坐标/尺寸（页内刷新、换页、尺寸回填
+      都会），一次性对齐会被覆盖；这里每帧在绘制前纠正，覆盖不掉，而且不是定时扫描——
+      只在渲染这一必然发生的事件里做，其它页面一次判断就返回。
+      行内按 x 排序依次落到该行 5 个格子，不依赖游戏那边的格子间距/起点。 */
 (function(){
   if (window.__TQ_ICONFIT__) return;
   window.__TQ_ICONFIT__ = true;
 
-  var ICON = '背包道具';
-  var CELL = '信息卡物品背景';
-  var warned = false;
-  var iconTypes = [], cellTypes = [], marked = false;
+  var warnOnce = window.__TQ_WARN__ || function(){};
+  function R(){ return window.xfruntime || window._C2_rt || null; }
 
-  function R(){ return window.xfruntime; }
-
-  /* 「背包道具」在数据里是一个“族”（family），83 个具体道具对象都是它的成员，
-     每个道具是各自的对象类型（神龙礼盒、龙珠…）。所以按族展开成成员类型列表。 */
-  function mark(rt){
-    if (marked) return;
-    var ts = rt.types_by_index;
-    if (!ts || ts.length < 500) return;
-    marked = true;
-    iconTypes = expand(ts, ICON, '__tqIsIcon');
-    /* 亚比信息面板「道具」页的图标不是「背包道具」族的成员，而是单独的
-       「亚比背包道具实例」（sprite、无动画、按道具换帧），之前没被收进来，
-       所以那一页的图标既没缩到格子里、也没居中。 */
-    iconTypes = iconTypes.concat(expand(ts, '亚比背包道具实例', '__tqIsIcon'));
-    cellTypes = expand(ts, CELL, '__tqIsCell');
+  function layerOn(o){
+    var l = o && o.layer;
+    if (!l) return false;
+    return !(l.visible === false || l.visible === 0);
   }
-
+  function vis(o){
+    if (!o || o.isDestroyed) return false;
+    if (o.visible === false || o.visible === 0) return false;
+    return layerOn(o);
+  }
+  function box(o){
+    var w = o.width || 0, h = o.height || 0;
+    var hx = (typeof o.hotspotX === 'number') ? o.hotspotX : 0.5;
+    var hy = (typeof o.hotspotY === 'number') ? o.hotspotY : 0.5;
+    return { l: o.x - hx * w, t: o.y - hy * h, w: w, h: h, cx: o.x + (0.5 - hx) * w, cy: o.y + (0.5 - hy) * h };
+  }
+  function write(o, w, h, x, y){
+    o.__tqBusy = true;
+    o.width = w; o.height = h; o.x = x; o.y = y;
+    try { if (typeof o.set_bbox_changed === 'function') o.set_bbox_changed(); } catch (e) {}
+    try { if (typeof o.update_bbox === 'function') o.update_bbox(); } catch (e) {}
+    o.__tqBusy = false;
+  }
+  function typeByName(rt, n){
+    var ts = rt && rt.types_by_index;
+    if (!ts) return null;
+    for (var i = 0; i < ts.length; i++) if (ts[i] && ts[i].name === n) return ts[i];
+    return null;
+  }
+  /* 族展开：一个族名下的所有具体对象类型 */
   function expand(ts, name, flag){
     var out = [];
     for (var i = 0; i < ts.length; i++){
       var t = ts[i];
       if (!t || t.name !== name) continue;
-      var mem = (t.types && t.types.length) ? t.types : t.members;
-      if (t.is_family && mem && mem.length){
-        t[flag] = true;
+      var mem = (t.members && t.members.length) ? t.members : (t.types || []);
+      t[flag] = true;
+      if (mem && mem.length){
         for (var j = 0; j < mem.length; j++) if (mem[j]){ mem[j][flag] = true; out.push(mem[j]); }
       } else if (!t.is_family){
-        t[flag] = true;
         out.push(t);
       }
     }
     return out;
   }
 
-  function visList(types){
+  /* ---------------- A. 信息卡「背包物品」 ---------------- */
+  var CELL = '信息卡物品背景';
+  var A = { ok: false, icons: [], cells: [] };
+  var cellDirty = false;
+
+  function markA(rt){
+    if (A.ok) return;
+    var ts = rt.types_by_index;
+    if (!ts || ts.length < 500) return;
+    A.ok = true;
+    A.icons = expand(ts, '背包道具', '__tqIsIcon').concat(expand(ts, '亚比背包道具实例', '__tqIsIcon'));
+    A.cells = expand(ts, CELL, '__tqIsCell');
+  }
+  function visibleCellsOf(types){
     var out = [];
     for (var i = 0; i < types.length; i++){
       var ins = types[i].instances;
       if (!ins) continue;
       for (var j = 0; j < ins.length; j++){
         var o = ins[j];
-        if (!o || o.isDestroyed) continue;
-        if (o.visible === false || o.visible === 0) continue;
-        out.push(o);
-      }
-    }
-    return out;
-  }
-
-  function box(o){
-    var w = o.width || 0, h = o.height || 0;
-    var hx = (typeof o.hotspotX === 'number') ? o.hotspotX : 0.5;
-    var hy = (typeof o.hotspotY === 'number') ? o.hotspotY : 0.5;
-    var left = o.x - hx * w, top = o.y - hy * h;
-    return { l: left, t: top, r: left + w, b: top + h, w: w, h: h };
-  }
-
-  /* 图层当前是否真的显示。
-     游戏关闭「信息卡」时只是把「信息卡」图层设为不可见（-1#43），
-     格子实例本身 visible 仍是 true、也不会被销毁。只看实例的 visible
-     就会把已经关掉的界面里的格子当成有效目标。 */
-  function layerOn(o){
-    var l = o && o.layer;
-    if (!l) return false;
-    return !(l.visible === false || l.visible === 0);
-  }
-
-  /* 只取「和图标在同一个图层、且图层真的显示」的格子。
-     这里是这两个商店货币图标错位的根因：
-     兑换商店里的货币图标（晨曦碎晶/暗星碎晶/天启勋章）也是「背包道具」族的成员，
-     它们画在「功能界面放置」层；而信息卡的格子画在「信息卡」层且关界面后仍然活着。
-     不按图层过滤，就会把它们拉到信息卡格子网格上（位置错、尺寸被改回创建时的值）。 */
-  function cellsFor(o){
-    var out = [];
-    for (var i = 0; i < cellTypes.length; i++){
-      var ins = cellTypes[i].instances;
-      if (!ins) continue;
-      for (var j = 0; j < ins.length; j++){
-        var c = ins[j];
-        if (!c || c.isDestroyed) continue;
-        if (c.visible === false || c.visible === 0) continue;
-        if (!layerOn(c)) continue;
-        /* 以前要求图标与格子必须在同一图层。但亚比信息「道具」页的格子放在
-           面板自己的图层里，图标却挂在「功能界面放置」层，同层比对必然为空，
-           于是那一页从来没被对齐过。这里不再限制图层，只保留“可见”，
-           具体选哪块由 snap() 按中心距离取最近。 */
-        out.push(c);
-      }
-    }
-    return out;
-  }
-
-  /* 亚比信息「道具」页的格子是画在面板底图里的——数据里根本没有格子对象
-     （本地引擎实测 cells=0），所以「找格子再对齐」这条路在这页永远不成立。
-     这里改用图标自身的网格反推：同一页图标是等距摆的，按行聚类后
-     取相邻间距的中位数当格子节距，格子边长取节距的 0.78，
-     再把每个图标缩到格子内、包围盒中心压到网格点上。 */
-  var RG = { t: 0, ok: false };
-  function itemPageOpen(){
-    var now = Date.now();
-    if (now - RG.t < 500) return RG.ok;
-    RG.t = now; RG.ok = false;
-    var rt = R();
-    var ts = rt && rt.types_by_index;
-    if (!ts) return false;
-    for (var i = 0; i < ts.length; i++){
-      var t = ts[i];
-      if (!t || t.name !== '道具当前页码' || !t.instances) continue;
-      for (var j = 0; j < t.instances.length; j++){
-        var o = t.instances[j];
-        if (o && !o.isDestroyed && o.visible !== false && o.visible !== 0){ RG.ok = true; return true; }
-      }
-    }
-    return false;
-  }
-
-  /* ---- TQ628：以「格子实例」为准对齐 ----
-     道具页的格子是「信息卡物品背景」实例（72×72 圆角方块），图标是动态创建的精灵。
-     不再用图标间距反推格子，直接以格子包围盒为目标：把中心落在格子里的精灵
-     缩放进格子内框并居中。只在道具页码可见时执行，其它页面完全不受影响。 */
-  var CELLTYPE = '信息卡物品背景';
-  var fitIcons = [];
-
-  function cellTypesNow(){
-    var ts = R().types_by_index || [], out = [], i;
-    for (i = 0; i < ts.length; i++){
-      var t = ts[i];
-      if (t && t.name === CELLTYPE && !t.is_family) out.push(t);
-    }
-    return out;
-  }
-
-  function visibleCells(){
-    var ts = cellTypesNow(), out = [], i, j;
-    for (i = 0; i < ts.length; i++){
-      var ins = ts[i].instances || [];
-      for (j = 0; j < ins.length; j++){
-        var o = ins[j];
-        if (!o || o.isDestroyed) continue;
-        if (o.visible === false || o.visible === 0) continue;
-        if (!layerOn(o)) continue;
+        if (!vis(o)) continue;
         var b = box(o);
         if (b.w < 20 || b.h < 20) continue;
         out.push({ o: o, b: b });
@@ -3000,436 +2932,252 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     }
     return out;
   }
-
-  function isText(o){
-    return !o || (o.cur_frame === undefined && !o.cur_animation);
-  }
-
-  /* 把中心落在某个格子里的精灵缩放进该格子内框、并居中 */
-  function fitToCell(o, cells){
-    if (!o || o.isDestroyed || o.__tqBusy || isText(o)) return false;
-    if (o.type && o.type.name === CELLTYPE) return false;
+  function snapToCell(o, cells){
+    if (!vis(o) || o.__tqBusy) return 0;
+    if (o.type && o.type.name === CELL) return 0;
+    if (o.cur_animation === undefined && o.curFrame === undefined) return 0;
     var b = box(o);
-    if (b.w < 8 || b.h < 8 || b.w > 300 || b.h > 300) return false;
-    var cx = (b.l + b.r) / 2, cy = (b.t + b.b) / 2;
-    var best = null, bestD = Infinity;
+    if (b.w < 8 || b.h < 8 || b.w > 300 || b.h > 300) return 0;
+    var best = null, bd = Infinity;
     for (var i = 0; i < cells.length; i++){
       var c = cells[i];
       if (c.o === o) continue;
       var cb = c.b;
-      if (cx < cb.l - 4 || cx > cb.r + 4 || cy < cb.t - 4 || cy > cb.b + 4) continue;
-      var dx = (cb.l + cb.r) / 2 - cx, dy = (cb.t + cb.b) / 2 - cy;
+      if (b.cx < cb.l - 6 || b.cx > cb.l + cb.w + 6 || b.cy < cb.t - 6 || b.cy > cb.t + cb.h + 6) continue;
+      var dx = (cb.l + cb.w / 2) - b.cx, dy = (cb.t + cb.h / 2) - b.cy;
       var d = dx * dx + dy * dy;
-      if (d < bestD){ bestD = d; best = cb; }
+      if (d < bd){ bd = d; best = cb; }
     }
-    if (!best) return false;
+    if (!best) return 0;
     var pad = 2;
     var tw = Math.max(8, best.w - pad * 2), th = Math.max(8, best.h - pad * 2);
-    var s = Math.min(tw / b.w, th / b.h, 1.6);
+    var s = Math.min(tw / b.w, th / b.h, 1);
     var nw = b.w * s, nh = b.h * s;
-    var tcx = (best.l + best.r) / 2, tcy = (best.t + best.b) / 2;
+    var tcx = best.l + best.w / 2, tcy = best.t + best.h / 2;
     var hx = (typeof o.hotspotX === 'number') ? o.hotspotX : 0.5;
     var hy = (typeof o.hotspotY === 'number') ? o.hotspotY : 0.5;
-    var nx = tcx - (0.5 - hx) * nw, ny = tcy - (0.5 - hy) * nh;
-    if (Math.abs(nw - b.w) < 0.5 && Math.abs(nh - b.h) < 0.5 &&
-        Math.abs(nx - o.x) < 0.5 && Math.abs(ny - o.y) < 0.5) return true;
-    o.__tqBusy = true;
-    o.width = nw; o.height = nh; o.x = nx; o.y = ny;
-    if (typeof o.set_bbox_changed === 'function') o.set_bbox_changed();
-    o.__tqBusy = false;
-    return true;
+    var nx = tcx + (hx - 0.5) * nw, ny = tcy + (hy - 0.5) * nh;
+    if (Math.abs(nw - b.w) < 0.4 && Math.abs(nh - b.h) < 0.4 &&
+        Math.abs(nx - o.x) < 0.4 && Math.abs(ny - o.y) < 0.4) return 0;
+    write(o, nw, nh, nx, ny);
+    return 1;
   }
-
-  /* 兜底扫描：把当前所有“中心落在格子里”的可见精灵登记进来 */
-  function rescanIcons(cells){
-    var ts = R().types_by_index || [], i, j, k, out = [], o, b, c, inside;
-    for (i = 0; i < ts.length; i++){
-      var t = ts[i];
-      if (!t || !t.instances || t.name === CELLTYPE) continue;
-      for (j = 0; j < t.instances.length; j++){
-        o = t.instances[j];
-        if (!o || o.isDestroyed || isText(o)) continue;
-        if (o.visible === false || o.visible === 0 || !layerOn(o)) continue;
-        b = box(o);
-        if (b.w < 8 || b.h < 8 || b.w > 300 || b.h > 300) continue;
-        inside = false;
-        for (k = 0; k < cells.length && !inside; k++){
-          c = cells[k].b;
-          if ((b.l + b.r) / 2 >= c.l && (b.l + b.r) / 2 <= c.r &&
-              (b.t + b.b) / 2 >= c.t && (b.t + b.b) / 2 <= c.b) inside = true;
-        }
-        if (inside && out.length < 200) out.push(o);
+  function passA(rt){
+    if (!A.ok) return 0;
+    var cells = visibleCellsOf(A.cells);
+    if (!cells.length) return 0;
+    var hit = 0;
+    for (var i = 0; i < A.icons.length; i++){
+      var list = A.icons[i].instances || [];
+      for (var j = 0; j < list.length; j++){
+        if (list[j] && !list[j].isDestroyed) hit += snapToCell(list[j], cells);
       }
     }
-    fitIcons = out;
+    return hit;
   }
 
-  function fitOne(o){
-    var cells = visibleCells();
-    if (!cells.length) return false;
-    return fitToCell(o, cells);
-  }
+  /* ---------------- B. 亚比信息「道具」页 ---------------- */
+  var PANEL = '信息面板', PANEL_ANIM = '道具界面', QTY = '亚比道具数量';
+  var ART_W = 411, ART_H = 259;
+  /* 15 个格子（相对「道具界面」帧左上角的像素矩形，实测自 749014454.webp） */
+  var CELLS = [[40, 26, 53, 51], [108, 26, 53, 51], [175, 26, 53, 51], [243, 26, 52, 51], [310, 26, 53, 51],
+               [40, 90, 53, 50], [108, 90, 53, 50], [175, 90, 53, 50], [243, 90, 52, 50], [310, 90, 53, 50],
+               [40, 153, 53, 50], [108, 153, 53, 50], [175, 153, 53, 50], [243, 153, 52, 50], [310, 153, 53, 50]];
+  var PC = { type: null, got: false, inst: null, key: '', cells: null };
 
-  /* 给精灵挂上“位置/尺寸一变就重新对齐”的钩子（事件驱动，无定时器） */
-  function hookFit(o){
-    if (!o || o.__tqFitHook) return;
-    if (typeof o.set_bbox_changed !== 'function') return;
-    o.__tqFitHook = true;
-    var orig = o.set_bbox_changed;
-    o.set_bbox_changed = function(){
-      var r = orig.apply(this, arguments);
-      try { if (!this.__tqBusy && itemPageOpen()) fitOne(this); } catch (e) {}
-      return r;
-    };
-  }
-
-  function fitPass(){
-    if (!itemPageOpen()) return;
-    var cells = visibleCells();
-    if (!cells.length){ stamp('TQ629 c0'); return; }
-    if (fitIcons.length < 3) rescanIcons(cells);
-    var i, hit = 0;
-    for (i = fitIcons.length - 1; i >= 0; i--){
-      var o = fitIcons[i];
-      if (!o || o.isDestroyed){ fitIcons.splice(i, 1); continue; }
-      try { if (fitToCell(o, cells)) hit++; } catch (e) {}
+  function panelNow(rt){
+    var p = PC.inst;
+    if (p && !p.isDestroyed && vis(p) && p.cur_animation && p.cur_animation.name === PANEL_ANIM) return p;
+    PC.inst = null;
+    if (!PC.got){ PC.got = true; PC.type = typeByName(rt, PANEL); }
+    var tp = PC.type;
+    if (!tp || !tp.instances) return null;
+    for (var i = 0; i < tp.instances.length; i++){
+      var o = tp.instances[i];
+      if (vis(o) && o.cur_animation && o.cur_animation.name === PANEL_ANIM){ PC.inst = o; return o; }
     }
-    stamp('TQ629 c' + cells.length + ' i' + fitIcons.length + ' h' + hit);
+    return null;
   }
-
-  /* 道具页的图标是几十个独立对象类型（性格改造卡、超级摇摇果实…），靠类型名
-     白名单永远收不全，而这一页的方格又是烤在面板底图里的（没有格子在实例）。
-     所以这里不认名字、不认格子，只看几何：把同一行里等距排列、尺寸相近的
-     精灵认定为格子图标，按它们的节距算出格子边长，逐个缩进去、中心不动。
-     只在道具页可见时执行。 */
-  var GRID = { t: 0, q: null, ct: 0, ok: false };
-  /* 一行被校正过就在屏幕右下角留一个很淡的版本水印：有它 = 补丁确实在跑，
-     没有 = autoRuntime.js 没被加载（补丁路径不对）。确认后可整段删掉。 */
-  function stamp(txt){
+  function cellsOf(p){
+    var hx = (typeof p.hotspotX === 'number') ? p.hotspotX : 0.5;
+    var hy = (typeof p.hotspotY === 'number') ? p.hotspotY : 0.5;
+    var l = p.x - hx * p.width, t = p.y - hy * p.height;
+    var k = l + ',' + t + ',' + p.width + ',' + p.height;
+    if (PC.key === k && PC.cells) return PC.cells;
+    var sx = p.width / ART_W, sy = p.height / ART_H, out = [];
+    for (var i = 0; i < CELLS.length; i++){
+      var c = CELLS[i];
+      var cl = l + c[0] * sx, ct = t + c[1] * sy, cw = c[2] * sx, ch = c[3] * sy;
+      out.push({ l: cl, t: ct, r: cl + cw, b: ct + ch, w: cw, h: ch, cx: cl + cw / 2, cy: ct + ch / 2 });
+    }
+    PC.key = k; PC.cells = out;
+    return out;
+  }
+  function inGrid(cells, b){
+    var m = Math.min(cells[0].w, cells[0].h) * 0.8;
+    if (b.cx < cells[0].l - m || b.cx > cells[4].r + m) return false;
+    if (b.cy < cells[0].cy - m || b.cy > cells[10].cy + m) return false;
+    return true;
+  }
+  /* 图标：缩进格子内、中心对中心（只缩不放） */
+  function snapIcon(o, b, c){
+    if (b.w < 4 || b.h < 4 || b.w > 400 || b.h > 400) return 0;
+    var pad = Math.min(c.w, c.h) * 0.06;
+    var s = Math.min((c.w - pad * 2) / b.w, (c.h - pad * 2) / b.h, 1);
+    var nw = b.w * s, nh = b.h * s;
+    var hx = (typeof o.hotspotX === 'number') ? o.hotspotX : 0.5;
+    var hy = (typeof o.hotspotY === 'number') ? o.hotspotY : 0.5;
+    var nx = c.cx + (hx - 0.5) * nw, ny = c.cy + (hy - 0.5) * nh;
+    if (Math.abs(nw - b.w) < 0.3 && Math.abs(nh - b.h) < 0.3 &&
+        Math.abs(nx - o.x) < 0.3 && Math.abs(ny - o.y) < 0.3) return 0;
+    write(o, nw, nh, nx, ny);
+    return 1;
+  }
+  function stamp(){
     try {
       var el = document.getElementById('tq-ver');
       if (!el){
         el = document.createElement('div');
         el.id = 'tq-ver';
-        el.style.cssText = 'position:fixed;right:4px;bottom:4px;z-index:99998;' +
-          'font:10px/1 monospace;color:#fff;opacity:.3;pointer-events:none';
-        document.body.appendChild(el);
+        el.style.cssText = 'position:fixed;right:4px;bottom:4px;z-index:99998;font:10px/1 monospace;' +
+          'color:#fff;opacity:.25;pointer-events:none';
+        (document.body || document.documentElement).appendChild(el);
       }
-      el.textContent = txt || 'TQ629';
+      if (el.textContent !== 'TQ630') el.textContent = 'TQ630';
     } catch (e) {}
   }
-  function median(a){
-    a = a.slice().sort(function(p, q){ return p - q; });
-    return a[Math.floor(a.length / 2)];
-  }
-  /* 只在“创建那一刻”对齐：传入本批新建的实例（list）和本批新建的数量文本（qty）。
-     道具页打开时会把 15 个图标和它们的数量文本一起创建，所以这一批里
-     有数量文本 = 这批就是道具格；商城、仓库、主界面那一批没有数量文本，直接跳过。
-     不再全场景扫描，也就不会误伤别的页面。 */
-  function qtyList(){
-    var now = Date.now(), out = [];
-    if (now - GRID.t < 300) return GRID.q || [];
-    GRID.t = now;
-    var ts = R().types_by_index || [], i, j;
-    for (i = 0; i < ts.length; i++){
-      var t = ts[i];
-      if (!t || !t.instances || !/数量|个数/.test(t.name)) continue;
-      for (j = 0; j < t.instances.length; j++){
-        var o = t.instances[j];
-        if (!o || o.isDestroyed || o.visible === false || o.visible === 0) continue;
-        out.push(o);
-      }
-    }
-    GRID.q = out;
-    return out;
-  }
-
-  /* 道具页挂在「亚比信息」面板（信息卡背景 805×682）里；商城、仓库、主界面
-     打开时这个面板是关着的，用它当“是不是道具页”的判据，不碰别的页面。 */
-  function infoCardOn(){
-    var now = Date.now();
-    if (now - GRID.ct < 300) return GRID.ok;
-    GRID.ct = now;
-    var ts = R().types_by_index || [], i, j, on = false;
-    for (i = 0; i < ts.length && !on; i++){
-      var t = ts[i];
-      if (!t || t.name !== '信息卡背景' || !t.instances) continue;
-      for (j = 0; j < t.instances.length; j++){
-        var o = t.instances[j];
-        if (o && !o.isDestroyed && o.visible !== false && o.visible !== 0 && layerOn(o)){ on = true; break; }
-      }
-    }
-    GRID.ok = on;
-    return on;
-  }
-
-  function pageGrid(list){
-    if (!list || !list.length) return;
-    var qty = qtyList();
-    if (!qty.length) return;
-    var i, j, items = [], rows = [];
-    for (i = 0; i < list.length; i++){
-      var o = list[i];
-      if (!o || o.isDestroyed || o.visible === false || o.visible === 0) continue;
-      if (o.cur_frame === undefined && !o.cur_animation) continue;
-      if (!layerOn(o)) continue;
-      var b = box(o), w = b.w, h = b.h;
-      if (w < 22 || w > 160 || h < 22 || h > 160) continue;
-      if (Math.abs(w - h) > 70) continue;
-      var mx0 = (b.l + b.r) / 2, hit = false;
-      for (j = 0; j < qty.length; j++){
-        var q = qty[j];
-        if (Math.abs(q.x - mx0) < 70 && q.y > b.t - 6 && q.y < b.b + 40){ hit = true; break; }
-      }
-      if (!hit) continue;
-      items.push({ o: o, b: b });
-    }
-    if (items.length < 3) return;
-    for (i = 0; i < items.length; i++){
-      var cy = (items[i].b.t + items[i].b.b) / 2, put = false;
-      for (j = 0; j < rows.length; j++){
-        if (Math.abs(rows[j].y - cy) < 32){
-          rows[j].it.push(items[i]);
-          rows[j].y = (rows[j].y * (rows[j].it.length - 1) + cy) / rows[j].it.length;
-          put = true; break;
+  function passB(rt){
+    var p = panelNow(rt);
+    if (!p) return 0;
+    var lay = rt.running_layout;
+    if (!lay) return 0;
+    var cells = cellsOf(p), ls = lay.layers || [], i, j;
+    var icons = [], qtys = [];
+    for (i = 0; i < ls.length; i++){
+      var L = ls[i], nm = (L && L.name) || '';
+      if (!L || L.visible === false || L.visible === 0) continue;
+      if (nm.indexOf('亚比背包') < 0) continue;
+      var ins = L.instances || [];
+      for (j = 0; j < ins.length; j++){
+        var o = ins[j];
+        if (!o || o.isDestroyed || o.__tqBusy || !vis(o)) continue;
+        var tn = o.type && o.type.name;
+        var b = box(o);
+        if (tn === QTY){
+          if (b.w > 4 && b.h > 4 && inGrid(cells, b)) qtys.push({ o: o, b: b });
+          continue;
         }
-      }
-      if (!put) rows.push({ y: cy, it: [items[i]] });
-    }
-    for (j = 0; j < rows.length; j++) applyRow(rows[j]);
-  }
-
-  function applyRow(row){
-    if (row.it.length < 3) return;
-    var i, ds = [];
-    row.it.sort(function(p, q){ return (p.b.l + p.b.r) - (q.b.l + q.b.r); });
-    for (i = 1; i < row.it.length; i++){
-      var d = ((row.it[i].b.l + row.it[i].b.r) - (row.it[i - 1].b.l + row.it[i - 1].b.r)) / 2;
-      if (d > 50 && d < 140) ds.push(d);
-    }
-    if (!ds.length) return;
-    var pitch = median(ds);
-    if (pitch < 40) return;
-    var mn = Math.min.apply(null, ds), mx = Math.max.apply(null, ds);
-    /* 图标宽窄不一，游戏按各自基准摆放，中心距会有十几像素的浮动，
-       所以只要求“大致等距”（±35%），不能用严格等距去卡。 */
-    if (mx - mn > Math.max(8, pitch * 0.35)) return;
-    var side = Math.min(pitch * 0.78, 110);
-    for (i = 0; i < row.it.length; i++){
-      var it = row.it[i], o = it.o, w = it.b.w, h = it.b.h;
-      var s = Math.min(1, side / w, side / h);
-      if (s >= 0.999) continue;
-      var nw = w * s, nh = h * s;
-      var hx = (typeof o.hotspotX === 'number') ? o.hotspotX : 0.5;
-      var hy = (typeof o.hotspotY === 'number') ? o.hotspotY : 0.5;
-      var bcx = (it.b.l + it.b.r) / 2, bcy = (it.b.t + it.b.b) / 2;
-      o.__tqBusy = true;
-      o.width = nw;
-      o.height = nh;
-      o.x = bcx - (0.5 - hx) * nw;
-      o.y = bcy - (0.5 - hy) * nh;
-      if (typeof o.set_bbox_changed === 'function') o.set_bbox_changed();
-      o.__tqBusy = false;
-    }
-    stamp();
-  }
-
-  function rowSnap(o){
-    if (!itemPageOpen()) return;
-    var list = visList(iconTypes), rows = [], i, j;
-    for (i = 0; i < list.length; i++){
-      var b = box(list[i]);
-      if (b.w < 22 || b.w > 140 || b.h < 22 || b.h > 140) continue;
-      var cy = (b.t + b.b) / 2, put = false;
-      for (j = 0; j < rows.length; j++){
-        if (Math.abs(rows[j].y - cy) < 50){ rows[j].it.push({ o: list[i], b: b }); put = true; break; }
-      }
-      if (!put) rows.push({ y: cy, it: [{ o: list[i], b: b }] });
-    }
-    for (j = 0; j < rows.length; j++){
-      var row = rows[j];
-      if (row.it.length < 2) continue;
-      row.it.sort(function(p, q){
-        return ((p.b.l + p.b.r) / 2) - ((q.b.l + q.b.r) / 2);
-      });
-      /* 节距 = 相邻中心距的中位数 */
-      var ds = [];
-      for (i = 1; i < row.it.length; i++){
-        var d = ((row.it[i].b.l + row.it[i].b.r) / 2) - ((row.it[i - 1].b.l + row.it[i - 1].b.r) / 2);
-        if (d > 40 && d < 220) ds.push(d);
-      }
-      if (!ds.length) continue;
-      ds.sort(function(p, q){ return p - q; });
-      var pitch = ds[Math.floor(ds.length / 2)];
-      var side = pitch * 0.78;
-      var ys = row.it.map(function(p){ return (p.b.t + p.b.b) / 2; }).sort(function(p, q){ return p - q; });
-      var rowY = ys[Math.floor(ys.length / 2)];
-      var x0 = (row.it[0].b.l + row.it[0].b.r) / 2;
-      for (i = 0; i < row.it.length; i++){
-        var it = row.it[i], w = it.b.w, h = it.b.h;
-        var s = Math.min(1, side / w, side / h);
-        var nw = w * s, nh = h * s;
-        var hx = (typeof it.o.hotspotX === 'number') ? it.o.hotspotX : 0.5;
-        var hy = (typeof it.o.hotspotY === 'number') ? it.o.hotspotY : 0.5;
-        it.o.__tqBusy = true;
-        it.o.width = nw;
-        it.o.height = nh;
-        it.o.x = x0 + i * pitch + (hx - 0.5) * nw;
-        it.o.y = rowY + (hy - 0.5) * nh;
-        if (typeof it.o.set_bbox_changed === 'function') it.o.set_bbox_changed();
-        it.o.__tqBusy = false;
+        if (!o.cur_animation || !o.curFrame) continue;
+        if (b.w < 4 || b.h < 4 || b.w > 400 || b.h > 400) continue;
+        if (inGrid(cells, b)) icons.push({ o: o, b: b });
       }
     }
-  }
-
-  function snap(o){
-    try {
-      var rt = R();
-      if (!rt || !rt.running_layout || o.isDestroyed) return;
-      if (o.__tqBusy) return;
-      if (!layerOn(o)) return;
-      var cells = cellsFor(o);
-      if (!cells.length){ pageGrid(); rowSnap(o); return; }
-
-      var ib = box(o), icx = (ib.l + ib.r) / 2, icy = (ib.t + ib.b) / 2;
-      var best = null, bestD = Infinity;
-      for (var j = 0; j < cells.length; j++){
-        var cb = box(cells[j]);
-        var dx = (cb.l + cb.r) / 2 - icx, dy = (cb.t + cb.b) / 2 - icy;
-        var d = dx * dx + dy * dy;
-        if (d < bestD){ bestD = d; best = cb; }
+    var hit = 0;
+    /* 图标按行分组，行内按 x 从左到右依次落进该行 5 个格子：
+       游戏就是按页顺序摆的，这样即使它那边的格子间距/起点与底图不一致也不会错列。 */
+    var rows = [[], [], []];
+    for (i = 0; i < icons.length; i++){
+      var ri = -1, bd = Infinity;
+      for (j = 0; j < 3; j++){
+        var d = Math.abs(cells[j * 5].cy - icons[i].b.cy);
+        if (d < bd){ bd = d; ri = j; }
       }
-      if (!best) return;
-      /* 基准尺寸：只在“既不是基准、也不是我们上一轮写进去的值”时更新。
-         否则游戏在创建之后才给图标设的尺寸会被当成异常值，被硬拉回创建时的
-         原始帧尺寸（图标突然变大就是这个原因）。 */
-      var bw = o.__tqBW, bh = o.__tqBH;
-      var atBase = bw > 0 && bh > 0 && Math.abs(ib.w - bw) <= 0.6 && Math.abs(ib.h - bh) <= 0.6;
-      var atOurs = (o.__tqSW !== undefined) &&
-                   Math.abs(ib.w - o.__tqSW) <= 0.6 && Math.abs(ib.h - o.__tqSH) <= 0.6;
-      if (!(bw > 0) || (!atBase && !atOurs)){ bw = ib.w; bh = ib.h; o.__tqBW = bw; o.__tqBH = bh; }
-      var s = Math.min(1, best.w / bw, best.h / bh);
-      var nw = bw * s, nh = bh * s;
-      var tcx = (best.l + best.r) / 2, tcy = (best.t + best.b) / 2;
-      var moved = Math.abs(icx - tcx) > 0.5 || Math.abs(icy - tcy) > 0.5;
-      var resized = Math.abs(nw - ib.w) > 0.5 || Math.abs(nh - ib.h) > 0.5;
-      if (!moved && !resized) return;
-      var hx = (typeof o.hotspotX === 'number') ? o.hotspotX : 0.5;
-      var hy = (typeof o.hotspotY === 'number') ? o.hotspotY : 0.5;
-      o.__tqBusy = true;
-      o.width = nw;
-      o.height = nh;
-      o.x = tcx + (hx - 0.5) * nw;
-      o.y = tcy + (hy - 0.5) * nh;
-      if (typeof o.set_bbox_changed === 'function') o.set_bbox_changed();
-      o.__tqSW = nw; o.__tqSH = nh;
-      o.__tqBusy = false;
-      rt.redraw = true;
-    } catch (e) {
-      if (!warned){
-        warned = true;
-        try { console.warn('[TQ] iconfit 失败:', e && (e.message || e)); } catch (e2) {}
+      if (ri >= 0) rows[ri].push(icons[i]);
+    }
+    for (i = 0; i < 3; i++){
+      var row = rows[i];
+      if (!row.length) continue;
+      row.sort(function(x, y){ return x.b.cx - y.b.cx; });
+      for (j = 0; j < row.length && j < 5; j++) hit += snapIcon(row[j].o, row[j].b, cells[i * 5 + j]);
+    }
+    /* 数量文本：右/下边缘压回格子内（原本右边缘会越出格子 12px） */
+    for (i = 0; i < qtys.length; i++){
+      var q = qtys[i], qb = q.b, best = null, qd = Infinity;
+      for (j = 0; j < cells.length; j++){
+        var c = cells[j], dx = c.cx - qb.cx, dy = c.cy - qb.cy, d2 = dx * dx + dy * dy;
+        if (d2 < qd){ qd = d2; best = c; }
       }
+      if (!best) continue;
+      var lim = Math.min(best.w, best.h) * 0.65;
+      if (qd > lim * lim) continue;
+      var qhx = (typeof q.o.hotspotX === 'number') ? q.o.hotspotX : 0.5;
+      var qhy = (typeof q.o.hotspotY === 'number') ? q.o.hotspotY : 0.5;
+      var qnx = (best.r - 3) - (1 - qhx) * qb.w, qny = (best.b - 2) - (1 - qhy) * qb.h;
+      if (Math.abs(qnx - q.o.x) < 0.4 && Math.abs(qny - q.o.y) < 0.4) continue;
+      write(q.o, qb.w, qb.h, qnx, qny);
+      hit++;
     }
+    if (hit) stamp();
+    return hit;
   }
 
-  /* 格子被创建时，把附近已经摆好的图标拉进来对齐（图标可能先于格子创建） */
-  function snapAll(){
-    try {
-      var rt = R();
-      if (!rt || !rt.running_layout) return;
-      var icons = visList(iconTypes);
-      for (var i = 0; i < icons.length; i++) snap(icons[i]);
-    } catch (e) {}
-  }
-
-  /* 给图标实例挂上“位置/尺寸/帧一变就对齐”的钩子。
-     游戏摆位用的 SetPos2 / SetSize2 / 换动画都会经过 set_bbox_changed，
-     所以不需要定时轮询，改动发生的那一刻就处理。 */
-  function hookIcon(o){
-    if (!o || o.__tqSnapHook) return;
-    var proto = Object.getPrototypeOf(o);
-    var orig = (proto && proto.set_bbox_changed) || (typeof o.set_bbox_changed === 'function' ? o.set_bbox_changed : null);
-    if (!orig) return;
-    o.__tqSnapHook = true;
-    o.set_bbox_changed = function(){
-      var r = orig.apply(this, arguments);
-      try { snap(this); } catch (e) {}
-      return r;
-    };
-    snap(o);
-  }
-
-  /* 图标/格子一创建就登记。
-     引擎把新实例先塞进 runtime.createRow，直到 ClearDeathRow（每帧事件跑完）才写进
-     type.instances；所以“刚创建就对齐”这一刻还看不到同一批创建的格子，
-     必须等注册完成之后再补一次。这里挂在 ClearDeathRow 上，不轮询。 */
-  var pending = [], cellDirty = false, gridPending = [];
-
-  function afterRegister(){
-    if (!pending.length && !cellDirty && !gridPending.length) return;
-    var list = pending;
-    pending = [];
-    for (var i = 0; i < list.length; i++) snap(list[i]);
-    if (cellDirty){ cellDirty = false; snapAll(); }
-    if (gridPending.length){
-      var gp = gridPending;
-      gridPending = [];
-      /* 只在这批对象落地时信息卡是开着的才处理——商城/仓库/主界面都不满足 */
-      if (infoCardOn()){ try { fitPass(); } catch (e) {} }
-    }
+  /* ---------------- 渲染前入口（引擎每帧调 rt.draw / rt.drawGL） ---------------- */
+  function beforeDraw(rt){
+    if (!rt || !rt.running_layout) return;
+    if (passB(rt)) { try { rt.redraw = true; } catch (e) {} }
   }
 
   function install(rt){
-    if (!rt || rt.__tqIconFitInstalled) return false;
-    if (typeof rt.ClearDeathRow !== 'function') return false;
-    rt.__tqIconFitInstalled = true;
-    var orig = rt.ClearDeathRow;
-    rt.ClearDeathRow = function(){
-      var out = orig.apply(this, arguments);
-      try { afterRegister(); } catch (e) {}
-      return out;
-    };
+    if (!rt || rt.__tqDrawHooked) return false;
+    if (typeof rt.draw !== 'function' && typeof rt.drawGL !== 'function') return false;
+    rt.__tqDrawHooked = true;
+    var d = rt.draw;
+    if (typeof d === 'function'){
+      rt.draw = function(){
+        try { beforeDraw(this); } catch (e) { warnOnce('draw', e); }
+        return d.apply(this, arguments);
+      };
+    }
+    var g = rt.drawGL;
+    if (typeof g === 'function'){
+      rt.drawGL = function(){
+        try { beforeDraw(this); } catch (e) { warnOnce('drawGL', e); }
+        return g.apply(this, arguments);
+      };
+    }
+    /* 每批实例注册完成（ClearDeathRow）时：格子新建过就补一次 A；道具页打开着就补一次 B。
+       这样即使渲染钩子因为引擎版本差异没被调用，对齐也照样生效。 */
+    if (typeof rt.ClearDeathRow === 'function' && !rt.__tqFitDeathHooked){
+      rt.__tqFitDeathHooked = true;
+      var cd = rt.ClearDeathRow;
+      rt.ClearDeathRow = function(){
+        var out = cd.apply(this, arguments);
+        try {
+          if (cellDirty){ cellDirty = false; passA(this); }
+          if (PC.inst) passB(this);
+        } catch (e) { warnOnce('iconfit-death', e); }
+        return out;
+      };
+    }
     return true;
   }
 
-  window.__TQ_ON_CREATE__(function(inst){
+  /* 实例创建：A 的图标挂上「位置一变就重新对齐」的钩子；格子新建时标记一下 */
+  window.__TQ_ON_CREATE__ && window.__TQ_ON_CREATE__(function(inst){
     try {
       var rt = R();
       if (!rt || !inst || inst.isDestroyed) return;
-      mark(rt);
+      markA(rt);
       var t = inst.type;
       if (!t) return;
-      if (!(t.name && /数量|个数/.test(t.name))){
-        if (gridPending.length < 200) gridPending.push(inst);
-      }
-      if (t.__tqIsIcon){
-        hookIcon(inst);
-        if (!inst.__tqPending && pending.length < 200){ inst.__tqPending = true; pending.push(inst); }
-      } else if (t.__tqIsCell){
-        cellDirty = true;
-      }
-      /* 格子对齐的候选：所有新创建的图片精灵（数量文本/格子本身除外） */
-      if (t.name !== CELLTYPE && !(t.name && /数量|个数/.test(t.name)) &&
-          (inst.cur_frame !== undefined || inst.cur_animation) &&
-          fitIcons.indexOf(inst) < 0 && fitIcons.length < 600){
-        fitIcons.push(inst);
-        hookFit(inst);
-      }
-      /* 页码刷新（切页/开页）是页面内容重建的信号：在这一刻做一次整页对齐 */
-      if (t.name === '道具当前页码'){
-        hookFit(inst);
-        var origPage = inst.set_bbox_changed;
-        if (origPage && !inst.__tqPageHook){
-          inst.__tqPageHook = true;
+      if (t.__tqIsCell) cellDirty = true;
+      if (t.__tqIsIcon && !inst.__tqSnapHooked){
+        inst.__tqSnapHooked = true;
+        var orig = inst.set_bbox_changed;
+        if (typeof orig === 'function'){
           inst.set_bbox_changed = function(){
-            var r = origPage.apply(this, arguments);
-            try { fitPass(); } catch (e) {}
+            var r = orig.apply(this, arguments);
+            try {
+              if (!this.__tqBusy){
+                var cells = visibleCellsOf(A.cells);
+                if (cells.length) snapToCell(this, cells);
+              }
+            } catch (e) {}
             return r;
           };
         }
       }
-    } catch (e) {}
+    } catch (e) { warnOnce('iconfit-create', e); }
   });
 
   window.__TQ_READY__(install);
