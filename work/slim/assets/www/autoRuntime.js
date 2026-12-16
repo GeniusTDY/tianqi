@@ -2973,7 +2973,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
      所以这里不认名字、不认格子，只看几何：把同一行里等距排列、尺寸相近的
      精灵认定为格子图标，按它们的节距算出格子边长，逐个缩进去、中心不动。
      只在道具页可见时执行。 */
-  var GRID = { t: 0 };
+  var GRID = { t: 0, q: null, ct: 0, ok: false };
   /* 一行被校正过就在屏幕右下角留一个很淡的版本水印：有它 = 补丁确实在跑，
      没有 = autoRuntime.js 没被加载（补丁路径不对）。确认后可整段删掉。 */
   function stamp(){
@@ -2986,54 +2986,76 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
           'font:10px/1 monospace;color:#fff;opacity:.3;pointer-events:none';
         document.body.appendChild(el);
       }
-      el.textContent = 'TQ626';
+      el.textContent = 'TQ627';
     } catch (e) {}
   }
   function median(a){
     a = a.slice().sort(function(p, q){ return p - q; });
     return a[Math.floor(a.length / 2)];
   }
-  function pageGrid(){
-    var now = Date.now();
-    if (now - GRID.t < 400) return;
+  /* 只在“创建那一刻”对齐：传入本批新建的实例（list）和本批新建的数量文本（qty）。
+     道具页打开时会把 15 个图标和它们的数量文本一起创建，所以这一批里
+     有数量文本 = 这批就是道具格；商城、仓库、主界面那一批没有数量文本，直接跳过。
+     不再全场景扫描，也就不会误伤别的页面。 */
+  function qtyList(){
+    var now = Date.now(), out = [];
+    if (now - GRID.t < 300) return GRID.q || [];
     GRID.t = now;
-    var rt = R(), ts = rt.types_by_index || [], i, j;
-    /* 只认“每个图标下方挂着数量文本”的格子：道具页每格都有数量，
-       商城是「价格」、仓库是头像、主界面是按钮，都没有数量文本，
-       所以不会像无条件扫描那样把别的页面一起缩放。 */
-    var qty = [];
-    for (i = 0; i < ts.length; i++){
-      var qt = ts[i];
-      if (!qt || !qt.instances || !/数量|个数/.test(qt.name)) continue;
-      for (j = 0; j < qt.instances.length; j++){
-        var qo = qt.instances[j];
-        if (!qo || qo.isDestroyed || qo.visible === false || qo.visible === 0) continue;
-        qty.push(qo);
-      }
-    }
-    if (!qty.length) return;
-    var items = [], rows = [];
+    var ts = R().types_by_index || [], i, j;
     for (i = 0; i < ts.length; i++){
       var t = ts[i];
-      if (!t || !t.instances) continue;
-      if (/数量|个数/.test(t.name)) continue;
+      if (!t || !t.instances || !/数量|个数/.test(t.name)) continue;
       for (j = 0; j < t.instances.length; j++){
         var o = t.instances[j];
         if (!o || o.isDestroyed || o.visible === false || o.visible === 0) continue;
-        if (o.cur_frame === undefined && !o.cur_animation) continue;
-        if (!layerOn(o)) continue;
-        var b = box(o), w = b.w, h = b.h;
-        if (w < 22 || w > 160 || h < 22 || h > 160) continue;
-        if (Math.abs(w - h) > 70) continue;
-        var mx0 = (b.l + b.r) / 2, hit = false;
-        for (var k = 0; k < qty.length; k++){
-          var q = qty[k];
-          if (Math.abs(q.x - mx0) < 70 && q.y > b.t - 6 && q.y < b.b + 40){ hit = true; break; }
-        }
-        if (!hit) continue;
-        items.push({ o: o, b: b });
+        out.push(o);
       }
     }
+    GRID.q = out;
+    return out;
+  }
+
+  /* 道具页挂在「亚比信息」面板（信息卡背景 805×682）里；商城、仓库、主界面
+     打开时这个面板是关着的，用它当“是不是道具页”的判据，不碰别的页面。 */
+  function infoCardOn(){
+    var now = Date.now();
+    if (now - GRID.ct < 300) return GRID.ok;
+    GRID.ct = now;
+    var ts = R().types_by_index || [], i, j, on = false;
+    for (i = 0; i < ts.length && !on; i++){
+      var t = ts[i];
+      if (!t || t.name !== '信息卡背景' || !t.instances) continue;
+      for (j = 0; j < t.instances.length; j++){
+        var o = t.instances[j];
+        if (o && !o.isDestroyed && o.visible !== false && o.visible !== 0 && layerOn(o)){ on = true; break; }
+      }
+    }
+    GRID.ok = on;
+    return on;
+  }
+
+  function pageGrid(list){
+    if (!list || !list.length) return;
+    var qty = qtyList();
+    if (!qty.length) return;
+    var i, j, items = [], rows = [];
+    for (i = 0; i < list.length; i++){
+      var o = list[i];
+      if (!o || o.isDestroyed || o.visible === false || o.visible === 0) continue;
+      if (o.cur_frame === undefined && !o.cur_animation) continue;
+      if (!layerOn(o)) continue;
+      var b = box(o), w = b.w, h = b.h;
+      if (w < 22 || w > 160 || h < 22 || h > 160) continue;
+      if (Math.abs(w - h) > 70) continue;
+      var mx0 = (b.l + b.r) / 2, hit = false;
+      for (j = 0; j < qty.length; j++){
+        var q = qty[j];
+        if (Math.abs(q.x - mx0) < 70 && q.y > b.t - 6 && q.y < b.b + 40){ hit = true; break; }
+      }
+      if (!hit) continue;
+      items.push({ o: o, b: b });
+    }
+    if (items.length < 3) return;
     for (i = 0; i < items.length; i++){
       var cy = (items[i].b.t + items[i].b.b) / 2, put = false;
       for (j = 0; j < rows.length; j++){
@@ -3045,9 +3067,6 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       }
       if (!put) rows.push({ y: cy, it: [items[i]] });
     }
-    /* 不像以前那样先判断“是不是道具页”（类型名一换就整页失效），
-       这里只要求页面上确实有成排的图标；不足 6 个直接放弃。 */
-    if (items.length < 6) return;
     for (j = 0; j < rows.length; j++) applyRow(rows[j]);
   }
 
@@ -3216,14 +3235,20 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
      引擎把新实例先塞进 runtime.createRow，直到 ClearDeathRow（每帧事件跑完）才写进
      type.instances；所以“刚创建就对齐”这一刻还看不到同一批创建的格子，
      必须等注册完成之后再补一次。这里挂在 ClearDeathRow 上，不轮询。 */
-  var pending = [], cellDirty = false;
+  var pending = [], cellDirty = false, gridPending = [];
 
   function afterRegister(){
-    if (!pending.length && !cellDirty) return;
+    if (!pending.length && !cellDirty && !gridPending.length) return;
     var list = pending;
     pending = [];
     for (var i = 0; i < list.length; i++) snap(list[i]);
     if (cellDirty){ cellDirty = false; snapAll(); }
+    if (gridPending.length){
+      var gp = gridPending;
+      gridPending = [];
+      /* 只在这批对象落地时信息卡是开着的才处理——商城/仓库/主界面都不满足 */
+      if (infoCardOn()){ try { pageGrid(gp); } catch (e) {} }
+    }
   }
 
   function install(rt){
@@ -3236,9 +3261,6 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       try { afterRegister(); } catch (e) {}
       return out;
     };
-    /* 道具页的图标类型太多（每个道具一个类型），逐个 hook 不现实；
-       页面打开期间每 800ms 按几何网格扫一次，页面不可见时是空操作。 */
-    try { setInterval(function(){ try { pageGrid(); } catch (e) {} }, 800); } catch (e) {}
     return true;
   }
 
@@ -3249,6 +3271,9 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       mark(rt);
       var t = inst.type;
       if (!t) return;
+      if (!(t.name && /数量|个数/.test(t.name))){
+        if (gridPending.length < 200) gridPending.push(inst);
+      }
       if (t.__tqIsIcon){
         hookIcon(inst);
         if (!inst.__tqPending && pending.length < 200){ inst.__tqPending = true; pending.push(inst); }
