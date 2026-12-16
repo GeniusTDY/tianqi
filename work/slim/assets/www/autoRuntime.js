@@ -676,10 +676,17 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     try {
       var base = standAnim(type || inst.type);
       if (!base) return;
+      /* 数据里 BOSS_2 的「站立」已统一为 loop=true（v3.11.619 修完 17 个），
+         正常情况直接用共享动画；只有在遇到还没修的旧数据时才复制一份改循环，
+         这样既不会改动共享动画、也不再每个实例多造一个对象。 */
       if (!inst.__tqLoopAnim) {
-        var la = Object.create(base);
-        la.loop = true;
-        inst.__tqLoopAnim = la;
+        if (base.loop === true) {
+          inst.__tqLoopAnim = base;
+        } else {
+          var la = Object.create(base);
+          la.loop = true;
+          inst.__tqLoopAnim = la;
+        }
       }
       if (inst.cur_animation !== inst.__tqLoopAnim || !inst.animPlaying) {
         inst.cur_animation = inst.__tqLoopAnim;

@@ -272,71 +272,6 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   window.__TQ_PREFILL_RESCAN__ = scan;
 })();
 
-/* 天启之塔 31～40 层的 BOSS 序号补齐。
-   塔在战斗前读的是「天启之塔挑战进度」(列0, 行=层数) 拿 BOSS 序号，
-   再拿这个序号去「BOSS信息数组」查名字。可这张进度表只做到第 30 行，
-   31～40 行要靠游戏的「7月更新1」去「更新数组」里找一行叫 "7月更新1" 的
-   记录、再整行复制过来——而这张表第 0 列存的其实是 BOSS 序号（20、21…119…），
-   根本没有 "7月更新1" 这个值，所以找不到、一行都没复制，31 层以后读到的是空。
-   读空之后引擎的数组取值会兜底成 0 号行，打出来的敌人自然不是这一层该有的。
-   这里不依赖那个名字，直接按行号把「更新数组」的 31～40 层补进进度表：
-   只覆盖第 0 列（BOSS 序号），通过情况/领奖情况不动。可重复执行。 */
-(function(){
-  var DST = '天启之塔挑战进度';
-  var SRC = '更新数组';
-  var FIRST = 31;                       /* 进度表自带 30 层，从 31 层开始补 */
-  /* 存档里的「更新数组」可能是旧版本留下的空行，那就用数据里的原始值兜底 */
-  var FALLBACK = ['119', '120', '121', '122', '123,124', '125', '126', '127', '128', '129,130'];
-
-  function instOf(rt, name){
-    var list = rt.types_by_index || [];
-    for (var i = 0; i < list.length; i++){
-      var t = list[i];
-      if (!t || t.name !== name) continue;
-      var arr = t.instances || [];
-      for (var j = 0; j < arr.length; j++) if (arr[j] && !arr[j].isDestroyed) return arr[j];
-    }
-    return null;
-  }
-  function cell(o, x, y){
-    try {
-      var col = o.arr && o.arr[x];
-      if (!col || !col[y]) return '';
-      var v = col[y][0];
-      return (v === null || v === undefined) ? '' : String(v);
-    } catch (e) { return ''; }
-  }
-
-  function sync(){
-    try {
-      var rt = window.xfruntime;
-      if (!rt) return false;
-      var dst = instOf(rt, DST), src = instOf(rt, SRC);
-      if (!dst || !src) return false;              /* 表还没建出来：等下次实例创建再试 */
-      if (dst.cy < src.cy && typeof dst.setSize === 'function') dst.setSize(dst.cx, src.cy, dst.cz);
-      var changed = 0;
-      for (var y = FIRST; y < src.cy; y++){
-        var v = cell(src, 0, y) || FALLBACK[y - FIRST] || '';
-        if (!v || v === cell(dst, 0, y)) continue;
-        if (typeof dst.set === 'function') dst.set(0, y, 0, v);
-        else if (dst.arr && dst.arr[0] && dst.arr[0][y]) dst.arr[0][y][0] = v;
-        changed++;
-      }
-      return true;
-    } catch (e) { return false; }
-  }
-
-  window.__TQ_FLOORSYNC__ = sync;
-  window.__TQ_READY__(function(){ return sync(); });
-  /* 选择层数弹窗每次打开都会新建输入框，那一刻顺手再补一次：
-     数组可能在这之后才被游戏初始化，一次到位不保险。 */
-  window.__TQ_ON_CREATE__(function(inst){
-    try {
-      if (inst && inst.type && inst.type.name === '天启之塔层数输入框') sync();
-    } catch (e) {}
-  });
-})();
-
 /* 天启之塔：点击「发光门洞」直接打开选择层数（不必先走到门口）。
    命中判定沿用引擎的图层命中测试（layer.getFirstTouch），门的多边形已精确为门洞区域。
    命中后阻止事件继续传递（不再触发寻路），并直接调用事件函数「功能界面创建」。 */
@@ -741,10 +676,17 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     try {
       var base = standAnim(type || inst.type);
       if (!base) return;
+      /* 数据里 BOSS_2 的「站立」已统一为 loop=true（v3.11.619 修完 17 个），
+         正常情况直接用共享动画；只有在遇到还没修的旧数据时才复制一份改循环，
+         这样既不会改动共享动画、也不再每个实例多造一个对象。 */
       if (!inst.__tqLoopAnim) {
-        var la = Object.create(base);
-        la.loop = true;
-        inst.__tqLoopAnim = la;
+        if (base.loop === true) {
+          inst.__tqLoopAnim = base;
+        } else {
+          var la = Object.create(base);
+          la.loop = true;
+          inst.__tqLoopAnim = la;
+        }
       }
       if (inst.cur_animation !== inst.__tqLoopAnim || !inst.animPlaying) {
         inst.cur_animation = inst.__tqLoopAnim;
