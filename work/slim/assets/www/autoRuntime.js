@@ -2968,6 +2968,135 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     return false;
   }
 
+  /* ---- TQ628：以「格子实例」为准对齐 ----
+     道具页的格子是「信息卡物品背景」实例（72×72 圆角方块），图标是动态创建的精灵。
+     不再用图标间距反推格子，直接以格子包围盒为目标：把中心落在格子里的精灵
+     缩放进格子内框并居中。只在道具页码可见时执行，其它页面完全不受影响。 */
+  var CELLTYPE = '信息卡物品背景';
+  var fitIcons = [];
+
+  function cellTypesNow(){
+    var ts = R().types_by_index || [], out = [], i;
+    for (i = 0; i < ts.length; i++){
+      var t = ts[i];
+      if (t && t.name === CELLTYPE && !t.is_family) out.push(t);
+    }
+    return out;
+  }
+
+  function visibleCells(){
+    var ts = cellTypesNow(), out = [], i, j;
+    for (i = 0; i < ts.length; i++){
+      var ins = ts[i].instances || [];
+      for (j = 0; j < ins.length; j++){
+        var o = ins[j];
+        if (!o || o.isDestroyed) continue;
+        if (o.visible === false || o.visible === 0) continue;
+        if (!layerOn(o)) continue;
+        var b = box(o);
+        if (b.w < 20 || b.h < 20) continue;
+        out.push({ o: o, b: b });
+      }
+    }
+    return out;
+  }
+
+  function isText(o){
+    return !o || (o.cur_frame === undefined && !o.cur_animation);
+  }
+
+  /* 把中心落在某个格子里的精灵缩放进该格子内框、并居中 */
+  function fitToCell(o, cells){
+    if (!o || o.isDestroyed || o.__tqBusy || isText(o)) return false;
+    if (o.type && o.type.name === CELLTYPE) return false;
+    var b = box(o);
+    if (b.w < 8 || b.h < 8 || b.w > 300 || b.h > 300) return false;
+    var cx = (b.l + b.r) / 2, cy = (b.t + b.b) / 2;
+    var best = null, bestD = Infinity;
+    for (var i = 0; i < cells.length; i++){
+      var c = cells[i];
+      if (c.o === o) continue;
+      var cb = c.b;
+      if (cx < cb.l - 4 || cx > cb.r + 4 || cy < cb.t - 4 || cy > cb.b + 4) continue;
+      var dx = (cb.l + cb.r) / 2 - cx, dy = (cb.t + cb.b) / 2 - cy;
+      var d = dx * dx + dy * dy;
+      if (d < bestD){ bestD = d; best = cb; }
+    }
+    if (!best) return false;
+    var pad = 2;
+    var tw = Math.max(8, best.w - pad * 2), th = Math.max(8, best.h - pad * 2);
+    var s = Math.min(tw / b.w, th / b.h, 1.6);
+    var nw = b.w * s, nh = b.h * s;
+    var tcx = (best.l + best.r) / 2, tcy = (best.t + best.b) / 2;
+    var hx = (typeof o.hotspotX === 'number') ? o.hotspotX : 0.5;
+    var hy = (typeof o.hotspotY === 'number') ? o.hotspotY : 0.5;
+    var nx = tcx - (0.5 - hx) * nw, ny = tcy - (0.5 - hy) * nh;
+    if (Math.abs(nw - b.w) < 0.5 && Math.abs(nh - b.h) < 0.5 &&
+        Math.abs(nx - o.x) < 0.5 && Math.abs(ny - o.y) < 0.5) return true;
+    o.__tqBusy = true;
+    o.width = nw; o.height = nh; o.x = nx; o.y = ny;
+    if (typeof o.set_bbox_changed === 'function') o.set_bbox_changed();
+    o.__tqBusy = false;
+    return true;
+  }
+
+  /* 兜底扫描：把当前所有“中心落在格子里”的可见精灵登记进来 */
+  function rescanIcons(cells){
+    var ts = R().types_by_index || [], i, j, k, out = [], o, b, c, inside;
+    for (i = 0; i < ts.length; i++){
+      var t = ts[i];
+      if (!t || !t.instances || t.name === CELLTYPE) continue;
+      for (j = 0; j < t.instances.length; j++){
+        o = t.instances[j];
+        if (!o || o.isDestroyed || isText(o)) continue;
+        if (o.visible === false || o.visible === 0 || !layerOn(o)) continue;
+        b = box(o);
+        if (b.w < 8 || b.h < 8 || b.w > 300 || b.h > 300) continue;
+        inside = false;
+        for (k = 0; k < cells.length && !inside; k++){
+          c = cells[k].b;
+          if ((b.l + b.r) / 2 >= c.l && (b.l + b.r) / 2 <= c.r &&
+              (b.t + b.b) / 2 >= c.t && (b.t + b.b) / 2 <= c.b) inside = true;
+        }
+        if (inside && out.length < 200) out.push(o);
+      }
+    }
+    fitIcons = out;
+  }
+
+  function fitOne(o){
+    var cells = visibleCells();
+    if (!cells.length) return false;
+    return fitToCell(o, cells);
+  }
+
+  /* 给精灵挂上“位置/尺寸一变就重新对齐”的钩子（事件驱动，无定时器） */
+  function hookFit(o){
+    if (!o || o.__tqFitHook) return;
+    if (typeof o.set_bbox_changed !== 'function') return;
+    o.__tqFitHook = true;
+    var orig = o.set_bbox_changed;
+    o.set_bbox_changed = function(){
+      var r = orig.apply(this, arguments);
+      try { if (!this.__tqBusy && itemPageOpen()) fitOne(this); } catch (e) {}
+      return r;
+    };
+  }
+
+  function fitPass(){
+    if (!itemPageOpen()) return;
+    var cells = visibleCells();
+    if (!cells.length){ stamp('TQ629 c0'); return; }
+    if (fitIcons.length < 3) rescanIcons(cells);
+    var i, hit = 0;
+    for (i = fitIcons.length - 1; i >= 0; i--){
+      var o = fitIcons[i];
+      if (!o || o.isDestroyed){ fitIcons.splice(i, 1); continue; }
+      try { if (fitToCell(o, cells)) hit++; } catch (e) {}
+    }
+    stamp('TQ629 c' + cells.length + ' i' + fitIcons.length + ' h' + hit);
+  }
+
   /* 道具页的图标是几十个独立对象类型（性格改造卡、超级摇摇果实…），靠类型名
      白名单永远收不全，而这一页的方格又是烤在面板底图里的（没有格子在实例）。
      所以这里不认名字、不认格子，只看几何：把同一行里等距排列、尺寸相近的
@@ -2976,7 +3105,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   var GRID = { t: 0, q: null, ct: 0, ok: false };
   /* 一行被校正过就在屏幕右下角留一个很淡的版本水印：有它 = 补丁确实在跑，
      没有 = autoRuntime.js 没被加载（补丁路径不对）。确认后可整段删掉。 */
-  function stamp(){
+  function stamp(txt){
     try {
       var el = document.getElementById('tq-ver');
       if (!el){
@@ -2986,7 +3115,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
           'font:10px/1 monospace;color:#fff;opacity:.3;pointer-events:none';
         document.body.appendChild(el);
       }
-      el.textContent = 'TQ627';
+      el.textContent = txt || 'TQ629';
     } catch (e) {}
   }
   function median(a){
@@ -3247,7 +3376,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       var gp = gridPending;
       gridPending = [];
       /* 只在这批对象落地时信息卡是开着的才处理——商城/仓库/主界面都不满足 */
-      if (infoCardOn()){ try { pageGrid(gp); } catch (e) {} }
+      if (infoCardOn()){ try { fitPass(); } catch (e) {} }
     }
   }
 
@@ -3279,6 +3408,26 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
         if (!inst.__tqPending && pending.length < 200){ inst.__tqPending = true; pending.push(inst); }
       } else if (t.__tqIsCell){
         cellDirty = true;
+      }
+      /* 格子对齐的候选：所有新创建的图片精灵（数量文本/格子本身除外） */
+      if (t.name !== CELLTYPE && !(t.name && /数量|个数/.test(t.name)) &&
+          (inst.cur_frame !== undefined || inst.cur_animation) &&
+          fitIcons.indexOf(inst) < 0 && fitIcons.length < 600){
+        fitIcons.push(inst);
+        hookFit(inst);
+      }
+      /* 页码刷新（切页/开页）是页面内容重建的信号：在这一刻做一次整页对齐 */
+      if (t.name === '道具当前页码'){
+        hookFit(inst);
+        var origPage = inst.set_bbox_changed;
+        if (origPage && !inst.__tqPageHook){
+          inst.__tqPageHook = true;
+          inst.set_bbox_changed = function(){
+            var r = origPage.apply(this, arguments);
+            try { fitPass(); } catch (e) {}
+            return r;
+          };
+        }
       }
     } catch (e) {}
   });
