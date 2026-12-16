@@ -2862,6 +2862,10 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     if (!ts || ts.length < 500) return;
     marked = true;
     iconTypes = expand(ts, ICON, '__tqIsIcon');
+    /* 亚比信息面板「道具」页的图标不是「背包道具」族的成员，而是单独的
+       「亚比背包道具实例」（sprite、无动画、按道具换帧），之前没被收进来，
+       所以那一页的图标既没缩到格子里、也没居中。 */
+    iconTypes = iconTypes.concat(expand(ts, '亚比背包道具实例', '__tqIsIcon'));
     cellTypes = expand(ts, CELL, '__tqIsCell');
   }
 
