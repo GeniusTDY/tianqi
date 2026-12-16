@@ -2974,12 +2974,26 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
      精灵认定为格子图标，按它们的节距算出格子边长，逐个缩进去、中心不动。
      只在道具页可见时执行。 */
   var GRID = { t: 0 };
+  /* 一行被校正过就在屏幕右下角留一个很淡的版本水印：有它 = 补丁确实在跑，
+     没有 = autoRuntime.js 没被加载（补丁路径不对）。确认后可整段删掉。 */
+  function stamp(){
+    try {
+      var el = document.getElementById('tq-ver');
+      if (!el){
+        el = document.createElement('div');
+        el.id = 'tq-ver';
+        el.style.cssText = 'position:fixed;right:4px;bottom:4px;z-index:99998;' +
+          'font:10px/1 monospace;color:#fff;opacity:.3;pointer-events:none';
+        document.body.appendChild(el);
+      }
+      el.textContent = 'TQ625';
+    } catch (e) {}
+  }
   function median(a){
     a = a.slice().sort(function(p, q){ return p - q; });
     return a[Math.floor(a.length / 2)];
   }
   function pageGrid(){
-    if (!itemPageOpen()) return;
     var now = Date.now();
     if (now - GRID.t < 400) return;
     GRID.t = now;
@@ -3010,6 +3024,9 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       }
       if (!put) rows.push({ y: cy, it: [items[i]] });
     }
+    /* 不像以前那样先判断“是不是道具页”（类型名一换就整页失效），
+       这里只要求页面上确实有成排的图标；不足 6 个直接放弃。 */
+    if (items.length < 6) return;
     for (j = 0; j < rows.length; j++) applyRow(rows[j]);
   }
 
@@ -3021,10 +3038,14 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       var d = ((row.it[i].b.l + row.it[i].b.r) - (row.it[i - 1].b.l + row.it[i - 1].b.r)) / 2;
       if (d > 50 && d < 140) ds.push(d);
     }
-    if (ds.length < 2) return;
+    if (!ds.length) return;
+    var pitch = median(ds);
+    if (pitch < 40) return;
     var mn = Math.min.apply(null, ds), mx = Math.max.apply(null, ds);
-    if (mx - mn > 4) return;                    /* 必须等距，否则不是格子 */
-    var pitch = median(ds), side = pitch * 0.78;
+    /* 图标宽窄不一，游戏按各自基准摆放，中心距会有十几像素的浮动，
+       所以只要求“大致等距”（±35%），不能用严格等距去卡。 */
+    if (mx - mn > Math.max(8, pitch * 0.35)) return;
+    var side = Math.min(pitch * 0.78, 110);
     for (i = 0; i < row.it.length; i++){
       var it = row.it[i], o = it.o, w = it.b.w, h = it.b.h;
       var s = Math.min(1, side / w, side / h);
@@ -3041,6 +3062,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       if (typeof o.set_bbox_changed === 'function') o.set_bbox_changed();
       o.__tqBusy = false;
     }
+    stamp();
   }
 
   function rowSnap(o){
