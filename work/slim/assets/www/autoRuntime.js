@@ -2710,7 +2710,12 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   var warnOnce = window.__TQ_WARN__ || function(){};
   var TEXT = '装备属性';
   var COUNT = /(数量|个数)/;   /* 所有数量类文本统一强制单行 */
-  var CAP = { '亚比道具数量': 9999 };   /* 背包格子里的道具数量，显示上限 9999 */
+  /* 背包格子里的道具数量显示上限 9999：5 位数以上会压到相邻方格。
+     不同界面这类文本的类型名并不一样（物品数量 / 亚比道具数量 / 材料数量文本…），
+     所以统一按「类型名含 数量|个数」判定，货币类还要显示真实大数，排除掉。
+     只改画出来的字，背包里存的数量不变。 */
+  var CAP = 9999;
+  var CAP_SKIP = /(晶币|星币|金币|钻石|勋章|精魄|经验|战力|积分|点券|充值)/;
   var PANEL = '装备详细信息';
   var OFFSET = 35;     /* 悬停时文本相对底图的顶部偏移，事件里写死的 */
   var PAD = 4;
@@ -2769,12 +2774,12 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
      关掉它就不会换行。单行内容若比格子宽，再补一次宽度，避免被画布裁掉。
      显示上限只改画出来的字，背包里存的数量不变。 */
   function cap(t, lay){
-    var lim = CAP[t.type && t.type.name];
-    if (!lim) return false;
+    var tn = (t.type && t.type.name) || '';
+    if (!COUNT.test(tn) || CAP_SKIP.test(tn)) return false;
     var s = lay.text;
     if (typeof s !== 'string' || !/^[0-9]+$/.test(s)) return false;
-    if (parseInt(s, 10) <= lim) return false;
-    lay.text = String(lim);
+    if (s.length <= 4 || parseInt(s, 10) <= CAP) return false;
+    lay.text = String(CAP);
     return true;
   }
 
