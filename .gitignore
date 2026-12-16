@@ -1,0 +1,3 @@
+# 真实素材（约 1.1GB，来自最新版 APK，不进 git）
+# 恢复：unzip /run/shared/tianqi/TianQi-1.0.4.apk "assets/www/assets/*" -d /workspace/work/slim
+work/slim/assets/www/assets/

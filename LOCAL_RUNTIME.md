@@ -1,237 +1,206 @@
 # 天启 H5 本地运行时调试环境
 
-用于在无图形界面的服务器上加载《天启》H5 引擎（`app.js` + `data.json`），直接调用 Runtime API 构造对象、读写属性、截图，从而在不依赖真机的情况下验证坐标/尺寸/缩放逻辑。
+用于在无图形界面的服务器上加载《天启》H5 引擎（`app.js` + `data.json`），直接调用 Runtime API 构造对象、读写属性、裁剪精灵帧截图，从而在不依赖真机的情况下验证逻辑与画面。
 
-> 适用：排查「对象被引擎重置」「属性写入无效」「尺寸来源」这类问题。
-> 不适用：验证真实画面效果 — 见文末「已知限制」。
+> 适用：立绘/动画取值、坐标尺寸、属性被引擎重置、事件执行顺序、数据表内容。
+> 素材：自 2026-12 起已换成最新 APK 的完整素材（不再是占位图），可以看真实画面。
 
 ---
 
-## 一、前置条件
+## 一、当前基线（重要）
+
+| 项 | 值 |
+|---|---|
+| 引擎目录 | `/workspace/work/slim/assets/www` |
+| `app.js` | 2,609,294 字节（最新 APK 版，支持新数据的 `type 20` 参数分支） |
+| `index.html` | 64,831 字节（自带启动页覆盖层 + `cr_createRuntime` 包装） |
+| `autoRuntime.js` | 128,616 字节（APK 自带版，已内建 `__TQ_WARN__` / `__TQ_READY__` / 数字输入过滤 / 层数输入框预填） |
+| `data.json` | 20,359,305 字节，md5 `46dfb2f8c653a284c3221257217f5e40` |
+| 素材 | 1.1GB / 8,533 个文件（`work/slim/assets/www/assets`，**不进 git**） |
+| APK 备份 | `/run/shared/tianqi/TianQi-1.0.4.apk`（1,118,585,946 字节） |
+
+补丁基线为 **v3.11.618**：`data.json` 里改了两处（表达式 + 31~40 层进度表），`autoRuntime.js` 不含任何数据修正。
+
+### 素材不进 git，怎么恢复
+
+`.gitignore` 已排除 `work/slim/assets/www/assets/`。工作区被重置后：
+
+```bash
+mkdir -p /tmp/apk
+unzip -q -o /run/shared/tianqi/TianQi-1.0.4.apk 'assets/www/*' -d /tmp/apk
+rsync -a /tmp/apk/assets/www/assets/ /workspace/work/slim/assets/www/assets/
+```
+
+若 `/run/shared` 里的 APK 也没了，需重新下载（见文末「重新获取 APK」）。
+
+---
+
+## 二、前置条件
 
 | 项 | 说明 |
 |---|---|
-| 引擎文件 | 从 APK 解出的 `assets/www/`（含 `app.js`、`data.json`、`index.html`、`assets/`） |
-| Chrome | 可用 puppeteer 自带的 Chrome，例如 `/root/.cache/puppeteer/chrome/linux-<ver>/chrome-linux64/chrome` |
-| Playwright | 例如 `/root/.npm/_npx/<hash>/node_modules/playwright`，用绝对路径 `require` 更稳 |
-| Python | 仅用于起静态文件服务 |
+| 引擎文件 | `assets/www/`（`app.js`、`data.json`、`index.html`、`assets/`） |
+| Chrome | `/root/.cache/puppeteer/chrome/linux-155.0.8059.39/chrome-linux64/chrome` |
+| Playwright | `npm i playwright-core` 到 `/root/pw`，用绝对路径 `require('/root/pw/node_modules/playwright-core')` |
+| Python | 起静态文件服务（或直接用 Node 写 20 行静态服务） |
+
+### 系统库（缺了 Chrome 直接起不来）
+
+```bash
+apt-get update -qq
+apt-get install -y --no-install-recommends \
+  libatk1.0-0t64 libatk-bridge2.0-0t64 libatspi2.0-0t64 \
+  libgbm1 libxkbcommon0 libpango-1.0-0 libcairo2 \
+  libnss3 libnspr4 libasound2t64 libcups2 libxtst6 \
+  libxcomposite1 libxdamage1 libxrandr2 libxfixes3 libdrm2
+
+ldd /root/.cache/puppeteer/chrome/linux-*/chrome-linux64/chrome | grep 'not found'   # 应为空
+```
+
+> 本机是 Ubuntu 24.04，包名带 `t64` 后缀；只装不带后缀的会静默装不上，报 `libatk-1.0.so.0: cannot open shared object file`。
 
 ---
 
-## 二、步骤
+## 三、启动 runtime
 
-### 1. 准备引擎目录
-
-```bash
-mkdir -p /workspace/work/slim
-# 把 APK 里的 assets/www 解到这里
-unzip -o 天启.apk 'assets/www/*' -d /workspace/work/slim
-ls /workspace/work/slim/assets/www   # 应看到 app.js data.json index.html assets
-```
-
-### 2. 安装 Chrome 依赖的系统库
-
-先定位缺哪些库：
-
-```bash
-ldd /root/.cache/puppeteer/chrome/linux-*/chrome-linux64/chrome | grep "not found"
-```
-
-按缺失项安装（Debian/Ubuntu）：
-
-```bash
-apt-get install -y --no-install-recommends libnspr4 libnss3
-apt-get install -y --no-install-recommends \
-  libatk1.0-0 libatk-bridge2.0-0 libxcomposite1 libxdamage1 \
-  libatspi2.0-0 libxtst6 libgbm1 libxkbcommon0 \
-  libpango-1.0-0 libcairo2 libasound2t64
-```
-
-> `libgbm1`、`libnss3` 缺失时 Chrome 直接启动失败；`libatk-*`、`libatspi` 缺失时报 `error while loading shared libraries`。
-
-### 3. 启动静态文件服务
-
-```bash
-cd /workspace/work/slim/assets/www
-python3 -m http.server 8080
-```
-
-必须走 HTTP。引擎通过 XHR 读取 `data.json` 与图片，`file://` 会被同源策略拦截。
-
-### 4. 用 Playwright 启动 headless Chrome
-
-关键参数：
+必须走 HTTP（`file://` 会被同源策略拦住读 `data.json`）。
 
 ```js
-const { chromium } = require('/root/.npm/_npx/<hash>/node_modules/playwright');
+const http = require('http'), fs = require('fs'), path = require('path');
+const { chromium } = require('/root/pw/node_modules/playwright-core');
+const root = '/workspace/work/slim/assets/www';
+
+const mime = { '.html':'text/html', '.js':'application/javascript', '.json':'application/json',
+               '.webp':'image/webp', '.png':'image/png', '.css':'text/css', '.mp3':'audio/mpeg' };
+const server = http.createServer((req, res) => {
+  let p = decodeURIComponent(req.url.split('?')[0]);
+  if (p === '/') p = '/index.html';
+  fs.readFile(path.join(root, p), (e, d) => {
+    if (e) { res.writeHead(404); res.end('404'); return; }
+    res.writeHead(200, { 'Content-Type': mime[path.extname(p)] || 'application/octet-stream' });
+    res.end(d);
+  });
+});
+await new Promise(r => server.listen(8099, '127.0.0.1', r));
 
 const browser = await chromium.launch({
-  executablePath: '/root/.cache/puppeteer/chrome/linux-<ver>/chrome-linux64/chrome',
-  args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader']
+  executablePath: '/root/.cache/puppeteer/chrome/linux-155.0.8059.39/chrome-linux64/chrome',
+  args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  headless: true
 });
-const page = await browser.newPage({ viewport: { width: 1200, height: 700 } });
-```
+const page = await browser.newPage({ viewport: { width: 1334, height: 750 } });
 
-- `--no-sandbox`：容器内 root 运行必需；
-- `--use-gl=swiftshader` + `--enable-unsafe-swiftshader`：无 GPU 时用软件光栅化跑 WebGL，否则引擎初始化 WebGL 会失败；
-- viewport 用 1200×700，与项目设计分辨率一致。
+// 本地没有原生桥：先把 gameInfo 兜住，否则存档 SDK 初始化会抛 substring 错误
+await page.addInitScript(() => {
+  const GI = { projectId: '282013f1586a54815e858738011f6bf172663', playerId: '0',
+               appId: '122013006321', version: '1.0.0', deviceId: 'h5' };
+  let cur = GI;
+  window.xf = window.xf || {};
+  Object.defineProperty(window.xf, 'gameInfo', {
+    configurable: true,
+    get() { return cur; },
+    set(v) { if (v && v.projectId) cur = v; }   // 引擎会写回空对象，丢弃它
+  });
+});
 
-### 5. 按引擎的启动顺序引导 runtime
-
-```js
-await page.goto('http://127.0.0.1:8080/index.html', { waitUntil: 'load' });
-
+await page.goto('http://127.0.0.1:8099/index.html', { waitUntil: 'load', timeout: 60000 });
+await page.waitForTimeout(2500);
 await page.evaluate(() => {
-  window.xf.gameInfo = { projectId: 'tianqi001', playerId: 'p1' };
-  const rt = window.cr_createRuntime({ exportType: 'html5', isMiniGame: false });
-  window.xfruntime = rt;
-  rt.requestProjectData && rt.requestProjectData();   // 异步加载 data.json
+  window.cr_createRuntime({ projectDataUrl: window.cr_previewProjectDataUrl, exportType: 'preview' });
 });
-
-// 轮询等待布局真正加载完成（data.json 约 20MB，首次较慢）
 for (let i = 0; i < 40; i++) {
-  await page.waitForTimeout(5000);
-  const lay = await page.evaluate(
-    () => (window.xfruntime.running_layout && window.xfruntime.running_layout.name) || null
-  );
-  if (lay) break;
+  await page.waitForTimeout(2000);
+  if (await page.evaluate(() => !!(window.xfruntime && window.xfruntime.running_layout))) break;
 }
 ```
 
 要点：
 
-- 不注入 `xf.gameInfo` 会卡在登录/校验分支；
-- `cr_createRuntime` 是引擎暴露的入口，`exportType:'html5'`；
-- 布局未加载完时 `createInstance` 拿不到 layer，必须等 `running_layout` 出现。
+- `cr_createRuntime` 在新版 `index.html` 里被包了一层（等 `ready` 后再调原始实现），必须传 `{ projectDataUrl, exportType: 'preview' }`；
+- `xf.gameInfo` 必须注入，否则 `app.js` 在存档 SDK 初始化处报 `Cannot read properties of undefined (reading 'substring')`；用 getter/setter 兜住，防止被引擎写回空对象；
+- 启动后默认停在 `登录界面`，`data.json` 约 20MB，首次加载 10~30 秒。
 
-### 6. 构造对象并验证
+---
+
+## 四、验证立绘 / 动画取值（天启之塔为例）
+
+游戏给「天启之塔挑战图标」挑动画的逻辑，是读「天启之塔挑战进度」第 0 列第 N 行（N=`天启之塔层数指针`）的 BOSS 序号串，再查「BOSS信息数组」：
+
+| 分支 | 取值 | 备注 |
+|---|---|---|
+| 单 BOSS（串长 ≤ 3） | 第一个数 | `int(str(串))` |
+| 双 BOSS（串长 > 3） | 第二个数 | `int(tokenat(str(串),1,","))` |
+
+验证脚本（读表 → 取名字 → 裁精灵帧 → 存图）：
 
 ```js
-const r = await page.evaluate(() => {
+const shots = await page.evaluate(async () => {
   const rt = window.xfruntime;
-  const list = rt.types_by_index || [];
-  const type = list.find(t => t && t.name === '挑战之路面板');
-  const layout = rt.running_layout;
-  const layer = layout.layers[layout.layers.length - 1];
-  layer.visible = true;
-
-  const o = rt.createInstance(type, layer, 589, 357);   // 返回前即可读到 width/height
-  window.__o = o;
-  return { w: o.width, h: o.height, tex: !!o.curWebGLTexture, frame: o.curFrame && o.curFrame.width };
-});
-console.log('CREATE', r);
-
-await page.screenshot({ path: '/workspace/work/shot.png' });
-```
-
-常用验证手法：
-
-- **写后读**：改 `o.width/o.x`，等一帧，看是否被引擎改回（判断「引擎每帧重置」是否成立）；
-- **帧来源**：读 `type.all_frames[0].width/height` 与 `o.width` 对比，判断实例尺寸来自帧还是图片；
-- **纹理**：`window.xf.loadTextures(type)` 后检查 `frame.webGL_texture`、`texture_img.width`；
-- **NaN 防护**：故意写入 `undefined`，确认代码路径不会把 0/NaN 写进宽高。
-
----
-
-## 三、完整示例脚本
-
-`mod3.js`（节选，可直接运行）：
-
-```js
-const { chromium } = require('/root/.npm/_npx/<hash>/node_modules/playwright');
-
-(async () => {
-  const b = await chromium.launch({
-    executablePath: '/root/.cache/puppeteer/chrome/linux-<ver>/chrome-linux64/chrome',
-    args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader']
-  });
-  const p = await b.newPage({ viewport: { width: 1200, height: 700 } });
-  p.on('pageerror', e => console.log('ERR:', (e.stack || e.message).slice(0, 160)));
-
-  await p.goto('http://127.0.0.1:8080/index.html', { waitUntil: 'load', timeout: 60000 });
-  await p.waitForTimeout(1500);
-
-  await p.evaluate(() => {
-    window.xf.gameInfo = { projectId: 'tianqi001', playerId: 'p1' };
-    window.xfruntime = window.cr_createRuntime({ exportType: 'html5', isMiniGame: false });
-    window.xfruntime.requestProjectData && window.xfruntime.requestProjectData();
-  });
-
-  for (let i = 0; i < 40; i++) {
-    await p.waitForTimeout(5000);
-    const lay = await p.evaluate(
-      () => (window.xfruntime.running_layout && window.xfruntime.running_layout.name) || null
-    );
-    if (lay) break;
+  const T = n => (rt.types_by_index || []).find(t => t && t.name === n);
+  const tbl = T('天启之塔挑战进度'), nm = T('BOSS信息数组'), icon = T('天启之塔挑战图标');
+  const out = [];
+  for (const f of [30, 31, 35, 40]) {
+    const cell = String(tbl.instances[0].arr[0][f][0]);
+    const id = cell.indexOf(',') >= 0 ? parseInt(cell.split(',')[1], 10) : parseInt(cell, 10);
+    const name = String(nm.instances[0].arr[0][id][0]);
+    const a = (icon.animations || []).find(x => x.name === name);
+    if (!a) { out.push({ floor: f, cell, id, name, err: 'no anim' }); continue; }
+    const fr = a.frames[0];
+    const img = new Image();
+    await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = fr.texture_file; });
+    const cv = document.createElement('canvas');
+    cv.width = fr.width; cv.height = fr.height;
+    cv.getContext('2d').drawImage(img, fr.offx, fr.offy, fr.width, fr.height, 0, 0, fr.width, fr.height);
+    out.push({ floor: f, cell, id, name, w: fr.width, h: fr.height, data: cv.toDataURL('image/png') });
   }
-
-  const info = await p.evaluate(() => {
-    const rt = window.xfruntime;
-    const t = (rt.types_by_index || []).find(x => x && x.name === '挑战之路面板');
-    if (!t) return 'type missing';
-    try { window.xf.loadTextures(t); } catch (e) { return 'loadTextures err ' + e.message; }
-    const f = (t.all_frames || [])[0];
-    return {
-      loaded: !!t.has_loaded_textures, tex: !!(f && f.webGL_texture),
-      fw: f && f.width, fh: f && f.height,
-      img: f && f.texture_img && { w: f.texture_img.width, h: f.texture_img.height }
-    };
-  });
-  console.log('LOAD', JSON.stringify(info));
-
-  const created = await p.evaluate(() => {
-    const rt = window.xfruntime;
-    const t = (rt.types_by_index || []).find(x => x && x.name === '挑战之路面板');
-    const lay = rt.running_layout;
-    const L = lay.layers[lay.layers.length - 1];
-    L.visible = true;
-    const o = rt.createInstance(t, L, 589, 357);
-    window.__o = o;
-    return { w: o.width, h: o.height, tex: !!o.curWebGLTexture };
-  });
-  console.log('CREATE', JSON.stringify(created));
-
-  await p.waitForTimeout(1200);
-  await p.screenshot({ path: '/workspace/work/shot_full.png' });
-
-  const scaled = await p.evaluate(() => {
-    const o = window.__o; o.width = 1180; o.height = 598; o.bbox_changed = true;
-    return { w: o.width, h: o.height };
-  });
-  console.log('SCALED', JSON.stringify(scaled));
-
-  await b.close();
-})();
+  return out;
+});
 ```
 
-运行：
+当前数据下的结果：
 
-```bash
-node mod3.js
-```
+| 层 | 表内序号 | BOSS |
+|---|---|---|
+| 30 | `87,88` | 圣辉狼王 |
+| 31 | `119` | 龙·斗罗明王 |
+| 35 | `123,124` | 圣帝奥天 |
+| 40 | `129,130` | 傲月武神 |
+
+**素材结构**：立绘不是一图一角色，而是精灵表 `assets/images/2649369830.webp`（375KB），每个动画帧记录 `texture_file` + `offx/offy/width/height`，必须按区域裁切才能看到正确的那张。直接读 `animations[0]` 只会拿到第一个角色（圣光修罗）。
 
 ---
 
-## 四、已知限制
+## 五、已知限制与已确认的“正常报错”
 
-本地这份 `slim` 目录里的图片**全是 1×1 占位图**（`texture_img` 为 1×1、`webGL_texture` 为空），原因是解包时没有带完整素材。
-
-因此：
-
-- ✅ 可以验证：实例初始尺寸、属性写入是否生效、是否被引擎重置、帧尺寸与图片尺寸的关系、NaN/0 拦截、事件执行顺序；
-- ❌ 不能验证：真实画面是否显示、纹理是否正确、视觉对齐。
-
-需要看真实渲染时，改为**设备端诊断**：在补丁里注入一段代码，把关键对象的 `name / x / y / width / height / 当前动画` 渲染成屏幕左上角的一行文字，让用户截图回传。已验证有效（挑战之路面板尺寸、兑换窗口 993×564、8 个商品图标的真实锚点都是这样拿到的）。
-
----
-
-## 五、常见问题
-
-| 现象 | 原因 / 处理 |
+| 现象 | 结论 |
 |---|---|
-| Chrome 启动即退出 | 缺 `libnss3`、`libgbm1` 等，用 `ldd` 查 `not found` 补齐 |
-| 页面白屏、控制台报 WebGL 错误 | 缺少 `--use-gl=swiftshader --enable-unsafe-swiftshader` |
-| `data.json` 读取失败 | 用了 `file://`，改用 `python3 -m http.server` |
-| `running_layout` 一直为 null | `data.json` 未加载完（约 20MB），延长轮询；或未调用 `requestProjectData()` |
-| `createInstance` 报 layer 为空 | 同上，布局未就绪 |
-| 截图全黑/透明 | 图片为 1×1 占位图，属预期，不代表代码有问题 |
+| `Unknown parameter type: 20` | 新版数据里有 24 处参数用了 `type 20`（对象 478、动作 78 的一条批量赋值）。引擎新旧版本都会报，**原版 APK 同样报**，不影响加载，属数据/引擎不一致，不要试图改数据去“修”它 |
+| `Cannot read properties of undefined (reading 'substring')` | 没注入 `xf.gameInfo`，见第三节 |
+| `running_layout` 一直为 null | `data.json` 未加载完，延长轮询；或没传 `projectDataUrl` |
+| `createInstance` 报 `... .length of undefined` | 新版 `autoRuntime.js` 叠了多层 `createInstance` 包装，本地手动调可能踩到；验证画面建议直接裁精灵帧（第四节），不必真的创建实例 |
+| `rt.changelayout(天启之塔)` 后没有图标实例 | headless 下布局内的创建事件不一定会跑，属环境行为；真机正常。要验证取值，直接读表 + 裁帧 |
+
+---
+
+## 六、重新获取 APK
+
+QQ 文件分享页的下载直链是**一次性 rkey**，必须用浏览器会话现场取：
+
+1. Playwright 打开 `https://qfile.qq.com/q/<分享id>`，等 5 秒；
+2. 点「下载全部」，监听 `download` 事件拿到 URL，同时抓 `BatchDownload` 接口响应里的 `download_rsp[0].url`；
+3. 立刻用 `curl -L -C -` 下载，带上浏览器的 `User-Agent` 和完整 `Cookie`（rkey 与 UA/Cookie/IP 绑定），加 `--speed-limit 1024 --speed-time 60` 防卡死，断了就 `-C -` 续传；
+4. 下载完核对大小，再 `unzip -q -o ... 'assets/www/*'`。
+
+脚本样例在 `/root/pw/dl.js`（会话重装后需重建）。
+
+---
+
+## 七、data.json 里已做的两处修改（v3.11.618）
+
+1. **立绘取数表达式**（2 组共 4 处，`sid` 落在塔地图与塔战斗事件里）
+   - `int(mid(str(挑战进度[0,层数指针]),0,2))` → `int(str(挑战进度[0,层数指针]))`
+   - `int(mid(str(挑战进度[0,层数指针]),3,2))` → `int(tokenat(str(挑战进度[0,层数指针]),1,","))`
+   原写法固定截两位：1~30 层是两位数所以对，31~40 层是三位数，`"119"` → `"11"` → 查到第 11 行（噬月武神）。
+2. **「天启之塔挑战进度」补到 41 行**（表头 + 1~40 层），31~40 行 BOSS 序号为 `119 / 120 / 121 / 122 / 123,124 / 125 / 126 / 127 / 128 / 129,130`，通过/领奖列为「未通过 / 未领取」。
+
+改数据脚本思路：先 `JSON.parse` 全量，在解析树里按结构定位节点，取 `JSON.stringify(节点)` 作为原文锚点做定点文本替换（不要整体重新序列化 20MB，会改变浮点与格式），替换后再 `JSON.parse` 校验一遍。
