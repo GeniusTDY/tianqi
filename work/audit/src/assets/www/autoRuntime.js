@@ -2986,7 +2986,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
           'font:10px/1 monospace;color:#fff;opacity:.3;pointer-events:none';
         document.body.appendChild(el);
       }
-      el.textContent = 'TQ625';
+      el.textContent = 'TQ626';
     } catch (e) {}
   }
   function median(a){
@@ -2998,10 +2998,25 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     if (now - GRID.t < 400) return;
     GRID.t = now;
     var rt = R(), ts = rt.types_by_index || [], i, j;
+    /* 只认“每个图标下方挂着数量文本”的格子：道具页每格都有数量，
+       商城是「价格」、仓库是头像、主界面是按钮，都没有数量文本，
+       所以不会像无条件扫描那样把别的页面一起缩放。 */
+    var qty = [];
+    for (i = 0; i < ts.length; i++){
+      var qt = ts[i];
+      if (!qt || !qt.instances || !/数量|个数/.test(qt.name)) continue;
+      for (j = 0; j < qt.instances.length; j++){
+        var qo = qt.instances[j];
+        if (!qo || qo.isDestroyed || qo.visible === false || qo.visible === 0) continue;
+        qty.push(qo);
+      }
+    }
+    if (!qty.length) return;
     var items = [], rows = [];
     for (i = 0; i < ts.length; i++){
       var t = ts[i];
       if (!t || !t.instances) continue;
+      if (/数量|个数/.test(t.name)) continue;
       for (j = 0; j < t.instances.length; j++){
         var o = t.instances[j];
         if (!o || o.isDestroyed || o.visible === false || o.visible === 0) continue;
@@ -3010,6 +3025,12 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
         var b = box(o), w = b.w, h = b.h;
         if (w < 22 || w > 160 || h < 22 || h > 160) continue;
         if (Math.abs(w - h) > 70) continue;
+        var mx0 = (b.l + b.r) / 2, hit = false;
+        for (var k = 0; k < qty.length; k++){
+          var q = qty[k];
+          if (Math.abs(q.x - mx0) < 70 && q.y > b.t - 6 && q.y < b.b + 40){ hit = true; break; }
+        }
+        if (!hit) continue;
         items.push({ o: o, b: b });
       }
     }
