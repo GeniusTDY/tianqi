@@ -2944,6 +2944,78 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     return out;
   }
 
+  /* 亚比信息「道具」页的格子是画在面板底图里的——数据里根本没有格子对象
+     （本地引擎实测 cells=0），所以「找格子再对齐」这条路在这页永远不成立。
+     这里改用图标自身的网格反推：同一页图标是等距摆的，按行聚类后
+     取相邻间距的中位数当格子节距，格子边长取节距的 0.78，
+     再把每个图标缩到格子内、包围盒中心压到网格点上。 */
+  var RG = { t: 0, ok: false };
+  function itemPageOpen(){
+    var now = Date.now();
+    if (now - RG.t < 500) return RG.ok;
+    RG.t = now; RG.ok = false;
+    var rt = R();
+    var ts = rt && rt.types_by_index;
+    if (!ts) return false;
+    for (var i = 0; i < ts.length; i++){
+      var t = ts[i];
+      if (!t || t.name !== '道具当前页码' || !t.instances) continue;
+      for (var j = 0; j < t.instances.length; j++){
+        var o = t.instances[j];
+        if (o && !o.isDestroyed && o.visible !== false && o.visible !== 0){ RG.ok = true; return true; }
+      }
+    }
+    return false;
+  }
+
+  function rowSnap(o){
+    if (!itemPageOpen()) return;
+    var list = visList(iconTypes), rows = [], i, j;
+    for (i = 0; i < list.length; i++){
+      var b = box(list[i]);
+      if (b.w < 22 || b.w > 140 || b.h < 22 || b.h > 140) continue;
+      var cy = (b.t + b.b) / 2, put = false;
+      for (j = 0; j < rows.length; j++){
+        if (Math.abs(rows[j].y - cy) < 50){ rows[j].it.push({ o: list[i], b: b }); put = true; break; }
+      }
+      if (!put) rows.push({ y: cy, it: [{ o: list[i], b: b }] });
+    }
+    for (j = 0; j < rows.length; j++){
+      var row = rows[j];
+      if (row.it.length < 2) continue;
+      row.it.sort(function(p, q){
+        return ((p.b.l + p.b.r) / 2) - ((q.b.l + q.b.r) / 2);
+      });
+      /* 节距 = 相邻中心距的中位数 */
+      var ds = [];
+      for (i = 1; i < row.it.length; i++){
+        var d = ((row.it[i].b.l + row.it[i].b.r) / 2) - ((row.it[i - 1].b.l + row.it[i - 1].b.r) / 2);
+        if (d > 40 && d < 220) ds.push(d);
+      }
+      if (!ds.length) continue;
+      ds.sort(function(p, q){ return p - q; });
+      var pitch = ds[Math.floor(ds.length / 2)];
+      var side = pitch * 0.78;
+      var ys = row.it.map(function(p){ return (p.b.t + p.b.b) / 2; }).sort(function(p, q){ return p - q; });
+      var rowY = ys[Math.floor(ys.length / 2)];
+      var x0 = (row.it[0].b.l + row.it[0].b.r) / 2;
+      for (i = 0; i < row.it.length; i++){
+        var it = row.it[i], w = it.b.w, h = it.b.h;
+        var s = Math.min(1, side / w, side / h);
+        var nw = w * s, nh = h * s;
+        var hx = (typeof it.o.hotspotX === 'number') ? it.o.hotspotX : 0.5;
+        var hy = (typeof it.o.hotspotY === 'number') ? it.o.hotspotY : 0.5;
+        it.o.__tqBusy = true;
+        it.o.width = nw;
+        it.o.height = nh;
+        it.o.x = x0 + i * pitch + (hx - 0.5) * nw;
+        it.o.y = rowY + (hy - 0.5) * nh;
+        if (typeof it.o.set_bbox_changed === 'function') it.o.set_bbox_changed();
+        it.o.__tqBusy = false;
+      }
+    }
+  }
+
   function snap(o){
     try {
       var rt = R();
@@ -2951,7 +3023,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       if (o.__tqBusy) return;
       if (!layerOn(o)) return;
       var cells = cellsFor(o);
-      if (!cells.length) return;
+      if (!cells.length){ rowSnap(o); return; }
 
       var ib = box(o), icx = (ib.l + ib.r) / 2, icy = (ib.t + ib.b) / 2;
       var best = null, bestD = Infinity;
