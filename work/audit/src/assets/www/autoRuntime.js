@@ -337,6 +337,101 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   });
 })();
 
+/* 天启之塔地图上的 BOSS 立绘纠正。
+   游戏给立绘选中动画时，是拿 BOSS 序号字符串「前两位」去当动画序号：
+   1～30 层的序号都是两位数（20、21…88），所以一直没问题；
+   31～40 层是三位数（119、120…130），"119" 会被截成 "11"，
+   立绘就变成了 11 号那家（噬月武神）。战斗那边是按逗号完整取序号，所以对。
+   这里不改游戏逻辑，只在每帧核一下立绘当前动画，和“这一层该有的 BOSS”不一致
+   就换回来（动画名在立绘对象里都存在，同名直接切）。没有立绘/不在塔布局时不做任何事。 */
+(function(){
+  if (window.__TQ_TOWERART__) return;
+  window.__TQ_TOWERART__ = true;
+
+  var ICON = '天启之塔挑战图标';
+  var TBL = '天启之塔挑战进度';
+  var NAMES = 'BOSS信息数组';
+  var PTR = '天启之塔层数指针';
+  var C = { rt: null, icon: null, tbl: null, nm: null };
+
+  function cache(rt){
+    if (C.rt === rt) return true;
+    C.rt = rt; C.icon = null; C.tbl = null; C.nm = null;
+    var list = rt.types_by_index || [];
+    for (var i = 0; i < list.length; i++){
+      var t = list[i];
+      if (!t) continue;
+      if (t.name === ICON) C.icon = t;
+      else if (t.name === TBL) C.tbl = t;
+      else if (t.name === NAMES) C.nm = t;
+    }
+    return !!(C.icon && C.tbl && C.nm);
+  }
+  function first(t){
+    var a = t && t.instances;
+    if (!a) return null;
+    for (var i = 0; i < a.length; i++) if (a[i] && !a[i].isDestroyed) return a[i];
+    return null;
+  }
+  function cell(o, x, y){
+    try {
+      var col = o.arr && o.arr[x];
+      if (!col || !col[y]) return '';
+      var v = col[y][0];
+      return (v === null || v === undefined) ? '' : String(v);
+    } catch (e) { return ''; }
+  }
+
+  function wanted(rt){
+    var tbl = first(C.tbl), nm = first(C.nm);
+    var v = rt.varsByName && rt.varsByName[PTR];
+    if (!tbl || !nm || !v) return '';
+    var n = parseInt(String(v.data), 10);
+    if (isNaN(n) || n < 0) return '';
+    var id = cell(tbl, 0, n).split(',')[0].replace(/[^0-9]/g, '');
+    if (!id) return '';
+    return cell(nm, 0, parseInt(id, 10));
+  }
+
+  function fix(){
+    try {
+      var rt = window.xfruntime;
+      if (!rt || !cache(rt)) return;
+      var L = rt.running_layout;
+      if (!L || L.name !== '天启之塔') return;
+      var icon = first(C.icon);
+      if (!icon) return;
+      var want = wanted(rt);
+      if (!want) return;
+      var cur = icon.cur_animation && icon.cur_animation.name;
+      if (cur === want) return;
+      var a = icon.getAnimationByName && icon.getAnimationByName(want);
+      if (!a) return;
+      icon.cur_animation = a;
+      if (typeof icon.cur_frame === 'number') icon.cur_frame = 0;
+      try { if (icon.set_bbox_changed) icon.set_bbox_changed(); } catch (e) {}
+    } catch (e) {}
+  }
+
+  function wrap(){
+    var rt = window.xfruntime;
+    if (!rt || rt.__tqTowerArt) return true;
+    if (typeof rt.tick !== 'function') return false;
+    var orig = rt.tick;
+    rt.tick = function(){
+      var r = orig.apply(this, arguments);
+      try { fix(); } catch (e) {}
+      return r;
+    };
+    rt.__tqTowerArt = true;
+    return true;
+  }
+
+  window.__TQ_TOWERART_FIX__ = fix;
+  window.__TQ_READY__(wrap);
+  /* 立绘刚创建时游戏还没设动画，创建那一刻先不管，交给每帧核查 */
+})();
+
 /* 天启之塔：点击「发光门洞」直接打开选择层数（不必先走到门口）。
    命中判定沿用引擎的图层命中测试（layer.getFirstTouch），门的多边形已精确为门洞区域。
    命中后阻止事件继续传递（不再触发寻路），并直接调用事件函数「功能界面创建」。 */
