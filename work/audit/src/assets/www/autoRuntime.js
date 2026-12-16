@@ -2,84 +2,6 @@
     /* 等运行时就绪由下面的 __TQ_READY__ 统一负责（监听赋值，不轮询） */
 })();
 
-/* 天启之塔地图立绘：在数据加载阶段就把游戏自己的取值逻辑改对。
-   原逻辑给「天启之塔挑战图标」挑动画时，是把 BOSS 序号字符串用 mid(串,0,2)
-   截前两位——1～30 层序号是两位数（20、21…88），截两位刚好是完整序号；
-   31～40 层是三位数，119 被截成 11，立绘就成了 11 号的噬月武神。第二个 BOSS
-   用 mid(串,3,2)，三位数同样会截错。
-   这里不做事后纠正，而是在 data.json 下载完成、还没交给引擎解析之前，把这两处
-   表达式换掉（补丁仍然只有一个 js，不用随包带 19MB 数据）：
-     第一个 BOSS：mid(int(str(序号串)),0,2) → int(str(序号串))      （parseInt 遇到逗号自动停在第一个数）
-     第二个 BOSS：mid(...,3,2)             → mid(...,3,3)          （"77,78"→"78"，"123,124"→"124"）
-   这样动画名从一开始就是对的。数据版本对不上（字符串没命中）就什么都不做，
-   后面还有一段每帧核对的兜底。 */
-(function(){
-  if (window.__TQ_DATA_PATCH__ || !window.XMLHttpRequest) return;
-  window.__TQ_DATA_PATCH__ = true;
-
-  var HEAD = '[[20,1813,42,false,null,[[0,0],[23,"天启之塔层数指针"]]]]';
-  var MID1 = '[19,113,[[19,132,[[19,48,' + HEAD + ']]]],[0,0],[0,2]]';
-  var NEW1 = '[19,132,[[19,48,' + HEAD + ']]]';
-  var MID2 = '[19,113,[[19,132,[[19,48,' + HEAD + ']]]],[0,3],[0,2]]';
-  var NEW2 = '[19,113,[[19,132,[[19,48,' + HEAD + ']]]],[0,3],[0,3]]';
-
-  function patch(t){
-    if (!t || t.indexOf(MID1) < 0 && t.indexOf(MID2) < 0) return t;
-    var a = 0, b = 0;
-    if (t.indexOf(MID1) >= 0) { a = t.split(MID1).length - 1; t = t.split(MID1).join(NEW1); }
-    if (t.indexOf(MID2) >= 0) { b = t.split(MID2).length - 1; t = t.split(MID2).join(NEW2); }
-    window.__TQ_DATA_PATCHED__ = a + '/' + b;
-    return t;
-  }
-
-  var desc = Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, 'responseText');
-  var rdesc = Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, 'response');
-  if (desc && desc.get) {
-    var open = XMLHttpRequest.prototype.open;
-    XMLHttpRequest.prototype.open = function(m, u){
-      try {
-        if (/data\.json(\?|#|$)/i.test(String(u || ''))) {
-          var self = this;
-          if (rdesc && rdesc.get) {
-            Object.defineProperty(self, 'response', {
-              configurable: true,
-              get: function(){
-                var v = rdesc.get.call(self);
-                if (typeof v !== 'string') return v;        /* arraybuffer 之类的不动 */
-                if (!self.__tqData) self.__tqData = patch(v);
-                return self.__tqData;
-              }
-            });
-          }
-          Object.defineProperty(self, 'responseText', {
-            configurable: true,
-            get: function(){
-              if (!self.__tqData) self.__tqData = patch(desc.get.call(self));
-              return self.__tqData;
-            }
-          });
-        }
-      } catch (e) {}
-      return open.apply(this, arguments);
-    };
-  }
-
-  /* 引擎的加载器也可能走 fetch */
-  if (typeof window.fetch === 'function') {
-    var of = window.fetch;
-    window.fetch = function(input, init){
-      var url = typeof input === 'string' ? input : ((input && input.url) || '');
-      var p = of.apply(this, arguments);
-      if (!/data\.json(\?|#|$)/i.test(url)) return p;
-      return p.then(function(res){
-        return res.text().then(function(t){
-          return new Response(patch(t), { status: res.status, statusText: res.statusText, headers: res.headers });
-        });
-      });
-    };
-  }
-})();
-
 /* 统一的失败日志：以前的空 catch 会让“功能静默消失”完全查不到原因。
    每个 tag 只打一次，避免每帧刷屏。 */
 window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
@@ -161,6 +83,79 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     }
     waiting.push(fn);
   };
+})();
+
+/* 天启之塔地图立绘：改游戏自己的取数表达式，而不是事后纠正画面。
+   塔地图给「天启之塔挑战图标」挑动画时，读的是「天启之塔挑战进度」第 0 列
+   第 N 行（N = 天启之塔层数指针）的 BOSS 序号串，并且用 mid(串,0,2) 截前两位：
+   1～30 层的序号都是两位数（20、21…88），截两位正好是完整序号，所以一直没问题；
+   31～40 层是三位数（119…130），"119" 被截成 "11"，立绘就成了 11 号的噬月武神。
+   第二个 BOSS 用 mid(串,3,2)，同样按“第一个序号固定两位”写死，三位数必错。
+   这里在引擎 loadProject 之前，把项目数据里的这两条表达式换成与位数无关的写法：
+     第一个 BOSS：int(mid(str(序号串),0,2)) → int(str(序号串))
+                  （parseInt 遇到逗号自动停在第一个数，"119"→119，"123,124"→123）
+     第二个 BOSS：int(mid(str(序号串),3,2)) → int(tokenat(str(序号串),1,","))
+                  （按逗号取第二个数，"77,78"→78，"123,124"→124）
+   表达式只改一次，之后事件树就是按正确的表达式编译执行：动画名从一开始就对，
+   既没有每帧核对，也没有对画面的事后纠正。数据版本对不上时只告警一次。 */
+(function(){
+  var TOKENAT = 184;        /* refTable 下标 184 = 系统表达式 tokenat */
+  var stats = { first: 0, second: 0 };
+
+  /* BOSS 序号串：str(「天启之塔挑战进度」[0, 天启之塔层数指针]) */
+  function isCell(n){
+    if (!n || n[0] !== 19 || n[1] !== 48 || !Array.isArray(n[2])) return false;
+    var s = JSON.stringify(n);
+    return s.indexOf('[20,1813,42,') >= 0 && s.indexOf('"天启之塔层数指针"') >= 0;
+  }
+
+  /* mid 的起始位置：0 = 第一个 BOSS，3 = 第二个 BOSS，其它不动 */
+  function midStart(n){
+    if (!n || n[0] !== 19 || n[1] !== 132 || !Array.isArray(n[2]) || n[2].length !== 3) return -1;
+    var cell = n[2][0], from = n[2][1], count = n[2][2];
+    if (!isCell(cell)) return -1;
+    if (!from || from[0] !== 0 || (from[1] !== 0 && from[1] !== 3)) return -1;
+    if (!count || count[0] !== 0 || count[1] !== 2) return -1;
+    return from[1];
+  }
+
+  function repair(project){
+    walk(project);
+    window.__TQ_TOWERMID__ = stats.first + '/' + stats.second;
+    if (!stats.first && !stats.second) window.__TQ_WARN__('tower-mid', '未找到天启之塔立绘表达式');
+  }
+
+  function walk(node){
+    if (!node || typeof node !== 'object') return;
+    var i, c;
+    if (Object.prototype.toString.call(node) !== '[object Array]') {
+      for (i in node) if (Object.prototype.hasOwnProperty.call(node, i)) walk(node[i]);
+      return;
+    }
+    for (i = 0; i < node.length; i++){
+      c = node[i];
+      if (!c || typeof c !== 'object') continue;
+      /* int( mid(序号串, 起始, 2) )：只改 int 的唯一参数，其它位置的 mid 不碰 */
+      if (c[0] === 19 && c[1] === 113 && Array.isArray(c[2]) && c[2].length === 1){
+        var start = midStart(c[2][0]);
+        if (start === 0){ c[2][0] = c[2][0][2][0]; stats.first++; continue; }
+        if (start === 3){ c[2][0] = [19, TOKENAT, [c[2][0][2][0], [0, 1], [2, ',']]]; stats.second++; continue; }
+      }
+      walk(c);
+    }
+  }
+
+  window.__TQ_READY__(function(rt){
+    if (rt.__tqTowerMid) return true;
+    if (typeof rt.loadProject !== 'function') return false;
+    var orig = rt.loadProject;
+    rt.loadProject = function(data){
+      try { repair(data); } catch (e) { window.__TQ_WARN__('tower-mid', e); }
+      return orig.apply(this, arguments);
+    };
+    rt.__tqTowerMid = true;
+    return true;
+  });
 })();
 
 /* 数字输入框只接收数字。
@@ -413,101 +408,6 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       if (inst && inst.type && inst.type.name === '天启之塔层数输入框') sync();
     } catch (e) {}
   });
-})();
-
-/* 天启之塔地图上的 BOSS 立绘纠正。
-   游戏给立绘选中动画时，是拿 BOSS 序号字符串「前两位」去当动画序号：
-   1～30 层的序号都是两位数（20、21…88），所以一直没问题；
-   31～40 层是三位数（119、120…130），"119" 会被截成 "11"，
-   立绘就变成了 11 号那家（噬月武神）。战斗那边是按逗号完整取序号，所以对。
-   这里不改游戏逻辑，只在每帧核一下立绘当前动画，和“这一层该有的 BOSS”不一致
-   就换回来（动画名在立绘对象里都存在，同名直接切）。没有立绘/不在塔布局时不做任何事。 */
-(function(){
-  if (window.__TQ_TOWERART__) return;
-  window.__TQ_TOWERART__ = true;
-
-  var ICON = '天启之塔挑战图标';
-  var TBL = '天启之塔挑战进度';
-  var NAMES = 'BOSS信息数组';
-  var PTR = '天启之塔层数指针';
-  var C = { rt: null, icon: null, tbl: null, nm: null };
-
-  function cache(rt){
-    if (C.rt === rt) return true;
-    C.rt = rt; C.icon = null; C.tbl = null; C.nm = null;
-    var list = rt.types_by_index || [];
-    for (var i = 0; i < list.length; i++){
-      var t = list[i];
-      if (!t) continue;
-      if (t.name === ICON) C.icon = t;
-      else if (t.name === TBL) C.tbl = t;
-      else if (t.name === NAMES) C.nm = t;
-    }
-    return !!(C.icon && C.tbl && C.nm);
-  }
-  function first(t){
-    var a = t && t.instances;
-    if (!a) return null;
-    for (var i = 0; i < a.length; i++) if (a[i] && !a[i].isDestroyed) return a[i];
-    return null;
-  }
-  function cell(o, x, y){
-    try {
-      var col = o.arr && o.arr[x];
-      if (!col || !col[y]) return '';
-      var v = col[y][0];
-      return (v === null || v === undefined) ? '' : String(v);
-    } catch (e) { return ''; }
-  }
-
-  function wanted(rt){
-    var tbl = first(C.tbl), nm = first(C.nm);
-    var v = rt.varsByName && rt.varsByName[PTR];
-    if (!tbl || !nm || !v) return '';
-    var n = parseInt(String(v.data), 10);
-    if (isNaN(n) || n < 0) return '';
-    var id = cell(tbl, 0, n).split(',')[0].replace(/[^0-9]/g, '');
-    if (!id) return '';
-    return cell(nm, 0, parseInt(id, 10));
-  }
-
-  function fix(){
-    try {
-      var rt = window.xfruntime;
-      if (!rt || !cache(rt)) return;
-      var L = rt.running_layout;
-      if (!L || L.name !== '天启之塔') return;
-      var icon = first(C.icon);
-      if (!icon) return;
-      var want = wanted(rt);
-      if (!want) return;
-      var cur = icon.cur_animation && icon.cur_animation.name;
-      if (cur === want) return;
-      var a = icon.getAnimationByName && icon.getAnimationByName(want);
-      if (!a) return;
-      icon.cur_animation = a;
-      if (typeof icon.cur_frame === 'number') icon.cur_frame = 0;
-      try { if (icon.set_bbox_changed) icon.set_bbox_changed(); } catch (e) {}
-    } catch (e) {}
-  }
-
-  function wrap(){
-    var rt = window.xfruntime;
-    if (!rt || rt.__tqTowerArt) return true;
-    if (typeof rt.tick !== 'function') return false;
-    var orig = rt.tick;
-    rt.tick = function(){
-      var r = orig.apply(this, arguments);
-      try { fix(); } catch (e) {}
-      return r;
-    };
-    rt.__tqTowerArt = true;
-    return true;
-  }
-
-  window.__TQ_TOWERART_FIX__ = fix;
-  window.__TQ_READY__(wrap);
-  /* 立绘刚创建时游戏还没设动画，创建那一刻先不管，交给每帧核查 */
 })();
 
 /* 天启之塔：点击「发光门洞」直接打开选择层数（不必先走到门口）。
