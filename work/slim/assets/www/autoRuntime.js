@@ -2934,7 +2934,10 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
         if (!c || c.isDestroyed) continue;
         if (c.visible === false || c.visible === 0) continue;
         if (!layerOn(c)) continue;
-        if (o.layer && c.layer !== o.layer) continue;
+        /* 以前要求图标与格子必须在同一图层。但亚比信息「道具」页的格子放在
+           面板自己的图层里，图标却挂在「功能界面放置」层，同层比对必然为空，
+           于是那一页从来没被对齐过。这里不再限制图层，只保留“可见”，
+           具体选哪块由 snap() 按中心距离取最近。 */
         out.push(c);
       }
     }
@@ -3065,3 +3068,71 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   window.__TQ_READY__(install);
 })();
 
+
+/* ---------- 临时诊断：亚比信息「道具」页的图标与格子实况 ----------
+   打开道具页时在右上角显示：格子数量 + 该页可见道具图的类型名/尺寸/坐标/热点。
+   用来确认图标到底属于哪个类型、有没有可用的格子对象。定位后删除。 */
+(function(){
+  if (window.__TQ_ICONDIAG__) return;
+  window.__TQ_ICONDIAG__ = true;
+
+  function R(){ return window.xfruntime; }
+
+  function pageOpen(rt){
+    var ts = rt.types_by_index || [];
+    for (var i = 0; i < ts.length; i++){
+      var t = ts[i];
+      if (!t || t.name !== '道具当前页码' || !t.instances) continue;
+      for (var j = 0; j < t.instances.length; j++){
+        var o = t.instances[j];
+        if (o && !o.isDestroyed && o.visible !== false && o.visible !== 0) return true;
+      }
+    }
+    return false;
+  }
+
+  function dump(rt){
+    var ts = rt.types_by_index || [], lines = [], cells = 0, icons = 0;
+    for (var i = 0; i < ts.length; i++){
+      var t = ts[i];
+      if (!t || !t.instances) continue;
+      for (var j = 0; j < t.instances.length; j++){
+        var o = t.instances[j];
+        if (!o || o.isDestroyed || o.visible === false || o.visible === 0) continue;
+        if (!o.layer || o.layer.visible === false || o.layer.visible === 0) continue;
+        var w = o.width || 0, h = o.height || 0;
+        if (t.name === '信息卡物品背景'){ cells++; continue; }
+        if (w < 30 || w > 140) continue;
+        if (lines.length < 9){
+          lines.push(t.name + ' ' + Math.round(w) + 'x' + Math.round(h) +
+            ' @' + Math.round(o.x) + ',' + Math.round(o.y) +
+            ' h' + (typeof o.hotspotX === 'number' ? o.hotspotX.toFixed(2) : '?') +
+            ',' + (typeof o.hotspotY === 'number' ? o.hotspotY.toFixed(2) : '?'));
+        }
+        icons++;
+      }
+    }
+    return { cells: cells, icons: icons, lines: lines };
+  }
+
+  setInterval(function(){
+    try {
+      var rt = R();
+      var el = document.getElementById('tq-diag');
+      if (!rt || !rt.running_layout || !pageOpen(rt)){
+        if (el) el.style.display = 'none';
+        return;
+      }
+      var d = dump(rt);
+      if (!el){
+        el = document.createElement('div');
+        el.id = 'tq-diag';
+        el.style.cssText = 'position:fixed;right:6px;top:6px;z-index:99999;background:#000d;color:#0f0;' +
+          'font:12px/1.35 monospace;padding:6px 8px;border-radius:4px;max-width:620px;white-space:pre;pointer-events:none';
+        document.body.appendChild(el);
+      }
+      el.style.display = 'block';
+      el.textContent = '[SNAP] cells=' + d.cells + ' icons=' + d.icons + '\n' + d.lines.join('\n');
+    } catch (e) {}
+  }, 1500);
+})();
