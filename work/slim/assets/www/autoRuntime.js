@@ -3074,3 +3074,127 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     return true;
   });
 })();
+
+/* ------------------------------------------------------------------
+   精魄商店 / 本章奖励 / 星级宝藏 的物品数量文本：摆到所属格子或圆圈的右下角，
+   跟背包方格里的数量位置一致。
+
+   这三处数量文本与图标是同一批创建的（图标是 精魄商店货物背景 / 究极之巅星级奖励 /
+   究极之巅章节奖励），创建顺序由事件决定，谁先谁后都有；所以不在创建瞬间硬算，
+   而是把“这一批创建过东西”记进队列，等这一帧事件跑完再摆一次。
+   平时队列是空的，每帧只做一次 length 判断，不遍历场景。
+
+   位置规则：以图标自身的 bbox 为基准，右下角内缩 INSET_X / INSET_Y，
+   数量文本热点是 0.5，所以写成中心坐标。图标用 bbox 而不是 width*hotspot，
+   这样圆圈、方格都按真实外框算，不依赖热点是不是 0.5。
+   ------------------------------------------------------------------ */
+(function(){
+  if (window.__TQ_REWARD_CORNER__) return;
+  window.__TQ_REWARD_CORNER__ = true;
+
+  var COUNT = '究极之巅奖励数量文本';
+  var ICONS = { '精魄商店货物背景': 1, '究极之巅星级奖励': 1, '究极之巅章节奖励': 1 };
+  var INSET_X = 6, INSET_Y = 8;     /* 距图标右边/下边的内缩量 */
+  var NEAR = 110;                   /* 只有图标离得够近才认，避免认错到别的界面的图标 */
+
+  var Q = [], QS = {};
+  function R(){ return window.xfruntime; }
+
+  function mark(o){
+    if (!o || o.isDestroyed) return;
+    var k = o.uid || o;
+    if (QS[k]) return;
+    QS[k] = 1; Q.push(o);
+  }
+
+  function bboxOf(o){
+    if (o.bbox && o.bbox.right > o.bbox.left) return o.bbox;
+    var w = o.width || 0, h = o.height || 0;
+    var hx = (typeof o.hotspotX === 'number') ? o.hotspotX : 0.5;
+    var hy = (typeof o.hotspotY === 'number') ? o.hotspotY : 0.5;
+    return { left: o.x - hx * w, right: o.x + (1 - hx) * w, top: o.y - hy * h, bottom: o.y + (1 - hy) * h };
+  }
+
+  function place(r, o, ic){
+    var b = bboxOf(ic);
+    /* 文本是居中对齐的：按“可见文字”的宽高往里收，否则框比字宽，右边缘会捅出格子 */
+    var tw = (o.layout && o.layout.textWidth) || o.width || 0;
+    var th = (o.layout && o.layout.textHeight) || o.height || 0;
+    tw *= (typeof o.scaleX === 'number' && o.scaleX > 0) ? o.scaleX : 1;
+    th *= (typeof o.scaleY === 'number' && o.scaleY > 0) ? o.scaleY : 1;
+    var tx = b.right - INSET_X - tw / 2;
+    var ty = b.bottom - INSET_Y - th / 2;
+    if (Math.abs((o.x || 0) - tx) > 0.01 || Math.abs((o.y || 0) - ty) > 0.01){
+      o.x = tx; o.y = ty;
+      if (typeof o.set_bbox_changed === 'function') o.set_bbox_changed();
+    }
+  }
+
+  function flush(){
+    var r = R(); if (!r || !r.types_by_index) return;
+    var icons = [];
+    for (var i = 0; i < r.types_by_index.length; i++){
+      var t = r.types_by_index[i];
+      if (!t || !ICONS[t.name] || !t.instances) continue;
+      for (var j = 0; j < t.instances.length; j++){
+        var ic = t.instances[j];
+        if (ic && !ic.isDestroyed) icons.push(ic);
+      }
+    }
+    if (!icons.length) return;
+    var tc = typeOf(r, COUNT);
+    if (!tc || !tc.instances) return;
+    for (var k = 0; k < tc.instances.length; k++){
+      var o = tc.instances[k];
+      if (!o || o.isDestroyed) continue;
+      var best = null, bd = NEAR * NEAR;
+      for (var m = 0; m < icons.length; m++){
+        var ic = icons[m];
+        var dx = ic.x - o.x, dy = ic.y - o.y, d = dx * dx + dy * dy;
+        if (d < bd){ bd = d; best = ic; }
+      }
+      if (best) place(r, o, best);
+    }
+  }
+
+  function typeOf(r, n){
+    for (var i = 0; i < r.types_by_index.length; i++){
+      var t = r.types_by_index[i];
+      if (t && t.name === n) return t;
+    }
+    return null;
+  }
+
+  function run(){
+    var r = R(); if (!r) return;
+    if (!Q.length) return;          /* 空闲帧：只有这一句 */
+    Q = []; QS = {};
+    flush();
+  }
+
+  function hook(rt){
+    if (!rt || rt.__tqRcCI || typeof rt.createInstance !== 'function') return false;
+    rt.__tqRcCI = true;
+    var ci = rt.createInstance;
+    rt.createInstance = function(){
+      var inst = ci.apply(this, arguments);
+      try {
+        var n = inst && inst.type && inst.type.name;
+        if (n && (n === COUNT || ICONS[n])) mark(inst);
+      } catch (e) {}
+      return inst;
+    };
+    if (!rt.__tqRcTick && typeof rt.tick === 'function'){
+      rt.__tqRcTick = true;
+      var tk = rt.tick;
+      rt.tick = function(){
+        var v = tk.apply(this, arguments);
+        try { run(); } catch (e) {}
+        return v;
+      };
+    }
+    return true;
+  }
+
+  window.__TQ_READY__(hook);
+})();
