@@ -15,6 +15,7 @@ const TYPES = ['商城背景框', '商品名称', '价格', '商品价格数字'
     defaultViewport: { width: 1200, height: 700, deviceScaleFactor: 1 },
   });
   const p = await b.newPage();
+  p.on('pageerror', e => console.log('PAGEERR:', String(e).slice(0,200)));
   p.on('console', m => { const t = m.text(); if (/Go to layout|不需要登录/.test(t)) console.log('C:', t.slice(0, 80)); });
   await p.goto(URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
   const report = { tag: TAG, steps: [] };

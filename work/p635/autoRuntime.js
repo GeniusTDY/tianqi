@@ -572,17 +572,6 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     return true;
   }
 
-  function sweep(){
-    var C = types();
-    if (!C) return;
-    var list = [C.name, C.num, C.pct];
-    for (var k = 0; k < list.length; k++) {
-      var t = list[k];
-      if (!t || !t.instances) continue;
-      for (var j = 0; j < t.instances.length; j++) apply(t.instances[j]);
-    }
-  }
-
   /* 加载界面的对象是“布局预置实例”，引擎用 createInstanceFromInit 创建。
      统一入口会把每个新建实例回调出来，所以不需要定时 sweep。 */
   window.__TQ_READY__(install);
@@ -2434,6 +2423,10 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     rt.__tqElemCenter = true;
 
     var pending = null;   /* 刚创建、还没配到图标的那块背景板 */
+    /* 用引擎帧号配对，不用墙钟：板与图标是同一个事件里连着建的，
+       帧号差 0~2 就一定是同一批，设备卡顿也不会误配/漏配。 */
+    var BATCH_TICKS = 2;
+    function tickOf(o){ return (rt && typeof rt.tickcount === 'number') ? (rt.tickcount | 0) : -1; }
 
     var orig = rt.createInstance;
     rt.createInstance = function(type, layer, x, y){
@@ -2441,11 +2434,12 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       try {
         var n = type && type.name;
         if (n === BOARD){
-          pending = { inst: inst, ts: Date.now() };
+          pending = { inst: inst, tick: tickOf(inst) };
         } else if (inst && !inst.isDestroyed && ICONS[n]){
           var p = pending;
           pending = null;
-          var b = p && (Date.now() - p.ts < 2000) ? p.inst : null;
+          var now = tickOf(inst);
+          var b = (p && (p.tick < 0 || now < 0 || now - p.tick <= BATCH_TICKS)) ? p.inst : null;
           if (b && !b.isDestroyed && (!b.layer || !inst.layer || b.layer === inst.layer)){
             var bb = boundsOf(b);
             var ib = boundsOf(inst);
