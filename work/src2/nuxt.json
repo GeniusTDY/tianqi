@@ -1,0 +1,559 @@
+[
+ [
+  "ShallowReactive",
+  1
+ ],
+ {
+  "data": 2,
+  "state": 90,
+  "once": 92,
+  "_errors": 93,
+  "serverRendered": 36,
+  "path": 95,
+  "pinia": 96
+ },
+ [
+  "ShallowReactive",
+  3
+ ],
+ {
+  "trpc.file.FileFlashTrans/GetFileset_{\"fileset_id\":\"b598a247-dbcc-492f-91e9-8513bba52529\"}": 4,
+  "trpc.file.flashtransfer.FlashTransferService/GetFileCategory_{\"fileset_id\":\"b598a247-dbcc-492f-91e9-8513bba52529\",\"parent_id\":\"\"}": 44,
+  "trpc.file.FileFlashTrans/GetFileList_{\"fileset_id\":\"b598a247-dbcc-492f-91e9-8513bba52529\",\"req_infos\":[{\"parent_id\":\"\",\"req_depth\":1,\"count\":20,\"sort_conditions\":[{\"sort_field\":4,\"sort_order\":2},{\"sort_field\":0,\"sort_order\":1}],\"filter_condition\":{\"file_category\":0,\"exclude_deleted\":true}}],\"support_folder_status\":true}": 54,
+  "trpc.richmedia.aiclustering.AIMediaClustering/GetClusteringList_{\"busi_primary_id\":\"b598a247-dbcc-492f-91e9-8513bba52529\",\"pagination_info\":\"\",\"type\":1}": 77,
+  "trpc.richmedia.aiclustering.AIMediaClustering/GetClusteringList_{\"busi_primary_id\":\"b598a247-dbcc-492f-91e9-8513bba52529\",\"pagination_info\":\"\",\"type\":2}": 84
+ },
+ {
+  "data": 5,
+  "error": 42,
+  "message": 10,
+  "retcode": 29,
+  "cost": 43
+ },
+ {
+  "fileset": 6,
+  "header_box": 27
+ },
+ {
+  "permission": 7,
+  "name": 8,
+  "share_info": 9,
+  "cover": 12,
+  "uploaders": 21,
+  "left_time": 24,
+  "has_aiclustring": 25,
+  "expired_time": 26,
+  "aiclustring_extra_data": 27,
+  "first_level_item_count": 28,
+  "user_relation": 29,
+  "fileset_status": 28,
+  "update_timestamp": 30,
+  "is_remove_exif": 25,
+  "trans_info": 31,
+  "source_group_info": 27,
+  "has_cloud_copy_files": 36,
+  "announcement": 27,
+  "gallery_mode": 25,
+  "last_append_time": 13,
+  "allowed_action_mask": 29,
+  "is_creater": 25,
+  "freeze_days": 13,
+  "wx_media_cover": 27,
+  "wx_other_cover": 27,
+  "collab_info": 37,
+  "smart_album_info": 27,
+  "fileset_id": 39,
+  "last_detail_refresh_ms": 13,
+  "is_remove_location": 25,
+  "name_pinyin": 40,
+  "create_time": 41,
+  "total_file_count": 32,
+  "total_file_size": 33
+ },
+ {},
+ "天启竞技场0.8.apk.1",
+ {
+  "extraction_code": 10,
+  "share_link": 11
+ },
+ "",
+ "https://qfile.qq.com/q/NT1vJ33RQu",
+ {
+  "height": 13,
+  "id": 14,
+  "width": 13,
+  "urls": 15,
+  "sha1": 19,
+  "size": 20,
+  "md5": 10
+ },
+ "0",
+ "EhTQMBAdvRhpRLedknk0U3OmCphY3BiGYiC3dCi5meTHxsiYAzIEcHJvZFD_t6QEWhDJ4opTn-uJattUkh3GNoJJegOJf_-CAQJuag",
+ [
+  16
+ ],
+ {
+  "url": 17,
+  "spec": 18
+ },
+ "https://multimedia.qfile.qq.com/download?appid=14903&fileid=EhTQMBAdvRhpRLedknk0U3OmCphY3BiGYiC3dCi5meTHxsiYAzIEcHJvZFD_t6QEWhDJ4opTn-uJattUkh3GNoJJegOJf_-CAQJuag&rkey=CAESOObpXfsl7if5qfIxwbOxBvLsF7TqV1HBPW6SYRlg6xkFI54zc2w0_y4et98-EuPVERWOn-6zHZ_r",
+ 2,
+ "d030101dbd186944b79d9279345373a60a9858dc",
+ "12550",
+ [
+  22
+ ],
+ {
+  "nickname": 23,
+  "uid": 10,
+  "uin": 10,
+  "send_entrance": 10
+ },
+ "Genius",
+ "576898",
+ false,
+ "1798105417",
+ null,
+ 1,
+ 0,
+ "1796895818000",
+ {
+  "completed_file_count": 32,
+  "completed_file_size": 33,
+  "failed_file_count": 13,
+  "cloud_transfer_info": 34,
+  "fileset_upload_status": 35
+ },
+ "1",
+ "1545013740",
+ {
+  "failed_file_cnt": 29,
+  "succ_file_cnt": 28,
+  "succ_file_size": 33,
+  "total_file_size": 33,
+  "total_file_cnt": 28,
+  "waiting_file_cnt": 29,
+  "uploading_file_cnt": 29
+ },
+ 3,
+ true,
+ {
+  "show_uploader": 25,
+  "member_limit": 38,
+  "member_count": 28,
+  "enabled": 25
+ },
+ 30,
+ "b598a247-dbcc-492f-91e9-8513bba52529",
+ "tianqijingjichang0.8.apk.1",
+ "1796895817",
+ {
+  "message": 10,
+  "code": 29
+ },
+ 193,
+ {
+  "cost": 45,
+  "message": 10,
+  "retcode": 29,
+  "data": 46,
+  "error": 53
+ },
+ 93,
+ {
+  "category_infos": 47
+ },
+ [
+  48,
+  50
+ ],
+ {
+  "file_category": 29,
+  "category_name": 49,
+  "count": 28
+ },
+ "全部",
+ {
+  "file_category": 51,
+  "category_name": 52,
+  "count": 28
+ },
+ 6,
+ "其他",
+ {
+  "code": 29,
+  "message": 10
+ },
+ {
+  "message": 10,
+  "data": 55,
+  "error": 75,
+  "retcode": 29,
+  "cost": 76
+ },
+ {
+  "file_lists": 56
+ },
+ [
+  57
+ ],
+ {
+  "depth": 28,
+  "file_list": 58,
+  "parent_id": 10,
+  "pagination_info": 70,
+  "is_end": 36,
+  "uploader_info": 71
+ },
+ [
+  59
+ ],
+ {
+  "fileset_id": 39,
+  "cli_fileid": 60,
+  "is_dir": 25,
+  "cli_file_index": 28,
+  "file_type": 61,
+  "name_pinyin": 40,
+  "is_cover": 25,
+  "file_size": 33,
+  "file_count": 29,
+  "thumbnail": 62,
+  "parent_id": 10,
+  "physical": 65,
+  "name": 8,
+  "depth": 28,
+  "srv_fileid": 60,
+  "srv_parent_fileid": 10,
+  "safe_status": 35,
+  "update_timestamp": 13,
+  "file_sha1": 67,
+  "file_physical_size": 33,
+  "videoMeta": 27,
+  "picMeta": 27,
+  "index_path": 10,
+  "file_md5": 68,
+  "is_cloud_file": 36,
+  "cloud_file_info": 27,
+  "create_timestamp": 69,
+  "last_append_time": 13,
+  "uploader_id": 32,
+  "upload_batch_id": 13,
+  "media_exif": 27,
+  "allowed_action_mask": 29,
+  "path": 10
+ },
+ "3254d76f-0cfc-6d76-9308-78cb580258aa",
+ 11,
+ {
+  "sha1": 10,
+  "urls": 63,
+  "id": 10,
+  "height": 13,
+  "size": 13,
+  "width": 13,
+  "md5": 10
+ },
+ [
+  64
+ ],
+ {
+  "spec": 18,
+  "url": 10
+ },
+ {
+  "is_unzipped": 25,
+  "status": 18,
+  "id": 66,
+  "url": 10,
+  "download_limit_status": 29,
+  "processing": 10
+ },
+ "EhQpcIOwnICV6PhQSX4dxalBLcgcxxjsk9zgBSC1dCif9ujHxsiYAzIEcHJvZFD_6UlaEHjbXUhAHnvPFGhVGi91Pit6A1Qs_4IBAmd6",
+ "297083b09c8095e8f850497e1dc5a9412dc81cc7",
+ "506190b399ed35b85666b1c776ec8381",
+ "1796895817000",
+ "eyJ2IjoyLCJoIjoiOWMwNzE1OTg0NjY3NjdiZSIsImUiOnRydWV9",
+ {
+  "uploaders": 72
+ },
+ [
+  73
+ ],
+ {
+  "avatar_url": 74,
+  "is_creator": 36,
+  "is_self": 25,
+  "nickname": 23,
+  "uploader_id": 32
+ },
+ "http://qh.qlogo.cn/g?b=oidb&ek=AQRJZNC4tHljKIGZkeHVpTsianex8ia6gQalWRwVHUoO5PyDvKbZrh31h6OyXnpjyg2qabjsX6&s=100",
+ {
+  "message": 10,
+  "code": 29
+ },
+ 123,
+ {
+  "retcode": 29,
+  "error": 78,
+  "data": 79,
+  "cost": 83,
+  "message": 10
+ },
+ {
+  "code": 29,
+  "message": 10
+ },
+ {
+  "poll_interval_ms": 80,
+  "type": 28,
+  "pagination_info": 10,
+  "is_end": 36,
+  "face_list": 81,
+  "clustering_list": 82,
+  "total_count": 29,
+  "should_poll": 25
+ },
+ 3000,
+ [],
+ [],
+ 122,
+ {
+  "data": 85,
+  "error": 88,
+  "cost": 89,
+  "retcode": 29,
+  "message": 10
+ },
+ {
+  "type": 18,
+  "is_end": 36,
+  "face_list": 86,
+  "clustering_list": 87,
+  "total_count": 29,
+  "should_poll": 25,
+  "poll_interval_ms": 80,
+  "pagination_info": 10
+ },
+ [],
+ [],
+ {
+  "code": 29,
+  "message": 10
+ },
+ 109,
+ [
+  "Reactive",
+  91
+ ],
+ {
+  "$s$ysr0zkJiJ0": 39,
+  "$s$n9ZTbzAYzJ": -1,
+  "$s$L0pRSdUMCV": -1,
+  "$s$5CBQPQoVMe": 25,
+  "$s$A11WhxFloD": 25,
+  "$s$jYgHlxFtGz": 25
+ },
+ [
+  "Set"
+ ],
+ [
+  "ShallowReactive",
+  94
+ ],
+ {
+  "trpc.file.FileFlashTrans/GetFileset_{\"fileset_id\":\"b598a247-dbcc-492f-91e9-8513bba52529\"}": 27,
+  "trpc.file.flashtransfer.FlashTransferService/GetFileCategory_{\"fileset_id\":\"b598a247-dbcc-492f-91e9-8513bba52529\",\"parent_id\":\"\"}": 27,
+  "trpc.file.FileFlashTrans/GetFileList_{\"fileset_id\":\"b598a247-dbcc-492f-91e9-8513bba52529\",\"req_infos\":[{\"parent_id\":\"\",\"req_depth\":1,\"count\":20,\"sort_conditions\":[{\"sort_field\":4,\"sort_order\":2},{\"sort_field\":0,\"sort_order\":1}],\"filter_condition\":{\"file_category\":0,\"exclude_deleted\":true}}],\"support_folder_status\":true}": 27,
+  "trpc.richmedia.aiclustering.AIMediaClustering/GetClusteringList_{\"busi_primary_id\":\"b598a247-dbcc-492f-91e9-8513bba52529\",\"pagination_info\":\"\",\"type\":1}": 27,
+  "trpc.richmedia.aiclustering.AIMediaClustering/GetClusteringList_{\"busi_primary_id\":\"b598a247-dbcc-492f-91e9-8513bba52529\",\"pagination_info\":\"\",\"type\":2}": 27
+ },
+ "/q/NT1vJ33RQu",
+ [
+  "Reactive",
+  97
+ ],
+ {
+  "meta": 98
+ },
+ {
+  "fileSetId": 39,
+  "folderHistory": 99,
+  "fileSetInfo": 100,
+  "collabUploaderInfo": 111,
+  "isInCheckState": 25,
+  "isAllChecked": 25,
+  "checkedFiles": 115,
+  "curFileList": 116,
+  "aiFileList": 117,
+  "homeFileList": 118,
+  "zipInnerCount": 29,
+  "checkedFilesInfo": 119,
+  "isPreviewShow": 25,
+  "isInAiPage": 25,
+  "clusteringId": 10,
+  "clusteringType": 28,
+  "faceTotalInfo": 120,
+  "showHarmonyGuide": 25,
+  "preViewDialogRef": 121,
+  "viewMode": 123,
+  "viewModeReady": 36,
+  "isListMode": 25,
+  "isShowZipWin": 25,
+  "zipWinFile": 124,
+  "rootCategoryInfo": 125,
+  "pageInfo": 128,
+  "curFilterItemCount": 29,
+  "autoDownloadOrigin": 25,
+  "isMockCheckAll": 25,
+  "wechatPrefetchSessionId": 10,
+  "isWechatPrefetchFinish": 25,
+  "isSlideSelecting": 25,
+  "announcement": 27,
+  "galleryItemRatioMap": 129,
+  "isSingleMediaGallery": 25,
+  "isScrollingDown": 25,
+  "isScrolledFromTop": 25
+ },
+ [],
+ {
+  "permission": 101,
+  "name": 8,
+  "shareInfo": 102,
+  "cover": 103,
+  "uploaders": 106,
+  "leftTime": 24,
+  "hasAiclustring": 25,
+  "expiredTime": 26,
+  "aiclustringExtraData": 27,
+  "firstLevelItemCount": 28,
+  "userRelation": 29,
+  "filesetStatus": 28,
+  "updateTimestamp": 30,
+  "isRemoveExif": 25,
+  "transInfo": 108,
+  "sourceGroupInfo": 27,
+  "hasCloudCopyFiles": 36,
+  "announcement": 27,
+  "galleryMode": 25,
+  "lastAppendTime": 13,
+  "allowedActionMask": 29,
+  "isCreater": 25,
+  "freezeDays": 13,
+  "wxMediaCover": 27,
+  "wxOtherCover": 27,
+  "collabInfo": 110,
+  "smartAlbumInfo": 27,
+  "filesetId": 39,
+  "lastDetailRefreshMs": 13,
+  "isRemoveLocation": 25,
+  "namePinyin": 40,
+  "createTime": 41,
+  "totalFileCount": 32,
+  "totalFileSize": 33
+ },
+ {},
+ {
+  "extractionCode": 10,
+  "shareLink": 11
+ },
+ {
+  "height": 13,
+  "id": 14,
+  "width": 13,
+  "urls": 104,
+  "sha1": 19,
+  "size": 20,
+  "md5": 10
+ },
+ [
+  105
+ ],
+ {
+  "url": 17,
+  "spec": 18
+ },
+ [
+  107
+ ],
+ {
+  "nickname": 23,
+  "uid": 10,
+  "uin": 10,
+  "sendEntrance": 10
+ },
+ {
+  "completedFileCount": 32,
+  "completedFileSize": 33,
+  "failedFileCount": 13,
+  "cloudTransferInfo": 109,
+  "filesetUploadStatus": 35
+ },
+ {
+  "failedFileCnt": 29,
+  "succFileCnt": 28,
+  "succFileSize": 33,
+  "totalFileSize": 33,
+  "totalFileCnt": 28,
+  "waitingFileCnt": 29,
+  "uploadingFileCnt": 29
+ },
+ {
+  "showUploader": 25,
+  "memberLimit": 38,
+  "memberCount": 28,
+  "enabled": 25
+ },
+ {
+  "uploaders": 112
+ },
+ [
+  113
+ ],
+ {
+  "uin": 10,
+  "uid": 10,
+  "sendEntrance": 10,
+  "uploaderId": 32,
+  "nickname": 23,
+  "avatarUrl": 114,
+  "isSelf": 25,
+  "isCreator": 36
+ },
+ "https://qh.qlogo.cn/g?b=oidb&ek=AQRJZNC4tHljKIGZkeHVpTsianex8ia6gQalWRwVHUoO5PyDvKbZrh31h6OyXnpjyg2qabjsX6&s=100",
+ [],
+ [],
+ [],
+ [],
+ {
+  "count": 29,
+  "size": 13
+ },
+ {
+  "count": 29,
+  "size": 13
+ },
+ [
+  "EmptyRef",
+  122
+ ],
+ "_",
+ "grid",
+ {},
+ [
+  126,
+  127
+ ],
+ {
+  "fileCategory": 29,
+  "categoryName": 49,
+  "count": 28
+ },
+ {
+  "fileCategory": 51,
+  "categoryName": 52,
+  "count": 28
+ },
+ {},
+ {}
+]
