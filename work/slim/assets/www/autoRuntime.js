@@ -1318,18 +1318,29 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     fix(o);
   }
 
+  function hookAll(r){
+    var ts = r.types_by_index || [];
+    for (var i = 0; i < ts.length; i++){
+      var t = ts[i];
+      if (!t || !OFFSET[t.name] || !t.instances) continue;
+      for (var j = 0; j < t.instances.length; j++) hook(t.instances[j]);
+    }
+  }
   function install(r){
     if (!r) return false;
-    if (!r.__tqShopPriceCI && typeof r.createInstance === 'function'){
+    if (!r.__tqShopPriceCI){
       r.__tqShopPriceCI = true;
-      var ci = r.createInstance;
-      r.createInstance = function(){
-        var inst = ci.apply(this, arguments);
-        try { if (inst && inst.type && OFFSET[inst.type.name]) hook(inst); } catch (e) { warnOnce('shop-create', e); }
-        return inst;
-      };
+      /* 两条创建入口都要覆盖：布局里预置的实例走 createInstanceFromInit，
+         动态生成的走 createInstance。以前只包了 createInstance，
+         真机上预置实例漏钩，表现为“只有图标自己动了、价格/按钮没动”。 */
+      if (window.__TQ_ON_CREATE__){
+        window.__TQ_ON_CREATE__(function(inst){
+          try { if (inst && inst.type && OFFSET[inst.type.name]) hook(inst); } catch (e) {}
+        });
+      }
+      hookAll(r);
     }
-    return !!r.__tqShopPriceCI;
+    return true;
   }
 
   window.__TQ_READY__(function(rt){ return install(rt); });
@@ -1387,18 +1398,28 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     if (alive(o)) move(o);
   }
 
+  function hookAll(r){
+    var ts = r.types_by_index || [];
+    for (var i = 0; i < ts.length; i++){
+      var t = ts[i];
+      if (!t || !NAMES[t.name] || !t.instances) continue;
+      for (var j = 0; j < t.instances.length; j++) hook(t.instances[j]);
+    }
+  }
   function install(r){
     if (!r) return false;
-    if (!r.__tqMallCI && typeof r.createInstance === 'function'){
+    if (!r.__tqMallCI){
       r.__tqMallCI = true;
-      var ci = r.createInstance;
-      r.createInstance = function(){
-        var inst = ci.apply(this, arguments);
-        try { if (inst && inst.type && NAMES[inst.type.name]) hook(inst); } catch (e) { warnOnce('mall-create', e); }
-        return inst;
-      };
+      /* 布局预置实例走 createInstanceFromInit，动态商品走 createInstance，
+         两条入口都要覆盖（真机上漏钩的表现：只有图标对了，格子/名称/价格/按钮没动）。 */
+      if (window.__TQ_ON_CREATE__){
+        window.__TQ_ON_CREATE__(function(inst){
+          try { if (inst && inst.type && NAMES[inst.type.name]) hook(inst); } catch (e) {}
+        });
+      }
+      hookAll(r);
     }
-    return !!r.__tqMallCI;
+    return true;
   }
 
   window.__TQ_READY__(function(rt){ return install(rt); });
@@ -3033,17 +3054,33 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     if (!inGrid(cells, b)) return 0;
     var c = nearestCell(cells, b.cx, b.cy);
     if (!c) return 0;
-    var hx = (typeof o.hotspotX === 'number') ? o.hotspotX : 0.5;
-    var hy = (typeof o.hotspotY === 'number') ? o.hotspotY : 0.5;
-    var nx = (c.r - 3) - (1 - hx) * b.w, ny = (c.b - 2) - (1 - hy) * b.h;
-    if (Math.abs(nx - o.x) < 0.4 && Math.abs(ny - o.y) < 0.4) return 0;
-    write(o, b.w, b.h, nx, ny);
+    /* 只在“越出格子”时把它推回格内，保留游戏原本的贴边位置：
+       直接吸到右下角会和道具名/描述文本叠在一起（实测名称框横跨首列）。 */
+    var overR = b.l + b.w - (c.r - 3);
+    var overB = b.t + b.h - (c.b - 2);
+    if (overR <= 0 && overB <= 0) return 0;
+    var dx = overR > 0 ? -overR : 0;
+    var dy = overB > 0 ? -overB : 0;
+    write(o, b.w, b.h, o.x + dx, o.y + dy);
     return 1;
   }
 
   /* ---------------- 登记 + 几何钩子 ---------------- */
   var IDS = [];
   var IDS_OVER = 240;
+
+  /* 【分派必须严格】只处理两类对象：
+     - 类型名 === 亚比道具数量 的文本 → 数量回格
+     - 真正的道具图标（markA 打上 __tqIsIcon 的那两个族）
+     其它文字（亚比道具物品名/物品描述 等）一律不碰：
+     它们在本页左侧有一块 206 宽的说明区，一旦被当成图标处理，
+     就会把「物品描述」压住，表现为描述显示不正常。 */
+  function dispatch(o){
+    if (!o || o.isDestroyed || !o.type) return;
+    var t = o.type;
+    if (t.name === QTY) { fitQty(o); return; }
+    if (t.__tqIsIcon) { fitIcon(o); return; }
+  }
 
   function hook(o){
     if (!o || o.__tqGeomHooked) return;
@@ -3059,12 +3096,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
         if (typeof orig !== 'function') return;
         o[k] = function(){
           var r = orig.apply(this, arguments);
-          try {
-            if (!this.__tqBusy){
-              var fn = (this.type && this.type.name === QTY) ? fitQty : fitIcon;
-              fn(this);
-            }
-          } catch (e) { warnOnce('iconfit', e); }
+          try { if (!this.__tqBusy) dispatch(this); } catch (e) { warnOnce('iconfit', e); }
           return r;
         };
       })(names[i]);
@@ -3075,7 +3107,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       for (var i = 0; i < IDS.length; i++) if (IDS[i] && !IDS[i].isDestroyed) keep.push(IDS[i]);
       IDS = keep;
     }
-    try { (o.type && o.type.name === QTY ? fitQty : fitIcon)(o); } catch (e) {}
+    try { dispatch(o); } catch (e) {}
   }
   function inBagLayer(o){
     var l = o && o.layer;
@@ -3085,7 +3117,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     for (var i = 0; i < IDS.length; i++){
       var o = IDS[i];
       if (!o || o.isDestroyed) continue;
-      try { (o.type && o.type.name === QTY ? fitQty : fitIcon)(o); } catch (e) {}
+      try { dispatch(o); } catch (e) {}
     }
   }
   /* 面板显隐 / 切到「道具」动画的那一刻，补摆一次已登记的图标 */
