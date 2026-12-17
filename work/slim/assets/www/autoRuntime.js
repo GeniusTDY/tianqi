@@ -572,17 +572,6 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     return true;
   }
 
-  function sweep(){
-    var C = types();
-    if (!C) return;
-    var list = [C.name, C.num, C.pct];
-    for (var k = 0; k < list.length; k++) {
-      var t = list[k];
-      if (!t || !t.instances) continue;
-      for (var j = 0; j < t.instances.length; j++) apply(t.instances[j]);
-    }
-  }
-
   /* 加载界面的对象是“布局预置实例”，引擎用 createInstanceFromInit 创建。
      统一入口会把每个新建实例回调出来，所以不需要定时 sweep。 */
   window.__TQ_READY__(install);
@@ -631,6 +620,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
           inst.__tqOx = x; inst.__tqOy = y;
           inst.__tqPlaced = false; inst.__tqDx = 0; inst.__tqDy = 0;
           inst.opacity = 0;          // 创建即隐藏，避免原位闪现
+          markDirty(inst);           // 事件跑完这一帧再建立绘，不每帧扫全场景
         }
       } catch (e) {}
       return inst;
@@ -744,22 +734,34 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     o.__tqName   = nm;
     return ni;
   }
-  function swap(){
+  /* 单个图标的处理：只在“这个图标被创建 / 动画名变了”时调用，不做整轮扫描 */
+  function stepOne(o){
+    if (!o || o.isDestroyed) return;
     var r = R(); if (!r) return;
-    var t = iconType(r); if (!t || !t.instances) return;
-    for (var j = 0; j < t.instances.length; j++) {
-      var o = t.instances[j];
-      if (!o || o.isDestroyed) continue;
-      var a = o.cur_animation;
-      var nm = (a && a.name) || '';
-      if (!nm) { if (o.opacity !== 1) o.opacity = 1; continue; }   // 没动画就退回原图标，不能让它整只消失
-      var s = o.__tqSprite;
-      var ok = s && !s.isDestroyed && s.layer === o.layer && o.__tqName === nm;
-      if (ok) continue;                 // 立绘有效，什么都不做
-      var target = typeByName(r, nm + '_2');
-      if (!target) { if (o.opacity !== 1) o.opacity = 1; continue; }
-      makeSprite(r, o, nm, target);
-    }
+    var a = o.cur_animation;
+    var nm = (a && a.name) || '';
+    if (!nm) { if (o.opacity !== 1) o.opacity = 1; return; }   // 没动画就退回原图标，不能让它整只消失
+    var s = o.__tqSprite;
+    if (s && !s.isDestroyed && s.layer === o.layer && o.__tqName === nm) return;   // 立绘有效，什么都不做
+    var target = typeByName(r, nm + '_2');
+    if (!target) { if (o.opacity !== 1) o.opacity = 1; return; }
+    makeSprite(r, o, nm, target);
+  }
+  /* 待处理队列：创建时入队；动画名变化时由 revive 入队。
+     每帧最多处理队里的那 1~2 个，不遍历类型表、不遍历场景。 */
+  var DIRTY = [];
+  function markDirty(o){
+    if (!o || o.isDestroyed) return;
+    if (DIRTY.indexOf(o) >= 0) return;
+    DIRTY.push(o);
+  }
+  function flush(){
+    var r = R(); if (!r) return;
+    var n = DIRTY.length;
+    if (!n) return;
+    var list = DIRTY.splice(0, n);
+    for (var i = 0; i < list.length; i++) { try { stepOne(list[i]); } catch (e) {} }
+    space();          /* 立绘重建后重算双 BOSS 间距 */
   }
 
   /* 双 BOSS 间距（每 250ms 按原始锚点重算并写回，游戏重置位置也会被立刻纠正）
@@ -849,13 +851,22 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     place(A, A.icon.__tqOx + (A.icon.__tqDx || 0), A.icon.__tqOy + (A.icon.__tqDy || 0));
   }
 
-  /* 看门狗：万一动画被停掉（切换场景、事件重置等），自动重新播放 */
+  /* 看门狗：只检查已登记的那一两只图标——动画名对不上就入队重建，
+     动画被停掉（切换场景、事件重置）就重播。不遍历类型表。 */
   function revive(){
     var r = R(); if (!r) return;
     var t = iconType(r); if (!t || !t.instances) return;
     for (var j = 0; j < t.instances.length; j++) {
-      var o = t.instances[j], s = o && o.__tqSprite;
-      if (!o || !s || s.isDestroyed) continue;
+      var o = t.instances[j];
+      if (!o || o.isDestroyed) continue;
+      var nm = (o.cur_animation && o.cur_animation.name) || '';
+      var s = o.__tqSprite;
+      if (!s || s.isDestroyed){
+        if (nm) markDirty(o);
+        else if (o.opacity !== 1) o.opacity = 1;
+        continue;
+      }
+      if (o.__tqName !== nm) { markDirty(o); continue; }
       if (!s.animPlaying) play(s, s.type);
     }
   }
@@ -863,10 +874,9 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   function run(){
     var r = R(); if (!r) return;
     hookCreate(r);
-    if (!onTower()) return;
-    swap();
-    space();
-    revive();
+    if (!onTower()) { if (DIRTY.length) DIRTY.length = 0; return; }   /* 不在塔层：队列清空，避免攒住失效实例 */
+    revive();                        /* 每帧只比对 1~2 个图标的状态 */
+    if (DIRTY.length) flush();       /* 真有变化才重建立绘/算间距 */
   }
   /* 挂到引擎的帧回调上：runtime.tick 执行完（事件已经创建完图标、设好动画）
      立刻做替换，同一帧内完成，渲染之前就到位，不会出现“晚一帧”。
@@ -1292,8 +1302,9 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   var PANEL = '挑战之路面板';
   var MEDAL = '天启勋章数量文本';
   var S = 0.856935;                 // 1180 / 1377
-  var AX = 589, AY = 357;           // 面板原始中心
-  var DX = 15;                      // 整块面板（背景+子元素）向右平移
+  var PANEL_X = 604;                // 面板创建坐标（数据层已含原来的 +15）
+  var AX = 589, AY = 357;           // 面板原始中心（勋章文本仍按它换算）
+  var DX = 15;                      // 勋章文本的 +15（仅勋章用，子元素已写进数据）
   var MDX = 14, MDY = -2;           // 勋章数值额外偏移
   /* 兑换窗口不参与缩小：强制恢复素材原尺寸与 1:1 缩放，位置不动 */
   var EXCH = '天启勋章兑换界面';
@@ -1360,29 +1371,26 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   function place(o){
     if (!o || !o.type || o.isDestroyed) return;
     var n = o.type.name;
-    if (n === PANEL){
-      if (!fin(o.x)) return;
-      if (!fin(o.__tqPX)) o.__tqPX = o.x;
-      var px = o.__tqPX + DX;
-      var atOursX = (o.__tqPXX !== undefined) && Math.abs(o.x - o.__tqPXX) <= 0.6;
-      if (!atOursX && Math.abs(o.x - px) > 0.6){ o.__tqPX = o.x; px = o.x + DX; }
-      if (o.x !== px){ o.x = px; o.bbox_changed = true; }
-      o.__tqPXX = px;
-      return;
-    }
+    /* 面板原 +15 的平移已经写进 data.json 的创建坐标（589→604），运行时不再搬它 */
+    if (n === PANEL) return;
     if (n !== MEDAL && !CHILD[n]) return;
     if (!fin(o.x) || !fin(o.y)) return;
 
     if (!fin(o.__tqBX)) { o.__tqBX = o.x; o.__tqBY = o.y; }
 
-    var tx = AX + (o.__tqBX - AX) * S + DX;
-    var ty = AY + (o.__tqBY - AY) * S;
-    if (n === MEDAL){ tx += MDX; ty += MDY; }
+    /* 子元素按“新中心”等比换算（数据里的坐标也已 +15）；
+       勋章文本沿用原始中心 + DX 的旧公式，避免动到兑换商店里的同名实例 */
+    var tx = (n === MEDAL) ? (AX + (o.__tqBX - AX) * S + DX + MDX)
+                           : (PANEL_X + (o.__tqBX - PANEL_X) * S);
+    var ty = AY + (o.__tqBY - AY) * S + (n === MEDAL ? MDY : 0);
 
     /* 当前坐标既不是我们算出来的值 → 说明引擎重新放置过，刷新基准 */
     var atOursX = (o.__tqTXX !== undefined) && Math.abs(o.x - o.__tqTXX) <= 0.6;
     var atOursY = (o.__tqTYY !== undefined) && Math.abs(o.y - o.__tqTYY) <= 0.6;
-    if (!atOursX && Math.abs(o.x - tx) > 0.6){ o.__tqBX = o.x; tx = AX + (o.x - AX) * S + DX + (n === MEDAL ? MDX : 0); }
+    if (!atOursX && Math.abs(o.x - tx) > 0.6){
+      o.__tqBX = o.x;
+      tx = (n === MEDAL) ? (AX + (o.x - AX) * S + DX + MDX) : (PANEL_X + (o.x - PANEL_X) * S);
+    }
     if (!atOursY && Math.abs(o.y - ty) > 0.6){ o.__tqBY = o.y; ty = AY + (o.y - AY) * S + (n === MEDAL ? MDY : 0); }
 
     if (o.x !== tx || o.y !== ty){ o.x = tx; o.y = ty; o.bbox_changed = true; }
@@ -1429,6 +1437,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
      用 tickcount 而不是墙钟：不依赖设备快慢，也不会把 1 秒内别的界面建的对象误认进来。 */
   var EX_TAG_TICKS = 2;
   var exClaimTick = -1;
+  var claimLive = 0;        /* 还挂着的认领实例数：>0 时 sweep 不能提前退出 */
 
   function exOwn(o){
     return !!(o && o.__tqExOwn && !o.isDestroyed);
@@ -1437,6 +1446,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   /* 归还：把认领实例恢复成引擎给的原始尺寸/坐标，清掉全部标记 */
   function exRelease(o){
     if (!o || o.isDestroyed) return;
+    if (o.__tqExOwn && claimLive > 0) claimLive--;
     var b = o.__tqEx;
     if (b && fin(b.w) && fin(b.h) && fin(b.x) && fin(b.y) && b.w > 1 && b.h > 1 &&
         (o.width !== b.w || o.height !== b.h || o.x !== b.x || o.y !== b.y)){
@@ -1708,6 +1718,16 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     if (!r) return;
     var C = types(r);
 
+    /* 面板没开、工具按钮不在、也没有挂着的认领实例 → 这一帧什么都不用做。
+       以前是每帧把面板子元素和兑换商店实例全过一遍。 */
+    var pv = false;
+    if (C.panel && C.panel.instances){
+      for (var pi = 0; pi < C.panel.instances.length; pi++){
+        if (instVis(C.panel.instances[pi])) { pv = true; break; }
+      }
+    }
+    if (!pv && !claimLive && !utilInst.length) return;
+
     /* 蓝圈按钮的存亡最先处理，前面的阶段即使抛异常也不影响它 */
     try { utilPanel(C); } catch (e) { warnOnce('util-panel', e); }
 
@@ -1803,6 +1823,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
             exClaimTick = (r.tickcount | 0);
             exScale(inst);
           } else if (nm && EXSET[nm] && (r.tickcount | 0) <= exClaimTick + EX_TAG_TICKS){
+            if (!inst.__tqExOwn) claimLive++;
             inst.__tqExOwn = 1;      /* 只认领与窗口同批创建的兑换界面实例 */
             exScale(inst);
           } else {
@@ -2434,6 +2455,10 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     rt.__tqElemCenter = true;
 
     var pending = null;   /* 刚创建、还没配到图标的那块背景板 */
+    /* 用引擎帧号配对，不用墙钟：板与图标是同一个事件里连着建的，
+       帧号差 0~2 就一定是同一批，设备卡顿也不会误配/漏配。 */
+    var BATCH_TICKS = 2;
+    function tickOf(o){ return (rt && typeof rt.tickcount === 'number') ? (rt.tickcount | 0) : -1; }
 
     var orig = rt.createInstance;
     rt.createInstance = function(type, layer, x, y){
@@ -2441,11 +2466,12 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       try {
         var n = type && type.name;
         if (n === BOARD){
-          pending = { inst: inst, ts: Date.now() };
+          pending = { inst: inst, tick: tickOf(inst) };
         } else if (inst && !inst.isDestroyed && ICONS[n]){
           var p = pending;
           pending = null;
-          var b = p && (Date.now() - p.ts < 2000) ? p.inst : null;
+          var now = tickOf(inst);
+          var b = (p && (p.tick < 0 || now < 0 || now - p.tick <= BATCH_TICKS)) ? p.inst : null;
           if (b && !b.isDestroyed && (!b.layer || !inst.layer || b.layer === inst.layer)){
             var bb = boundsOf(b);
             var ib = boundsOf(inst);
