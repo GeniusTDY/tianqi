@@ -13,6 +13,34 @@ window.__TQ_WARN__ = window.__TQ_WARN__ || (function(){
   };
 })();
 
+/* 直接拦截实例的 x/y 赋值，让“游戏写坐标的那一刻”就完成修正。
+   为什么不用 set_bbox_changed：引擎只在 bbox_changed 时才调它，而游戏很多地方
+   （商城/秘境翻页复用实例）是直接改 x/y 且不标记 bbox，那种写法在 set_bbox_changed
+   里永远补不到——真机现象就是“刚打开位置是对的、翻一次页就差 5/20”。
+   做成访问器只多一次函数调用，且只在游戏改坐标时触发，不轮询、不遍历。 */
+window.__TQ_WRAPXY__ = window.__TQ_WRAPXY__ || function(o, fn){
+  if (!o || o.__tqXYW) return;
+  o.__tqXYW = true;
+  var vx = o.x, vy = o.y;
+  function apply(){
+    if (o.__tqBusy) return;
+    o.__tqBusy = 1;
+    try { fn(o); } catch (e) {} finally { o.__tqBusy = 0; }
+  }
+  try {
+    Object.defineProperty(o, 'x', {
+      configurable: true,
+      get: function(){ return vx; },
+      set: function(v){ vx = v; apply(); }
+    });
+    Object.defineProperty(o, 'y', {
+      configurable: true,
+      get: function(){ return vy; },
+      set: function(v){ vy = v; apply(); }
+    });
+  } catch (e) {}
+};
+
 /* 统一的“运行时就绪 / 实例创建”入口。
    autoRuntime.js 在 app.js 之前加载，运行时对象是之后才赋值的，所以不再用 setInterval
    轮询等待：这里直接监听 window.xfruntime 的赋值，赋值那一刻就执行等待中的初始化。
@@ -1303,8 +1331,10 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     }
   }
 
+  var wrapXY = window.__TQ_WRAPXY__ || function(){};
   /* 只在引擎写这个对象几何的那一刻修正（创建 + set_bbox_changed），
-     不遍历场景、不挂 tick：游戏没动它就不碰。 */
+     不遍历场景、不挂 tick：游戏没动它就不碰。
+     同商城：翻页复用实例时游戏直接写坐标、不调 set_bbox_changed，必须拦 x/y 赋值。 */
   function hook(o){
     if (!o || o.__tqPYHooked) return;
     if (typeof o.set_bbox_changed !== 'function') return;
@@ -1315,6 +1345,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       try { if (!this.__tqBusy){ this.__tqBusy = 1; fix(this); this.__tqBusy = 0; } } catch (e) {}
       return r;
     };
+    wrapXY(o, fix);
     fix(o);
   }
 
@@ -1383,8 +1414,12 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     }
   }
 
+  var wrapXY = window.__TQ_WRAPXY__ || function(){};
   /* 只在引擎写这个对象几何的那一刻修正（创建 + set_bbox_changed），
-     不遍历场景、不挂 tick：游戏没动它就不碰。 */
+     不遍历场景、不挂 tick：游戏没动它就不碰。
+     【必须同时拦 x/y 赋值】实测商城翻页会复用实例，游戏直接把坐标写回基准
+     (109,147)，并不调用 set_bbox_changed，所以只在 set_bbox_changed 里修正会漏，
+     表现为“刚打开是对的、翻页后图标和格子错开 5/20”。 */
   function hook(o){
     if (!o || o.__tqMallHooked) return;
     if (typeof o.set_bbox_changed !== 'function') return;
@@ -1395,6 +1430,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       try { if (!this.__tqBusy && alive(this)){ this.__tqBusy = 1; move(this); this.__tqBusy = 0; } } catch (e) {}
       return r;
     };
+    wrapXY(o, move);
     if (alive(o)) move(o);
   }
 
