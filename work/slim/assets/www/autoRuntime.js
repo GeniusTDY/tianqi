@@ -3045,19 +3045,13 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   var IDS = [];
   var IDS_OVER = 240;
 
-  function handlerOf(o){
-    if (!o || o.isDestroyed || !o.type) return null;
-    if (o.type.name === QTY) return fitQty;
-    if (!o.cur_animation || !o.curFrame) return null;     /* 非精灵不碰 */
-    return fitIcon;
-  }
   function hook(o){
     if (!o || o.__tqGeomHooked) return;
-    var fn = handlerOf(o);
-    if (!fn) return;
     o.__tqGeomHooked = true;
     /* 两个入口都挂：游戏写坐标走 set_bbox_changed；引擎自己跑动画会走 update_bbox。
-       都是“这个对象自己被更新”时才执行，不遍历场景。 */
+       都是“这个对象自己被更新”时才执行，不遍历场景。
+       【不能在这里判断类型】精灵的 cur_animation/curFrame 是引擎创建之后才设的，
+       创建瞬间判断会把大图标（比如 81×82 的摇摇果实）漏掉，所以改成调用时再分派。 */
     var names = ['set_bbox_changed', 'update_bbox'];
     for (var i = 0; i < names.length; i++){
       (function(k){
@@ -3065,7 +3059,12 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
         if (typeof orig !== 'function') return;
         o[k] = function(){
           var r = orig.apply(this, arguments);
-          try { if (!this.__tqBusy) fn(this); } catch (e) { warnOnce('iconfit', e); }
+          try {
+            if (!this.__tqBusy){
+              var fn = (this.type && this.type.name === QTY) ? fitQty : fitIcon;
+              fn(this);
+            }
+          } catch (e) { warnOnce('iconfit', e); }
           return r;
         };
       })(names[i]);
@@ -3076,7 +3075,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       for (var i = 0; i < IDS.length; i++) if (IDS[i] && !IDS[i].isDestroyed) keep.push(IDS[i]);
       IDS = keep;
     }
-    fn(o);
+    try { (o.type && o.type.name === QTY ? fitQty : fitIcon)(o); } catch (e) {}
   }
   function inBagLayer(o){
     var l = o && o.layer;
@@ -3086,8 +3085,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     for (var i = 0; i < IDS.length; i++){
       var o = IDS[i];
       if (!o || o.isDestroyed) continue;
-      var fn = handlerOf(o);
-      if (fn) { try { fn(o); } catch (e) {} }
+      try { (o.type && o.type.name === QTY ? fitQty : fitIcon)(o); } catch (e) {}
     }
   }
   /* 面板显隐 / 切到「道具」动画的那一刻，补摆一次已登记的图标 */
@@ -3136,6 +3134,8 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
           };
         }
         try { snapCell(inst); } catch (e) {}
+        /* 同一批图标也出现在「道具」页（图层 亚比背包*），那边要缩进烤在底图里的格子 */
+        try { if (inBagLayer(inst)) hook(inst); } catch (e) {}
         return;
       }
       if (t.name === PANEL){ hookPanel(inst); return; }
