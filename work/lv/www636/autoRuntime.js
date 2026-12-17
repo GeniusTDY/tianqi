@@ -761,7 +761,6 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     if (!n) return;
     var list = DIRTY.splice(0, n);
     for (var i = 0; i < list.length; i++) { try { stepOne(list[i]); } catch (e) {} }
-    space();          /* 立绘重建后重算双 BOSS 间距 */
   }
 
   /* 双 BOSS 间距（每 250ms 按原始锚点重算并写回，游戏重置位置也会被立刻纠正）
@@ -876,7 +875,8 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     hookCreate(r);
     if (!onTower()) { if (DIRTY.length) DIRTY.length = 0; return; }   /* 不在塔层：队列清空，避免攒住失效实例 */
     revive();                        /* 每帧只比对 1~2 个图标的状态 */
-    if (DIRTY.length) flush();       /* 真有变化才重建立绘/算间距 */
+    if (DIRTY.length) flush();       /* 真有变化才重建立绘 */
+    space();                         /* 只算 1~2 只：游戏重置坐标也会被立刻纠正 */
   }
   /* 挂到引擎的帧回调上：runtime.tick 执行完（事件已经创建完图标、设好动画）
      立刻做替换，同一帧内完成，渲染之前就到位，不会出现“晚一帧”。
@@ -1367,7 +1367,8 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     o.__tqSwW = w; o.__tqSwH = h;
   }
 
-  /* 位置：面板与子元素整体右移 DX；子元素按面板中心等比换算 */
+  /* 位置：面板与子元素的 +15 已写进 data.json 的创建坐标，运行时不再平移；
+     只有勋章文本仍按原始中心 AX 换算，所以它单独加 DX。 */
   function place(o){
     if (!o || !o.type || o.isDestroyed) return;
     var n = o.type.name;
@@ -1773,6 +1774,9 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
         place(o);
       }
     }
+    /* 面板已关：这一轮该归还的都归还完了；万一有认领实例先被销毁没走到 exRelease，
+       计数就地清零，否则提前退出的判断会永远失效（只是性能，不影响画面） */
+    if (!pv) claimLive = 0;
   }
 
   function utilPanel(C){
