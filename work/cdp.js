@@ -5,7 +5,9 @@ const CHROME = '/root/.cache/puppeteer/chrome/linux-155.0.8059.39/chrome-linux64
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function open(opts = {}) {
-  const port = opts.port || 9333, width = 1200, height = 700;
+  const port = opts.port || 9333, width = opts.width || 1200, height = opts.height || 700;
+  const mobile = !!opts.mobile, dpr = opts.dpr || 1;
+  const UA_MOBILE = 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Mobile Safari/537.36';
   const proc = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, '--no-sandbox',
     '--disable-dev-shm-usage', `--window-size=${width},${height}`, '--mute-audio',
     '--enable-unsafe-swiftshader', '--use-angle=swiftshader', `--user-data-dir=/tmp/rtprof-${port}`],
@@ -42,7 +44,15 @@ async function open(opts = {}) {
   const S = (m, p) => send(m, p, sessionId);
   await S('Runtime.enable'); await S('Page.enable');
   try { await S('Network.enable'); await S('Network.setCacheDisabled', { cacheDisabled: true }); } catch (e) {}
-  await S('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  /* 真机复现：手机 UA + 触摸模拟，让引擎走 isMobile 分支（Mouse 插件改成监听 touchstart） */
+  if (mobile) {
+    await S('Emulation.setUserAgentOverride', { userAgent: UA_MOBILE, platform: 'Linux armv8l' });
+    await S('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: dpr, mobile: true,
+      screenOrientation: { type: 'landscapePrimary', angle: 90 } });
+    await S('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  } else {
+    await S('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: dpr, mobile: false });
+  }
   await S('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__alerts=[];window.alert=function(m){window.__alerts.push(String(m));};' });
   listeners['Page.javascriptDialogOpening'] = [(p) => { logs.push('DIALOG ' + p.type + ': ' + p.message); S('Page.handleJavaScriptDialog', { accept: true, promptText: '' }).catch(() => {}); }];
   const evaluate = async (expr) => {
@@ -53,10 +63,20 @@ async function open(opts = {}) {
     S, evaluate, logs, sleep,
     navigate: async (u) => { await S('Page.navigate', { url: u }); },
     shot: async (p) => { const s = await S('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(p, Buffer.from(s.data, 'base64')); },
-    map: async () => JSON.parse(await evaluate(`JSON.stringify((function(){var c=window.xfruntime.canvas,r=c.getBoundingClientRect();return {left:r.left,top:r.top,w:r.width,h:r.height,gw:1200,gh:700};})())`)),
+    /* 游戏坐标 -> 视口 CSS 像素。按引擎自己的换算反推：
+       global = (pageX - offsetLeft) * dpr / aspect_scale + view.left */
+    map: async () => JSON.parse(await evaluate(`JSON.stringify((function(){
+      var rt=window.xfruntime,c=rt.canvas,r=c.getBoundingClientRect();
+      var v=rt.running_layout.calculateViewRect();
+      return {left:r.left,top:r.top,w:r.width,h:r.height,gw:rt.width,gh:rt.height,
+              vx:v.left,vy:v.top,dpr:rt.devicePixelRatio||1,aspect:rt.aspect_scale||1,
+              mobile:!!rt.isMobile};
+    })())`)),
+    toPage: (m, gx, gy) => ({ x: m.left + (gx - m.vx) * m.aspect / m.dpr, y: m.top + (gy - m.vy) * m.aspect / m.dpr }),
     clickGame: async (gx, gy, settle = 250) => {
       const m = await b.map();
-      const px = m.left + gx * (m.w / m.gw), py = m.top + gy * (m.h / m.gh);
+      const p = b.toPage(m, gx, gy);
+      const px = p.x, py = p.y;
       await S('Input.dispatchMouseEvent', { type: 'mouseMoved', x: px, y: py, button: 'none' });
       await sleep(60);
       await S('Input.dispatchMouseEvent', { type: 'mousePressed', x: px, y: py, button: 'left', clickCount: 1 });
@@ -64,7 +84,17 @@ async function open(opts = {}) {
       await S('Input.dispatchMouseEvent', { type: 'mouseReleased', x: px, y: py, button: 'left', clickCount: 1 });
       await sleep(settle);
     },
-    moveGame: async (gx, gy) => { const m = await b.map(); await S('Input.dispatchMouseEvent', { type: 'mouseMoved', x: m.left + gx, y: m.top + gy, button: 'none' }); },
+    /* 真机点击：纯 touchstart/touchend，中间不移动（和手指直接点下去一致） */
+    tapGame: async (gx, gy, settle = 250) => {
+      const m = await b.map();
+      const p = b.toPage(m, gx, gy);
+      const pt = { x: p.x, y: p.y, id: 1, radiusX: 3, radiusY: 3, force: 1 };
+      await S('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pt] });
+      await sleep(60);
+      await S('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await sleep(settle);
+    },
+    moveGame: async (gx, gy) => { const m = await b.map(); const p = b.toPage(m, gx, gy); await S('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x, y: p.y, button: 'none' }); },
     fixBBoxes: async () => await evaluate(`(function(){var lay=window.xfruntime.running_layout,n=0;lay.layers.forEach(function(L){(L.instances||[]).forEach(function(o){if(o&&!o.isDestroyed&&typeof o.update_bbox==='function'){try{o.bbox_changed=true;o.update_bbox();n++;}catch(e){}}});});return n;})()`),
     waitFor: async (expr, ms = 120000, step = 1500) => {
       const t0 = Date.now();

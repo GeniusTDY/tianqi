@@ -3635,20 +3635,21 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       var r = rt.canvas.getBoundingClientRect();
       if (!r.width || !r.height) return;
       if (x < r.left || x > r.right || y < r.top || y > r.bottom) return;
-      var lay = rt.running_layout;
-      if (!lay) return;
-      var gx = (x - r.left) * (lay.width / r.width);
-      var gy = (y - r.top) * (lay.height / r.height);
+      var px = x + (window.pageXOffset || 0), py = y + (window.pageYOffset || 0);
       var t = null, L = rt.types_by_index;
       for (var i = 0; i < L.length; i++){
         if (L[i] && L[i].name === '鼠标操作') { t = L[i]; break; }
       }
       if (!t || !t.instances) return;
+      /* 必须走引擎自己的换算：mouseXcanvas 是 canvas 像素坐标（pageX - offsetLeft），
+         不是游戏坐标。自己按 layout.width 换算会在有 CSS 缩放的设备上错位，
+         表现为“第一下点不中，第二下才生效”。 */
+      var ev = { changedTouches: [{ pageX: px, pageY: py }] };
       for (var j = 0; j < t.instances.length; j++){
         var o = t.instances[j];
         if (!o || o.isDestroyed) continue;
-        o.mouseXcanvas = gx;
-        o.mouseYcanvas = gy;
+        if (typeof o.touchHandler === 'function') o.touchHandler(ev);
+        else if (typeof o.onMouseMove === 'function') o.onMouseMove({ pageX: px, pageY: py });
       }
     } catch (e) {}
   }
@@ -3663,4 +3664,261 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   window.addEventListener('touchstart', touch, true);
   window.addEventListener('pointerdown', mouse, true);
   window.addEventListener('mousedown', mouse, true);
+})();
+
+/* ------------------------------------------------------------------
+   点哪个道具就选中哪个：不再依赖游戏那串点击事件的执行顺序。
+
+   现象：已经显示着一个道具的描述+使用按钮，再点另一个道具，第一下只把旧的
+   收起来，新的不出现，要再点一次。游戏里这一下是「先清空已选中的道具、
+   收起面板，再在子事件里按名字去物品信息数组查『是否可使用』，查到才重新
+   建面板」——中间任何一步没走通，就只剩「收起」。
+
+   这里完全不参与游戏的选择逻辑，只在每帧游戏逻辑跑完之后做一次纠偏：
+   记下最近一次按下的屏幕坐标，用引擎自己的换算（layer.canvasToLayer）把
+   它换到图层坐标，看落在哪个道具图标上；如果这个道具是「可使用」的，
+   就让「使用面板/使用按钮/已选中的道具/物品详情」和它保持一致。
+   描述文字由上面的 __TQ_BAG_DESC_SYNC__ 负责摆放与填字。
+
+   只管「可使用」的道具：不可使用的保持游戏原样，点在「使用」按钮上也
+   直接放行（那是真的要用掉道具）。拖动（位移超过 12px）不算点击。
+   ------------------------------------------------------------------ */
+(function(){
+  if (window.__TQ_BAG_PICK__) return;
+  window.__TQ_BAG_PICK__ = true;
+
+  var warnOnce = window.__TQ_WARN__ || function(){};
+  var SEL = '已选中的道具', SHOWN = '物品详情已显示', HIDDEN = '物品详情隐藏';
+  var PANEL = '使用道具小面板';
+  var BTN_DX = 30, BTN_DY = -4;      /* 游戏里使用按钮相对面板的偏移 */
+  var HOLD = 1500, MOVE = 144;       /* 一次按下后纠偏的有效时长 / 拖动判定阈值(px²) */
+
+  var PAGES = [
+    { layer:'信息卡',         fam:'背包道具',         btn:'使用按钮',     arr:'物品信息数组', useCol:2 },
+    { layer:'亚比背包动态UI', fam:'亚比背包道具实例', btn:'背包道具使用', arr:'亚比道具列表', useCol:-1 }
+  ];
+
+  var tap = { x: 0, y: 0, sx: 0, sy: 0, t: 0 };
+
+  function down(e){
+    try {
+      var tg = e.target;
+      if (tg && tg.tagName && /^(INPUT|TEXTAREA|SELECT)$/i.test(tg.tagName)) return;
+      if (e.button !== undefined && e.button !== 0) return;    /* 只认左键/单指 */
+      var p = (e.changedTouches && e.changedTouches[0]) || (e.touches && e.touches[0]) || e;
+      if (typeof p.clientX !== 'number' || typeof p.clientY !== 'number') return;
+      tap.x = p.clientX + (window.pageXOffset || 0);
+      tap.y = p.clientY + (window.pageYOffset || 0);
+      tap.sx = p.clientX; tap.sy = p.clientY;
+      tap.t = Date.now();
+    } catch (e1) {}
+  }
+  function move(e){
+    try {
+      if (!tap.t) return;
+      var p = (e.changedTouches && e.changedTouches[0]) || (e.touches && e.touches[0]) || e;
+      if (typeof p.clientX !== 'number') return;
+      var dx = p.clientX - tap.sx, dy = p.clientY - tap.sy;
+      if (dx * dx + dy * dy > MOVE) tap.t = 0;    /* 拖动/滑列表不是点击 */
+    } catch (e1) {}
+  }
+  window.addEventListener('touchstart', down, true);
+  window.addEventListener('pointerdown', down, true);
+  window.addEventListener('mousedown', down, true);
+  window.addEventListener('touchmove', move, true);
+  window.addEventListener('pointermove', move, true);
+
+  /* ---------------- 类型/图层缓存 ---------------- */
+  var C = { r: null, pages: [] };
+  function typeByName(rt, n){
+    var L = rt.types_by_index || [];
+    for (var i = 0; i < L.length; i++) if (L[i] && L[i].name === n) return L[i];
+    return null;
+  }
+  /* 族展开：一个族名下的所有具体对象类型（每个道具图标就是一个类型） */
+  function expand(rt, n){
+    var t = typeByName(rt, n);
+    if (!t) return [];
+    var mem = (t.members && t.members.length) ? t.members : (t.types || []);
+    return (mem && mem.length) ? mem : [t];
+  }
+  function cache(rt){
+    if (C.r === rt) return C;
+    C.r = rt; C.pages = [];
+    for (var i = 0; i < PAGES.length; i++){
+      var cfg = PAGES[i];
+      C.pages.push({ cfg: cfg, fam: expand(rt, cfg.fam), panel: typeByName(rt, PANEL),
+                     btn: typeByName(rt, cfg.btn), arr: typeByName(rt, cfg.arr) });
+    }
+    return C;
+  }
+  function layerOf(rt, name){
+    var ls = rt.running_layout && rt.running_layout.layers;
+    if (!ls) return null;
+    for (var i = 0; i < ls.length; i++) if (ls[i] && ls[i].name === name) return ls[i];
+    return null;
+  }
+
+  function onLayer(type, layer){
+    var out = [];
+    if (!type || !type.instances) return out;
+    for (var i = 0; i < type.instances.length; i++){
+      var o = type.instances[i];
+      if (!o || o.isDestroyed) continue;
+      if (layer && o.layer !== layer) continue;
+      if (o.visible === false || o.visible === 0) continue;
+      out.push(o);
+    }
+    return out;
+  }
+  function bboxOf(o){
+    try { if (typeof o.update_bbox === 'function') o.update_bbox(); } catch (e) {}
+    var b = o.bbox;
+    if (!b || !isFinite(b.left)){
+      var w = o.width || 0, h = o.height || 0;
+      var hx = (typeof o.hotspotX === 'number') ? o.hotspotX : 0.5;
+      var hy = (typeof o.hotspotY === 'number') ? o.hotspotY : 0.5;
+      b = { left:o.x - hx * w, right:o.x + (1 - hx) * w, top:o.y - hy * h, bottom:o.y + (1 - hy) * h };
+    }
+    return b;
+  }
+  function inside(b, x, y){ return x >= b.left && x <= b.right && y >= b.top && y <= b.bottom; }
+  /* canvas 像素 -> 图层坐标，和引擎 getFirstTouch 的换算完全一致 */
+  function local(layer, mx, my){
+    try { return { x: layer.canvasToLayer(mx, my, true, false), y: layer.canvasToLayer(mx, my, false, false) }; }
+    catch (e) { return null; }
+  }
+  function hitIcon(page, layer, p){
+    var best = null, bd = Infinity;
+    for (var i = 0; i < page.fam.length; i++){
+      var list = onLayer(page.fam[i], layer);
+      for (var j = 0; j < list.length; j++){
+        var o = list[j], b = bboxOf(o);
+        if (!inside(b, p.x, p.y)) continue;
+        var dx = (o.x || 0) - p.x, dy = (o.y || 0) - p.y, d = dx * dx + dy * dy;
+        if (d < bd){ bd = d; best = o; }
+      }
+    }
+    return best;
+  }
+  function hitBtn(list, p){
+    for (var i = 0; i < list.length; i++) if (inside(bboxOf(list[i]), p.x, p.y)) return true;
+    return false;
+  }
+  /* 当前选中的道具的「使用」按钮位置。
+     为什么还要按几何算一遍：点「使用」之后游戏会立刻把面板/按钮销毁，
+     等我们这一帧去判断时按钮实例已经没了；不按几何兜住，就会把刚用掉的
+     道具面板又摆回来。 */
+  function nearBtn(rt, page, p){
+    var sel = rt.varsByName && rt.varsByName[SEL];
+    var id = sel ? String(sel.data === null || sel.data === undefined ? '' : sel.data) : '';
+    if (!id) return false;
+    var w = 31, h = 18;
+    var fr = page.btn && ((page.btn.anim_frames && page.btn.anim_frames[0]) || (page.btn.all_frames && page.btn.all_frames[0]));
+    if (fr && fr.width > 0 && fr.height > 0){ w = fr.width; h = fr.height; }
+    for (var i = 0; i < page.fam.length; i++){
+      if (page.fam[i].name !== id) continue;
+      var list = page.fam[i].instances || [];
+      for (var j = 0; j < list.length; j++){
+        var o = list[j];
+        if (!o || o.isDestroyed) continue;
+        var cx = (o.x || 0) + BTN_DX, cy = (o.y || 0) + BTN_DY;
+        if (p.x >= cx - w / 2 && p.x <= cx + w / 2 && p.y >= cy - h / 2 && p.y <= cy + h / 2) return true;
+      }
+    }
+    return false;
+  }
+
+  /* 物品是否可使用：物品信息数组 col2=="是"（背包）/ 亚比道具列表里有这一行（亚比） */
+  function cell(r){ return (r === null || r === undefined) ? '' : String(r.length !== undefined ? r[0] : r); }
+  function usable(rt, page, id){
+    var a = page.arr && page.arr.instances && page.arr.instances[0];
+    if (!a || !a.arr) return false;
+    var ids = a.arr[0] || [], col = page.cfg.useCol >= 0 ? (a.arr[page.cfg.useCol] || []) : null;
+    for (var y = 0; y < ids.length; y++){
+      if (cell(ids[y]) !== id) continue;
+      if (!col) return true;
+      return cell(col[y]) === '是';
+    }
+    return false;
+  }
+
+  function place(o, x, y){
+    if (Math.abs((o.x || 0) - x) < 0.5 && Math.abs((o.y || 0) - y) < 0.5) return;
+    o.x = x; o.y = y;
+    if (typeof o.set_bbox_changed === 'function') o.set_bbox_changed();
+    else o.bbox_changed = true;
+  }
+  function showInst(o){
+    if (o.visible !== true) o.visible = true;
+    if (o.opacity === 0) o.opacity = 1;
+  }
+  function ensure(rt, type, layer, x, y){
+    var list = onLayer(type, layer);
+    if (list.length) return list[0];
+    try { return rt.createInstance(type, layer, x, y, false); } catch (e) { warnOnce('bag-pick-new', e); }
+    return null;
+  }
+
+  function force(rt, page, icon, layer){
+    var id = icon.type && icon.type.name;
+    if (!id) return;
+    var sel = rt.varsByName && rt.varsByName[SEL];
+    if (!sel) return;
+    var p = ensure(rt, page.panel, layer, icon.x, icon.y);
+    if (!p) return;
+    showInst(p);
+    place(p, icon.x, icon.y);
+    var b = ensure(rt, page.btn, layer, icon.x + BTN_DX, icon.y + BTN_DY);
+    if (b){
+      showInst(b);
+      place(b, icon.x + BTN_DX, icon.y + BTN_DY);
+      if (b.text !== ''){ b.text = ''; b.text_changed = true; }
+    }
+    sel.data = id;
+    var h = rt.varsByName[HIDDEN], s = rt.varsByName[SHOWN];
+    if (h) h.data = 0;
+    if (s) s.data = 1;
+    if (window.__TQ_BAG_DESC_SYNC__) window.__TQ_BAG_DESC_SYNC__();
+  }
+
+  function apply(){
+    try {
+      if (!tap.t || Date.now() - tap.t > HOLD) return;
+      var rt = window.xfruntime;
+      if (!rt || !rt.types_by_index || !rt.varsByName || !rt.running_layout) return;
+      var cv = rt.canvas;
+      if (!cv) return;
+      var c = cache(rt);
+      var mx = tap.x - (cv.offsetLeft || 0), my = tap.y - (cv.offsetTop || 0);
+      for (var i = 0; i < c.pages.length; i++){
+        var page = c.pages[i];
+        var layer = layerOf(rt, page.cfg.layer);
+        if (!layer || layer.visible === false || layer.visible === 0) continue;
+        var p = local(layer, mx, my);
+        if (!p) continue;
+        var icon = hitIcon(page, layer, p);
+        if (!icon) continue;
+        /* 点在「使用」上：这是真的要用掉道具，放行 */
+        if (hitBtn(onLayer(page.btn, layer), p) || nearBtn(rt, page, p)) return;
+        if (!usable(rt, page, icon.type.name)) return;     /* 不可使用：保持游戏原样 */
+        force(rt, page, icon, layer);
+        return;
+      }
+    } catch (e) { warnOnce('bag-pick', e); }
+  }
+
+  function install(rt){
+    if (!rt || rt.__tqBagPick || typeof rt.tick !== 'function') return false;
+    rt.__tqBagPick = true;
+    var orig = rt.tick;
+    rt.tick = function(){
+      var out = orig.apply(this, arguments);
+      apply();
+      return out;
+    };
+    return true;
+  }
+
+  window.__TQ_READY__(function(rt){ return install(rt); });
 })();
