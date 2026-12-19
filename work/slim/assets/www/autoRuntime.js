@@ -3612,3 +3612,55 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   window.__TQ_READY__(function(rt){ return install(rt); });
   sync();
 })();
+
+/* ------------------------------------------------------------------
+   触摸点击时先同步鼠标坐标。
+
+   引擎的「鼠标操作」插件只在 mousemove / touchmove 里更新
+   mouseXcanvas / mouseYcanvas，mousedown / touchstart 不更新。
+   手机上没有“移动”这一步，所以点另一个道具时，第一下仍按旧坐标判定，
+   等于又点了上一个道具 —— 表现为「要连点两次才切过去」。
+
+   这里在 window 捕获阶段（早于引擎在 document 上的监听）把坐标写对，
+   让每次按下都以当前触点做命中判定。可重复执行。
+   ------------------------------------------------------------------ */
+(function(){
+  if (window.__TQ_POINTER_SYNC__) return;
+  window.__TQ_POINTER_SYNC__ = true;
+
+  function sync(x, y){
+    try {
+      var rt = window.xfruntime;
+      if (!rt || !rt.canvas || !rt.types_by_index) return;
+      var r = rt.canvas.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      if (x < r.left || x > r.right || y < r.top || y > r.bottom) return;
+      var lay = rt.running_layout;
+      if (!lay) return;
+      var gx = (x - r.left) * (lay.width / r.width);
+      var gy = (y - r.top) * (lay.height / r.height);
+      var t = null, L = rt.types_by_index;
+      for (var i = 0; i < L.length; i++){
+        if (L[i] && L[i].name === '鼠标操作') { t = L[i]; break; }
+      }
+      if (!t || !t.instances) return;
+      for (var j = 0; j < t.instances.length; j++){
+        var o = t.instances[j];
+        if (!o || o.isDestroyed) continue;
+        o.mouseXcanvas = gx;
+        o.mouseYcanvas = gy;
+      }
+    } catch (e) {}
+  }
+
+  function touch(e){
+    var t = (e.changedTouches && e.changedTouches[0]) || (e.touches && e.touches[0]);
+    if (t) sync(t.clientX, t.clientY);
+  }
+  function mouse(e){ sync(e.clientX, e.clientY); }
+
+  /* window 捕获阶段早于 document 上的引擎监听 */
+  window.addEventListener('touchstart', touch, true);
+  window.addEventListener('pointerdown', mouse, true);
+  window.addEventListener('mousedown', mouse, true);
+})();
