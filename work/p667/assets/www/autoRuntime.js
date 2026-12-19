@@ -4026,10 +4026,10 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   window.__TQ_READY__(function(rt){ return install(rt); });
 })();
 
-/* 兜底封口：不只盯「使用按钮 / 背包道具使用」这两个类型。
-   真机上偶尔还能看到白字，说明还有别的对象或新实例在画同一段文本。
-   这里每 20 帧全表扫一次（只扫有实例的类型），凡是 text 里含「按钮」
-   的实例一律封成只读空串，并记录类型名到 window.__TQ_BTN_HITS__。 */
+/* 无条件根除：不再按“文本内容里有没有按钮”去猜。
+   规则改成几何判定——凡是文字非空、且绘制范围与按钮（使用按钮/背包道具使用）
+   的包围盒相交的实例，一律封成只读空串。不管它叫什么名字、是谁创建的、
+   是不是池化复用出来的，只要字压在按钮上就清掉。 */
 (function(){
   if (window.__TQ_BTN_SWEEP__) return;
   window.__TQ_BTN_SWEEP__ = true;
@@ -4037,21 +4037,43 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   var n = 0;
   function step(){
     n++;
-    if (n % 20 === 0 && window.__TQ_SEAL_BTN__){
+    if (n % 20 === 0 && window.__TQ_SEAL_BTN__ && window.xfruntime){
       try {
-        var rt = window.xfruntime;
-        if (rt && rt.types_by_index){
-          var ts = rt.types_by_index;
-          for (var i = 0; i < ts.length; i++){
-            var t = ts[i];
-            if (!t || !t.instances || !t.instances.length) continue;
-            for (var j = 0; j < t.instances.length; j++){
-              var o = t.instances[j];
-              if (!o || o.isDestroyed || o.__tqTextSealed) continue;
-              var tx = o.text;
-              if (typeof tx === 'string' && tx.indexOf('按钮') >= 0){
-                hits[t.name] = (hits[t.name] || 0) + 1;
-                window.__TQ_SEAL_BTN__(o);
+        var rt = window.xfruntime, ts = rt.types_by_index, boxes = [], i, j, t, o;
+        if (ts){
+          for (i = 0; i < ts.length; i++){
+            t = ts[i];
+            if (!t || (t.name !== '使用按钮' && t.name !== '背包道具使用') || !t.instances) continue;
+            for (j = 0; j < t.instances.length; j++){
+              o = t.instances[j];
+              if (o && !o.isDestroyed && o.visible !== false && o.width > 0){
+                boxes.push([o.x - o.width / 2, o.y - o.height / 2, o.x + o.width / 2, o.y + o.height / 2]);
+              }
+            }
+          }
+          if (boxes.length){
+            for (i = 0; i < ts.length; i++){
+              t = ts[i];
+              if (!t || !t.instances || !t.instances.length) continue;
+              for (j = 0; j < t.instances.length; j++){
+                o = t.instances[j];
+                if (!o || o.isDestroyed || o.__tqTextSealed) continue;
+                var tx = o.text;
+                if (typeof tx !== 'string' || !tx || !(o.width > 0)) continue;
+                var x1 = o.x - o.width / 2, y1 = o.y - o.height / 2,
+                    x2 = o.x + o.width / 2, y2 = o.y + o.height / 2, hit = false;
+                for (var k = 0; k < boxes.length; k++){
+                  var b = boxes[k];
+                  if (x1 < b[2] && x2 > b[0] && y1 < b[3] && y2 > b[1]) { hit = true; break; }
+                }
+                /* 我们自己摆在道具位置上的描述文本要留着，其余一律封 */
+                var KEEP = { '物品名字':1, '物品描述':1, '物品说明':1,
+                             '亚比道具物品名':1, '亚比道具物品描述':1, '亚比道具物品说明':1,
+                             '使用按钮':1, '背包道具使用':1 };
+                if (hit && !KEEP[t.name]){
+                  hits[t.name] = (hits[t.name] || 0) + 1;
+                  window.__TQ_SEAL_BTN__(o);
+                }
               }
             }
           }
