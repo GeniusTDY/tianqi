@@ -4026,77 +4026,87 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   window.__TQ_READY__(function(rt){ return install(rt); });
 })();
 
-/* 无条件根除：不再按“文本内容里有没有按钮”去猜。
-   规则改成几何判定——凡是文字非空、且绘制范围与按钮（使用按钮/背包道具使用）
-   的包围盒相交的实例，一律封成只读空串。不管它叫什么名字、是谁创建的、
-   是不是池化复用出来的，只要字压在按钮上就清掉。 */
+/* 无条件根除（第三版）：扫描源从 types_by_index 改为实际绘制列表
+   running_layout.layers[].instances —— 这才是引擎真正遍历绘制的容器，
+   types_by_index 里可能漏掉未登记的实例（这正是前几版“封了还出现”的原因）。
+   规则：文字非空、绘制范围与按钮包围盒相交、且不是我们自己摆在道具位置的
+   描述文本，一律封成只读空串；同时在按钮所在图层末尾追加同贴图副本做物理遮挡。 */
 (function(){
   if (window.__TQ_BTN_SWEEP__) return;
   window.__TQ_BTN_SWEEP__ = true;
   var hits = window.__TQ_BTN_HITS__ = window.__TQ_BTN_HITS__ || {};
+  var KEEP = { '物品名字':1, '物品描述':1, '物品说明':1,
+               '亚比道具物品名':1, '亚比道具物品描述':1, '亚比道具物品说明':1 };
+  var BTNS = { '使用按钮':1, '背包道具使用':1 };
   var n = 0;
+  function boxes(lays){
+    var out = [];
+    for (var i = 0; i < lays.length; i++){
+      var L = lays[i];
+      if (!L || L.visible === false || L.visible === 0) continue;
+      var arr = L.instances || [];
+      for (var j = 0; j < arr.length; j++){
+        var o = arr[j];
+        if (!o || o.isDestroyed || o.__tqIsCover) continue;
+        var nm = o.type && o.type.name;
+        if (!BTNS[nm]) continue;
+        if (o.visible === false || !(o.width > 0)) continue;
+        out.push({ o: o, L: L, b: [o.x - o.width/2, o.y - o.height/2, o.x + o.width/2, o.y + o.height/2] });
+      }
+    }
+    return out;
+  }
   function step(){
     n++;
     if (n % 20 === 0 && window.__TQ_SEAL_BTN__ && window.xfruntime){
       try {
-        var rt = window.xfruntime, ts = rt.types_by_index, boxes = [], i, j, t, o;
-        if (ts){
-          for (i = 0; i < ts.length; i++){
-            t = ts[i];
-            if (!t || (t.name !== '使用按钮' && t.name !== '背包道具使用') || !t.instances) continue;
-            for (j = 0; j < t.instances.length; j++){
-              o = t.instances[j];
-              if (!o || o.isDestroyed || o.__tqIsCover) continue;
-              if (o.visible === false || !(o.width > 0)) continue;
-              boxes.push([o.x - o.width / 2, o.y - o.height / 2, o.x + o.width / 2, o.y + o.height / 2]);
-              /* 物理覆盖：同类型再画一张同位置的贴图，追加在图层末尾，
-                 绘制顺序在按钮之后，把任何压在按钮上的文字遮掉；
-                 touch_pass 让它不参与命中，点击照样落到下面的真按钮。 */
-              try {
-                var cv = o.__tqCover;
-                if (!cv || cv.isDestroyed){
-                  cv = rt.createInstance(t, o.layer, o.x, o.y, false);
-                  if (cv){
-                    cv.__tqIsCover = true;
-                    cv.touch_pass = true;
-                    o.__tqCover = cv;
-                    if (window.__TQ_SEAL_BTN__) window.__TQ_SEAL_BTN__(cv);
-                  }
-                } else {
-                  cv.x = o.x; cv.y = o.y;
-                  if (cv.visible === false) cv.visible = true;
-                  if (cv.opacity === 0) cv.opacity = 1;
-                  cv.bbox_changed = true;
-                  if (cv.update_bbox) cv.update_bbox();
-                }
-              } catch (e3) {}
-            }
-          }
-          if (boxes.length){
-            for (i = 0; i < ts.length; i++){
-              t = ts[i];
-              if (!t || !t.instances || !t.instances.length) continue;
-              for (j = 0; j < t.instances.length; j++){
-                o = t.instances[j];
-                if (!o || o.isDestroyed || o.__tqTextSealed) continue;
-                var tx = o.text;
-                if (typeof tx !== 'string' || !tx || !(o.width > 0)) continue;
-                var x1 = o.x - o.width / 2, y1 = o.y - o.height / 2,
-                    x2 = o.x + o.width / 2, y2 = o.y + o.height / 2, hit = false;
-                for (var k = 0; k < boxes.length; k++){
-                  var b = boxes[k];
-                  if (x1 < b[2] && x2 > b[0] && y1 < b[3] && y2 > b[1]) { hit = true; break; }
-                }
-                /* 我们自己摆在道具位置上的描述文本要留着，其余一律封 */
-                var KEEP = { '物品名字':1, '物品描述':1, '物品说明':1,
-                             '亚比道具物品名':1, '亚比道具物品描述':1, '亚比道具物品说明':1,
-                             '使用按钮':1, '背包道具使用':1 };
-                if (hit && !KEEP[t.name]){
-                  hits[t.name] = (hits[t.name] || 0) + 1;
+        var rt = window.xfruntime;
+        var lay = rt.running_layout;
+        var lays = (lay && lay.layers) || [];
+        var bs = boxes(lays);
+        if (bs.length){
+          for (var i = 0; i < lays.length; i++){
+            var L = lays[i];
+            if (!L || L.visible === false || L.visible === 0) continue;
+            var arr = L.instances || [];
+            for (var j = 0; j < arr.length; j++){
+              var o = arr[j];
+              if (!o || o.isDestroyed || o.__tqIsCover || o.__tqTextSealed) continue;
+              var nm = o.type && o.type.name;
+              if (KEEP[nm]) continue;
+              var tx = o.text;
+              if (typeof tx !== 'string' || !tx || !(o.width > 0)) continue;
+              var x1 = o.x - o.width/2, y1 = o.y - o.height/2,
+                  x2 = o.x + o.width/2, y2 = o.y + o.height/2;
+              for (var k = 0; k < bs.length; k++){
+                var b = bs[k].b;
+                if (x1 < b[2] && x2 > b[0] && y1 < b[3] && y2 > b[1]){
+                  hits[nm] = (hits[nm] || 0) + 1;
                   window.__TQ_SEAL_BTN__(o);
+                  break;
                 }
               }
             }
+          }
+          for (var m = 0; m < bs.length; m++){
+            var bo = bs[m].o, BL = bs[m].L, cv = bo.__tqCover;
+            try {
+              if (!cv || cv.isDestroyed){
+                cv = rt.createInstance(bo.type, BL, bo.x, bo.y, false);
+                if (cv){
+                  cv.__tqIsCover = true;
+                  cv.touch_pass = true;
+                  bo.__tqCover = cv;
+                  window.__TQ_SEAL_BTN__(cv);
+                }
+              } else {
+                cv.x = bo.x; cv.y = bo.y;
+                if (cv.visible === false) cv.visible = true;
+                if (cv.opacity === 0) cv.opacity = 1;
+                cv.bbox_changed = true;
+                if (cv.update_bbox) cv.update_bbox();
+              }
+            } catch (e3) {}
           }
         }
       } catch (e) {}
