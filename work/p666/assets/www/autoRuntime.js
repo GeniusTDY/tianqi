@@ -2434,6 +2434,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   }
 
   window.__TQ_TOWER_REC_SYNC__ = sync;
+  window.__TQ_BAG_DESC_SYNC__ = sync;
   window.__TQ_READY__(function(rt){ return install(rt); });
   sync();
 })();
@@ -3458,4 +3459,152 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
 
   document.addEventListener('mousedown', onDown, true);
   document.addEventListener('touchstart', onDown, true);
+})();
+
+/* ------------------------------------------------------------------
+   背包/亚比道具：点击道具后「物品描述」与「使用」按钮同时显示。
+
+   数据里两页的写法完全一样（背包系统 e87、亚比背包系统 e104）：
+   · 鼠标移到道具上：把「说明(底框)/名字/描述」摆到鼠标位置并填好文本，
+     物品详情已显示 = 1；
+   · 点击道具：在道具位置生成「使用道具小面板 + 使用按钮」（亚比页叫「背包道具使用」），
+     已选中的道具 = 该道具；
+   · 鼠标不在道具上：把三段描述挪走、清「已显示」。
+
+   使用面板正好盖在道具图标上，所以点击后鼠标就不再「在道具上」，
+   紧接着的收起事件立刻把描述挪走 —— 于是只能二选一。
+   这里在每帧事件跑完后，按使用面板的位置把描述重新摆回去并补齐文本；
+   面板不在（关闭背包 / 已经用掉）时不干预，收放仍交回给数据。
+   ------------------------------------------------------------------ */
+(function(){
+  if (window.__TQ_BAG_DESC__) return;
+  window.__TQ_BAG_DESC__ = true;
+
+  var PANEL = '使用道具小面板';
+  var SEL = '已选中的道具', SHOWN = '物品详情已显示', HIDDEN = '物品详情隐藏';
+  var warnOnce = window.__TQ_WARN__ || function(){};
+
+  /* 两页各自的图层、描述对象与文本来源（列 0 = 名字，列 1 = 描述） */
+  var PAGES = [
+    { layer: '信息卡', array: '物品信息数组',
+      bg: '物品说明', name: '物品名字', desc: '物品描述', dyName: 10, dyDesc: 57 },
+    { layer: '亚比背包动态UI', array: '亚比道具列表',
+      bg: '亚比道具物品说明', name: '亚比道具物品名', desc: '亚比道具物品描述', dyName: 0, dyDesc: 57 }
+  ];
+
+  var C = { r: null };
+
+  function cache(rt){
+    if (C.r === rt) return C;
+    C.r = rt;
+    C.types = {};
+    C.pages = [];
+    var L = rt.types_by_index || [];
+    for (var i = 0; i < L.length; i++){
+      var t = L[i];
+      if (t && t.name) C.types[t.name] = t;
+    }
+    C.panel = C.types[PANEL] || null;
+    for (var p = 0; p < PAGES.length; p++){
+      var cfg = PAGES[p];
+      var page = { cfg: cfg, bg: C.types[cfg.bg] || null, name: C.types[cfg.name] || null,
+                   desc: C.types[cfg.desc] || null, array: C.types[cfg.array] || null };
+      if (!page.bg || !page.name || !page.desc || !page.array) continue;
+      /* 描述文字压在使用按钮上面，若参与命中会挡住「使用」：让它们点击穿透 */
+      page.bg.touch_pass = true;
+      page.name.touch_pass = true;
+      page.desc.touch_pass = true;
+      C.pages.push(page);
+    }
+    return C;
+  }
+
+  function live(t, layerName){
+    if (!t || !t.instances) return null;
+    for (var i = 0; i < t.instances.length; i++){
+      var o = t.instances[i];
+      if (!o || o.isDestroyed || o.visible === false) continue;
+      if (layerName && (!o.layer || o.layer.name !== layerName)) continue;
+      return o;
+    }
+    return null;
+  }
+
+  function move(o, x, y){
+    if (Math.abs(o.x - x) < 0.5 && Math.abs(o.y - y) < 0.5) return;
+    o.x = x; o.y = y;
+    if (typeof o.set_bbox_changed === 'function') o.set_bbox_changed();
+    else o.bbox_changed = true;
+  }
+
+  function setText(o, s){
+    s = String(s === null || s === undefined ? '' : s);
+    if (o.text === s) return;
+    o.text = s;
+    o.text_changed = true;
+  }
+
+  function cell(row){
+    if (row === null || row === undefined) return '';
+    return String(row.length !== undefined ? row[0] : row);
+  }
+
+  function findRow(page, id){
+    var a = page.array.instances && page.array.instances[0];
+    if (!a || !a.arr) return null;
+    var ids = a.arr[0] || [], descs = a.arr[1] || [];
+    for (var y = 0; y < ids.length; y++){
+      if (cell(ids[y]) === id) return { name: cell(ids[y]), desc: cell(descs[y]) };
+    }
+    return null;
+  }
+
+  function sync(){
+    try {
+      var rt = window.xfruntime;
+      if (!rt || !rt.varsByName || !rt.types_by_index) return;
+      var c = cache(rt);
+      if (!c.panel || !c.pages.length) return;
+
+      var sel = rt.varsByName[SEL];
+      var id = sel ? String(sel.data === null || sel.data === undefined ? '' : sel.data) : '';
+      if (!id) return;
+
+      for (var i = 0; i < c.pages.length; i++){
+        var page = c.pages[i];
+        var p = live(c.panel, page.cfg.layer);
+        if (!p || !(p.opacity > 0)) continue;
+        if (!p.layer || !p.layer.visible) continue;
+
+        var b = live(page.bg), nm = live(page.name), d = live(page.desc);
+        if (!b || !nm || !d) continue;
+
+        move(b, p.x, p.y);
+        move(nm, p.x, p.y + page.cfg.dyName);
+        move(d, p.x, p.y + page.cfg.dyDesc);
+
+        var it = findRow(page, id);
+        if (it){ setText(nm, it.name); setText(d, it.desc); }
+
+        if (rt.varsByName[SHOWN]) rt.varsByName[SHOWN].data = 1;
+        if (rt.varsByName[HIDDEN]) rt.varsByName[HIDDEN].data = 0;
+      }
+    } catch (e) { warnOnce('bag-desc', e); }
+  }
+
+  function install(rt){
+    if (!rt || rt.__tqBagDesc || typeof rt.tick !== 'function') return false;
+    rt.__tqBagDesc = true;
+    var orig = rt.tick;
+    rt.tick = function(){
+      var out = orig.apply(this, arguments);
+      sync();
+      return out;
+    };
+    return true;
+  }
+
+  window.__TQ_BAG_DESC_SYNC__ = sync;
+  window.__TQ_READY__(function(rt){ return install(rt); });
+  sync();
 })();
