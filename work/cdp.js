@@ -67,9 +67,10 @@ async function open(opts = {}) {
        global = (pageX - offsetLeft) * dpr / aspect_scale + view.left */
     map: async () => JSON.parse(await evaluate(`JSON.stringify((function(){
       var rt=window.xfruntime,c=rt.canvas,r=c.getBoundingClientRect();
-      var v=rt.running_layout.calculateViewRect();
+      var v={left:0,top:0};
+      try{ if(rt.running_layout&&rt.running_layout.calculateViewRect) v=rt.running_layout.calculateViewRect(); }catch(e){}
       return {left:r.left,top:r.top,w:r.width,h:r.height,gw:rt.width,gh:rt.height,
-              vx:v.left,vy:v.top,dpr:rt.devicePixelRatio||1,aspect:rt.aspect_scale||1,
+              vx:v.left||0,vy:v.top||0,dpr:rt.devicePixelRatio||1,aspect:rt.aspect_scale||1,
               mobile:!!rt.isMobile};
     })())`)),
     toPage: (m, gx, gy) => ({ x: m.left + (gx - m.vx) * m.aspect / m.dpr, y: m.top + (gy - m.vy) * m.aspect / m.dpr }),
