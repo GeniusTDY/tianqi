@@ -14,6 +14,11 @@ const DUMP = `(function(){
   out.shown=v['物品详情已显示']?v['物品详情已显示'].data:'NOVAR';
   out.hidden=v['物品详情隐藏']?v['物品详情隐藏'].data:'NOVAR';
   out.layout=rt.running_layout.name;
+  out.texts=(function(){var r=[];rt.types_by_index.forEach(function(t){(t.instances||[]).forEach(function(o){
+    if(!o||o.isDestroyed||typeof o.text!=='string'||!o.text)return;
+    if(o.visible===false||(o.layer&&o.layer.visible===false))return;
+    r.push([t.name,o.text.slice(0,16),Math.round(o.x),Math.round(o.y)]);
+  });});return r;})();
   var m=T('鼠标操作');
   out.mouse=m&&m.instances[0]?[Math.round(m.instances[0].mouseXcanvas),Math.round(m.instances[0].mouseYcanvas)]:null;
   return JSON.stringify(out);
@@ -50,6 +55,24 @@ const DUMP = `(function(){
     return 1;})()`);
   await b.tapGame(864, 85, 1200); await b.fixBBoxes();
   console.log('DUMP0', await b.evaluate(DUMP));
+  console.log('DEFAULT', await b.evaluate(`(function(){
+    var rt=window.xfruntime,T=null,ls=rt.running_layout.layers,L=null;
+    for(var i=0;i<rt.types_by_index.length;i++){if(rt.types_by_index[i].name==='背包道具使用'){T=rt.types_by_index[i];break;}}
+    for(var i=0;i<ls.length;i++){if(ls[i].name==='亚比背包动态UI'){L=ls[i];break;}}
+    if(!T||!L) return 'NOTYPE';
+    var o=null; try{o=rt.createInstance(T,L,600,300,false);}catch(e){return 'ERR '+e.message;}
+    if(!o) return 'NULL';
+    window.__t1509=o;
+    return JSON.stringify({text:o.text});
+  })()`));
+  await new Promise(r => setTimeout(r, 400));
+  console.log('CLEARED', await b.evaluate(`(function(){
+    var o=window.__t1509;
+    if(!o||o.isDestroyed) return 'GONE';
+    var s=JSON.stringify({text:o.text});
+    try{ window.xfruntime.DestroyInstance(o); }catch(e){}
+    return s;
+  })()`));
 
   const posOf = async (n) => JSON.parse(await b.evaluate(`(function(){
     var rt=window.xfruntime,t=null;

@@ -3512,7 +3512,8 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     for (var p = 0; p < PAGES.length; p++){
       var cfg = PAGES[p];
       var page = { cfg: cfg, bg: C.types[cfg.bg] || null, name: C.types[cfg.name] || null,
-                   desc: C.types[cfg.desc] || null, array: C.types[cfg.array] || null };
+                   desc: C.types[cfg.desc] || null, array: C.types[cfg.array] || null,
+                   btn: C.types[cfg.btn] || null };
       if (!page.bg || !page.name || !page.desc || !page.array) continue;
       /* 描述文字压在使用按钮上面，若参与命中会挡住「使用」：让它们点击穿透 */
       page.bg.touch_pass = true;
@@ -3563,12 +3564,32 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     return null;
   }
 
+  /* 亚比道具页的「使用」按钮（背包道具使用）默认文本是占位字「按钮」。
+     游戏只在「批量使用亚比道具」那条事件里清空过它，正常点道具时没人清，
+     于是按钮上一直挂着「按钮」两个字。这里按背包页（使用按钮 935）的做法
+     每帧清空一次：谁创建、谁复用都不影响。 */
+  function clearBtnText(c){
+    var names = ['使用按钮', '背包道具使用'];
+    for (var i = 0; i < names.length; i++){
+      var t = c.types[names[i]];
+      if (!t || !t.instances) continue;
+      for (var j = 0; j < t.instances.length; j++){
+        var o = t.instances[j];
+        if (!o || o.isDestroyed) continue;
+        if (o.text === undefined || o.text === null || o.text === '') continue;
+        o.text = '';
+        o.text_changed = true;
+      }
+    }
+  }
+
   function sync(){
     try {
       var rt = window.xfruntime;
       if (!rt || !rt.varsByName || !rt.types_by_index) return;
       var c = cache(rt);
       if (!c.panel || !c.pages.length) return;
+      clearBtnText(c);
 
       var sel = rt.varsByName[SEL];
       var id = sel ? String(sel.data === null || sel.data === undefined ? '' : sel.data) : '';
