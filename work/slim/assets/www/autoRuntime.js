@@ -3612,6 +3612,26 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       for (var j = 0; j < t.instances.length; j++){
         var o = t.instances[j];
         if (!o || o.isDestroyed) continue;
+        /* 真机上这个对象会把 text 画出来，而且被 31×18 的帧裁成竖排两半
+           （就是「按钮」两个字上下截断的样子）。只清一次没用——游戏的某些
+           路径会在之后重新写回，所以给实例装一个 setter 拦截：凡是写进来
+           恰好等于占位字「按钮」的，一律吞成空串。 */
+        if (!o.__tqTextGuard){
+          o.__tqTextGuard = true;
+          (function(inst){
+            var v = inst.text;
+            try {
+              Object.defineProperty(inst, 'text', {
+                configurable: true,
+                get: function(){ return v; },
+                set: function(x){
+                  v = (typeof x === 'string' && x === '按钮') ? '' : x;
+                  inst.text_changed = true;
+                }
+              });
+            } catch (e) {}
+          })(o);
+        }
         /* 这个对象是「文本精灵」：文本可能挂在实例、也可能挂在 properties 里，
            凡是恰好等于占位字「按钮」的字符串字段一起清掉。 */
         if (o.properties){
