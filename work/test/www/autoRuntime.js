@@ -3594,8 +3594,38 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
      游戏只在「批量使用亚比道具」那条事件里清空过它，正常点道具时没人清，
      于是按钮上一直挂着「按钮」两个字。这里按背包页（使用按钮 935）的做法
      每帧清空一次：谁创建、谁复用都不影响。 */
+  /* 这两个按钮的文字由贴图提供（31×18 的帧里就画着「使用」），对象自带的
+     text 不该显示：真机会把 text 画出来，而框只有 31×18，两个字换行后
+     被上下裁断，就成了「竖排白色残字」。
+     引擎的绘制入口是 if ("" !== this.text) 才画，所以只要 text 永远是空串，
+     就不可能出现；只在事后清空会有一帧窗口（实例刚建、或游戏写回后抢先
+     渲染），所以直接把 text 封成只读空串：任何写入都忽略。 */
+  function sealBtnText(o){
+    if (!o || o.isDestroyed || o.__tqTextSealed) return;
+    o.__tqTextSealed = true;
+    try {
+      Object.defineProperty(o, 'text', {
+        configurable: true,
+        get: function(){ return ''; },
+        set: function(x){ o.text_changed = true; }
+      });
+    } catch (e) {
+      try { o.text = ''; o.text_changed = true; } catch (e2) {}
+    }
+  }
+  var BTN_NAMES = ['使用按钮', '背包道具使用'];
+  /* 实例一创建就封口，消除「创建到下一帧清空」之间的窗口 */
+  if (window.__TQ_ON_CREATE__){
+    window.__TQ_ON_CREATE__(function(inst){
+      try {
+        var tn = inst && inst.type && inst.type.name;
+        if (tn === BTN_NAMES[0] || tn === BTN_NAMES[1]) sealBtnText(inst);
+      } catch (e) {}
+    });
+  }
+
   function clearBtnText(c){
-    var names = ['使用按钮', '背包道具使用'];
+    var names = BTN_NAMES;
     for (var i = 0; i < names.length; i++){
       var t = c.types[names[i]];
       if (!t) continue;
@@ -3616,22 +3646,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
            （就是「按钮」两个字上下截断的样子）。只清一次没用——游戏的某些
            路径会在之后重新写回，所以给实例装一个 setter 拦截：凡是写进来
            恰好等于占位字「按钮」的，一律吞成空串。 */
-        if (!o.__tqTextGuard){
-          o.__tqTextGuard = true;
-          (function(inst){
-            var v = inst.text;
-            try {
-              Object.defineProperty(inst, 'text', {
-                configurable: true,
-                get: function(){ return v; },
-                set: function(x){
-                  v = (typeof x === 'string' && x === '按钮') ? '' : x;
-                  inst.text_changed = true;
-                }
-              });
-            } catch (e) {}
-          })(o);
-        }
+        sealBtnText(o);
         /* 这个对象是「文本精灵」：文本可能挂在实例、也可能挂在 properties 里，
            凡是恰好等于占位字「按钮」的字符串字段一起清掉。 */
         if (o.properties){
