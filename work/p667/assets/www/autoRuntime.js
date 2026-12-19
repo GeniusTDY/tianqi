@@ -4046,9 +4046,30 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
             if (!t || (t.name !== '使用按钮' && t.name !== '背包道具使用') || !t.instances) continue;
             for (j = 0; j < t.instances.length; j++){
               o = t.instances[j];
-              if (o && !o.isDestroyed && o.visible !== false && o.width > 0){
-                boxes.push([o.x - o.width / 2, o.y - o.height / 2, o.x + o.width / 2, o.y + o.height / 2]);
-              }
+              if (!o || o.isDestroyed || o.__tqIsCover) continue;
+              if (o.visible === false || !(o.width > 0)) continue;
+              boxes.push([o.x - o.width / 2, o.y - o.height / 2, o.x + o.width / 2, o.y + o.height / 2]);
+              /* 物理覆盖：同类型再画一张同位置的贴图，追加在图层末尾，
+                 绘制顺序在按钮之后，把任何压在按钮上的文字遮掉；
+                 touch_pass 让它不参与命中，点击照样落到下面的真按钮。 */
+              try {
+                var cv = o.__tqCover;
+                if (!cv || cv.isDestroyed){
+                  cv = rt.createInstance(t, o.layer, o.x, o.y, false);
+                  if (cv){
+                    cv.__tqIsCover = true;
+                    cv.touch_pass = true;
+                    o.__tqCover = cv;
+                    if (window.__TQ_SEAL_BTN__) window.__TQ_SEAL_BTN__(cv);
+                  }
+                } else {
+                  cv.x = o.x; cv.y = o.y;
+                  if (cv.visible === false) cv.visible = true;
+                  if (cv.opacity === 0) cv.opacity = 1;
+                  cv.bbox_changed = true;
+                  if (cv.update_bbox) cv.update_bbox();
+                }
+              } catch (e3) {}
             }
           }
           if (boxes.length){
