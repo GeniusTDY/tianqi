@@ -14,6 +14,14 @@ const DUMP = `(function(){
   out.shown=v['物品详情已显示']?v['物品详情已显示'].data:'NOVAR';
   out.hidden=v['物品详情隐藏']?v['物品详情隐藏'].data:'NOVAR';
   out.layout=rt.running_layout.name;
+  out.measure={};
+  ['亚比道具物品描述','亚比道具物品说明','物品描述','物品说明'].forEach(function(n){
+    var t=T(n); if(!t||!t.instances||!t.instances[0])return;
+    var o=t.instances[0];
+    out.measure[n]={x:Math.round(o.x),y:Math.round(o.y),w:Math.round(o.width),h:Math.round(o.height),
+      hx:o.hotspotX,hy:o.hotspotY,textH:o.layout?Math.round(o.layout.textHeight):null,
+      scrollH:o.maxScrollHeight?Math.round(o.maxScrollHeight):null,len:String(o.text||'').length};
+  });
   out.texts=(function(){var r=[];rt.types_by_index.forEach(function(t){(t.instances||[]).forEach(function(o){
     if(!o||o.isDestroyed||typeof o.text!=='string'||!o.text)return;
     if(o.visible===false||(o.layer&&o.layer.visible===false))return;

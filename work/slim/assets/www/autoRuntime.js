@@ -3564,6 +3564,32 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     return null;
   }
 
+  /* 描述底框按文字长高（做法同「装备详细信息」那套）：
+     这两个对象都是右上角锚点（hotspot 1,0），加高只向下延伸、顶边不动，
+     所以直接按「描述相对底框顶部的距离 + 排版后文字高 + 留白」撑底框。
+     文字没了就缩回原高，不会留下一个空大框。 */
+  var DESC_PAD = 10;
+  function setH(o, h){
+    if (Math.abs((o.height || 0) - h) < 0.5) return;
+    o.height = h;
+    if (typeof o.set_bbox_changed === 'function') o.set_bbox_changed();
+    else o.bbox_changed = true;
+  }
+  function fitDesc(bg, txt){
+    if (!bg || !txt) return;
+    if (txt.__tqBaseH === undefined) txt.__tqBaseH = txt.height || 0;
+    if (bg.__tqBaseH === undefined) bg.__tqBaseH = bg.height || 0;
+    var th = txt.maxScrollHeight || (txt.layout && txt.layout.textHeight) || 0;
+    if (!(th > 0)){
+      setH(txt, txt.__tqBaseH);
+      setH(bg, bg.__tqBaseH);
+      return;
+    }
+    setH(txt, Math.max(txt.__tqBaseH, th + 2));
+    var top = (txt.y || 0) - (bg.y || 0);
+    setH(bg, Math.max(bg.__tqBaseH, top + th + DESC_PAD));
+  }
+
   /* 亚比道具页的「使用」按钮（背包道具使用）默认文本是占位字「按钮」。
      游戏只在「批量使用亚比道具」那条事件里清空过它，正常点道具时没人清，
      于是按钮上一直挂着「按钮」两个字。这里按背包页（使用按钮 935）的做法
@@ -3610,6 +3636,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
 
         var it = findRow(page, id);
         if (it){ setText(nm, it.name); setText(d, it.desc); }
+        fitDesc(b, d);
 
         if (rt.varsByName[SHOWN]) rt.varsByName[SHOWN].data = 1;
         if (rt.varsByName[HIDDEN]) rt.varsByName[HIDDEN].data = 0;
