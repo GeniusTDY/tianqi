@@ -3598,13 +3598,31 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     var names = ['使用按钮', '背包道具使用'];
     for (var i = 0; i < names.length; i++){
       var t = c.types[names[i]];
-      if (!t || !t.instances) continue;
+      if (!t) continue;
+      /* 类型默认实例里的文本也清掉：这个对象是「文本精灵」，实例若是从默认实例
+         复制的，只清实例有时会被下一次重建覆盖。 */
+      var di = t.default_instance;
+      if (di && di.length){
+        for (var k = 0; k < di.length; k++){
+          var v = di[k];
+          if (v && typeof v === 'object' && typeof v.text === 'string' && v.text) v.text = '';
+        }
+      }
+      if (!t.instances) continue;
       for (var j = 0; j < t.instances.length; j++){
         var o = t.instances[j];
         if (!o || o.isDestroyed) continue;
+        /* 这个对象是「文本精灵」：文本可能挂在实例、也可能挂在 properties 里，
+           凡是恰好等于占位字「按钮」的字符串字段一起清掉。 */
+        if (o.properties){
+          for (var key in o.properties){
+            if (o.properties[key] === '按钮') o.properties[key] = '';
+          }
+        }
         if (o.text === undefined || o.text === null || o.text === '') continue;
         o.text = '';
         o.text_changed = true;
+        if (typeof o.set_bbox_changed === 'function') o.set_bbox_changed();
       }
     }
   }
@@ -3614,8 +3632,8 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       var rt = window.xfruntime;
       if (!rt || !rt.varsByName || !rt.types_by_index) return;
       var c = cache(rt);
+      clearBtnText(c);                       /* 按钮占位文本先清，不受后面提前返回影响 */
       if (!c.panel || !c.pages.length) return;
-      clearBtnText(c);
 
       var sel = rt.varsByName[SEL];
       var id = sel ? String(sel.data === null || sel.data === undefined ? '' : sel.data) : '';
