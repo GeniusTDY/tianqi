@@ -4,7 +4,7 @@ cd /workspace/work
 RUN=/workspace/work/runtime
 ENV=/workspace/work/env
 GAME=/workspace/work/full/assets/www
-PATCH_VER="${PATCH_VER:-3.11.728}"
+PATCH_VER="${PATCH_VER:-3.11.729}"
 APK_URL="${APK_URL:-https://github.com/GeniusTDY/tianqi/releases/download/v3.8.13/TianQi-Full-v3.8.13.apk}"
 PATCH_URL="${PATCH_URL:-https://github.com/GeniusTDY/tianqi/releases/download/v${PATCH_VER}/patch-${PATCH_VER}.zip}"
 mkdir -p "$RUN/logs" "$RUN/chromeprof" "$ENV/placeholder" /workspace/work/cache
