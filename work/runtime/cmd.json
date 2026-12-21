@@ -1,1 +1,1 @@
-{"seq": 101, "expr": "(function(){var r=xfruntime; var lay=r.running_layout.layers.filter(function(l){return l.name==='\u51b0\u9b44\u7075\u767d\u864e\u6311\u6218\u754c\u9762'})[0]; lay.visible=true; r.redraw=true; var st=r.types_by_index.filter(function(t){return /\u5df2\u6218\u80dc\u6807\u5fd7_/.test(t.name)}).map(function(t){return t.name+':'+t.instances[0].visible}); return JSON.stringify(st);})()", "shot": "/workspace/work/preview_tiger_all_won.png"}
+{"seq": 105, "expr": "(function(){return 'done';})()", "shot": "/workspace/work/test_final_browser2.png"}
