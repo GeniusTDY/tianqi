@@ -1,1 +1,1 @@
-{"seq": 105, "expr": "(function(){return 'done';})()", "shot": "/workspace/work/test_final_browser2.png"}
+{"seq": 106, "expr": "(function(){var d=document.getElementById('halo-test'); if(d) d.remove(); return 'cleaned';})()", "shot": "/workspace/work/cleanup_763.png"}
