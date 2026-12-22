@@ -345,6 +345,29 @@ def fill_top(bgr, mask, invalid):
     return out
 
 
+def remove_tl_corner_stroke(img):
+    """去掉左上顶角突兀的短粗笔触（原覆盖层切剩的短肋段），用调和插值把局部蓝带补顺。"""
+    out = img.astype(np.float32).copy()
+    # 短粗线逐行中心（x），覆盖笔触本体与 AA 边
+    centers = {0: 0.6, 1: 0.8, 2: 1.2, 3: 1.7, 4: 2.2, 5: 2.6, 6: 3.0, 7: 3.7,
+               8: 4.5, 9: 5.3, 10: 6.2, 11: 7.0, 12: 7.2, 13: 7.2, 14: 7.2,
+               15: 7.0, 16: 7.0}
+    H, W = 20, 13
+    mask = np.zeros((H, W), bool)
+    for y, cx in centers.items():
+        row = np.abs(np.arange(W) - cx) <= 3.5
+        row[11:] = False
+        mask[y] = row
+    # 只在该小块内迭代（边界取相邻干净像素），Neumann 边界
+    reg = out[:H, :W]
+    for _ in range(800):
+        p = np.pad(reg, ((1, 1), (1, 1), (0, 0)), mode="edge")
+        avg = 0.25 * (p[:-2, 1:-1] + p[2:, 1:-1] + p[1:-1, :-2] + p[1:-1, 2:])
+        reg[mask] = avg[mask]
+    out[:H, :W] = reg
+    return np.clip(out + 0.5, 0, 255).astype(np.uint8)
+
+
 def main():
     bgr = load_bgr(SRC)
     mask_left, mask_top = build_masks(bgr)
@@ -359,6 +382,7 @@ def main():
 
     im1 = fill_left(bgr, mask_left, invalid_left)
     im2 = fill_top(im1, mask_top, invalid_top)
+    im2 = remove_tl_corner_stroke(im2)
     cv2.imencode(".png", im2)[1].tofile(f"{OUT}/355193004_clean.png")
     print("saved clean")
 
