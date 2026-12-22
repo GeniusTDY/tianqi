@@ -81,7 +81,13 @@ def build_masks(bgr):
     seam9 = (yy == 9) & top_geo & (b >= 180) & (r <= 100) & (g <= 150) & (~cream_mask(bgr)) & (~screw_mask(bgr))
     # 右上飘带穿过覆盖层左边界处(x=921..922)残留的混色 AA 列，一并按参考行重建以免出现竖向折痕
     wing_edge = (yy <= 8) & (xx >= 921) & (xx <= 922)
-    return left_geo, mt | seam | seam10 | seam9 | wing_edge
+    # 右上 y=9 行在奶白/描边之间的覆盖层边缘偏暗青蓝残留，不重建会在飘带里留下一条细青线
+    seam9_wing = ((yy == 9) & (xx >= TOP_ZONE_X_TR) & (b >= 140) & (b - r >= 40)
+                  & (~cream_mask(bgr)) & (~screw_mask(bgr)))
+    # 右上覆盖层内未落入亮色阈值的偏暗蓝残留（如 x=942..945,y=8），不重建会在延展出的奶白飘带中留下蓝色碎片
+    wing_rest = ((yy <= 8) & (xx >= TOP_ZONE_X_TR) & (b >= 150) & (b - r >= 60)
+                 & (~cream_mask(bgr)) & (~dark_mask(bgr)) & (~screw_mask(bgr)))
+    return left_geo, mt | seam | seam10 | seam9 | wing_edge | wing_rest | seam9_wing
 
 
 def structure_tangent(bgr, sigma=1.8):
