@@ -48,20 +48,40 @@ def dilate(mask, r):
     return cv2.dilate(mask.astype(np.uint8), k).astype(bool)
 
 
-def screw_mask(bgr):
+def _screw_boxes(bgr):
     im = bgr.astype(np.int32)
     b, g, r = im[..., 0], im[..., 1], im[..., 2]
     cyan = (g > 175) & (b > 200) & (r < 160) & (g - r > 55)
     n, lab, stats, cent = cv2.connectedComponentsWithStats(cyan.astype(np.uint8), 8)
-    mask = np.zeros(bgr.shape[:2], np.uint8)
+    boxes = []
     for i in range(1, n):
         x, y, w, h, a = stats[i]
         if a < 55 or a > 400 or w > 22 or h > 20 or y <= 2:
             continue
         if not (0.55 <= w / max(h, 1) <= 1.8):
             continue
+        boxes.append((int(x), int(y), int(w), int(h)))
+    return boxes
+
+
+def screw_mask(bgr):
+    mask = np.zeros(bgr.shape[:2], np.uint8)
+    for x, y, w, h in _screw_boxes(bgr):
         mask[max(0, y - 5):y + h + 5, max(0, x - 5):x + w + 5] = 1
     return mask.astype(bool)
+
+
+def screw_core_mask(bgr, grow=4.5, top_pad=3):
+    """螺丝本体+暗环+外圈柔光的保护掩码（圆盘状，不含上方背景），避免修复时擦掉描边。"""
+    h, w = bgr.shape[:2]
+    yy, xx = np.mgrid[0:h, 0:w]
+    core = np.zeros((h, w), bool)
+    for x, y, bw, bh in _screw_boxes(bgr):
+        cx = x + (bw - 1) / 2.0
+        cy = y + (bh - 1) / 2.0
+        rad = max(bw, bh) / 2.0 + grow
+        core |= ((xx - cx) ** 2 + (yy - cy) ** 2 <= rad * rad) & (yy >= y - top_pad)
+    return core
 
 
 def build_masks(bgr):
@@ -87,7 +107,9 @@ def build_masks(bgr):
     # 右上覆盖层内未落入亮色阈值的偏暗蓝残留（如 x=942..945,y=8），不重建会在延展出的奶白飘带中留下蓝色碎片
     wing_rest = ((yy <= 8) & (xx >= TOP_ZONE_X_TR) & (b >= 150) & (b - r >= 60)
                  & (~cream_mask(bgr)) & (~dark_mask(bgr)) & (~screw_mask(bgr)))
-    return left_geo, mt | seam | seam10 | seam9 | wing_edge | wing_rest | seam9_wing
+    mask_top = mt | seam | seam10 | seam9 | wing_edge | wing_rest | seam9_wing
+    mask_top &= ~screw_core_mask(bgr)
+    return left_geo, mask_top
 
 
 def structure_tangent(bgr, sigma=1.8):
