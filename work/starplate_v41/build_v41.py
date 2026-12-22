@@ -104,8 +104,16 @@ def resize_premult(rgba, tw, th):
 DISC_DY = -5  # 圆盘主体整体上移 5px（文字层位置不动）
 
 
+def top_ext(tgt):
+    """为容纳上移后的完整吊环，画布顶部需要额外延展的行数。"""
+    return max(0, -(tgt["bbox"][1] + DISC_DY))
+
+
 def place_disc(rgba, tgt):
-    """等比缩放到目标轮廓高度（顶部对齐目标 bbox 顶，再整体上移 DISC_DY），水平居中于目标 bbox。"""
+    """等比缩放到目标轮廓高度（顶部对齐目标 bbox 顶，再整体上移 DISC_DY），水平居中于目标 bbox。
+    画布顶部延展 extra=top_ext(tgt) 行，圆盘整体下移 extra 放入（等效于画布向上延展、内容相对画布下移）。"""
+    extra = top_ext(tgt)
+    new_h = tgt["h"] + extra
     x0, y0, x1, y1 = tgt["bbox"]
     bw, bh = x1 - x0, y1 - y0
     sh, sw = rgba.shape[:2]
@@ -115,21 +123,25 @@ def place_disc(rgba, tgt):
     small = resize_premult(rgba, tw, th)
     cx = (x0 + x1) / 2.0
     px = int(round(cx - tw / 2.0))
-    py = y0 + DISC_DY
-    canvas = np.zeros((tgt["h"], tgt["w"], 4), np.float32)
+    py = y0 + DISC_DY + extra
+    canvas = np.zeros((new_h, tgt["w"], 4), np.float32)
     # 裁剪到画布内
     sx0, sy0 = max(0, -px), max(0, -py)
     dx0, dy0 = max(0, px), max(0, py)
     cw = min(tw - sx0, tgt["w"] - dx0)
-    chh = min(th - sy0, tgt["h"] - dy0)
+    chh = min(th - sy0, new_h - dy0)
     canvas[dy0:dy0 + chh, dx0:dx0 + cw] = small[sy0:sy0 + chh, sx0:sx0 + cw]
     return (canvas * 255.0 + 0.5).astype(np.uint8), (px, py, px + tw, py + th)
 
 
-def crop_text(path, shift, w, h):
+def crop_text(path, shift, w, h, extra_top=0):
     a = np.array(Image.open(path).convert("RGBA"))
     assert a.shape[1] == w and a.shape[0] >= h + shift, (path, a.shape)
-    return np.ascontiguousarray(a[shift:shift + h])
+    t = np.ascontiguousarray(a[shift:shift + h])
+    if extra_top:
+        pad = np.zeros((extra_top, w, 4), np.uint8)
+        t = np.ascontiguousarray(np.vstack([pad, t]))
+    return t
 
 
 def composite(disc_rgba, text_rgba):
@@ -187,19 +199,19 @@ def main():
         if tag == "disabled":
             variants.append(("silver", tgt["text_silver"]))  # 备选存档，不作为主图
         for style, tpath in variants:
-            text = crop_text(tpath, tgt["shift"], tgt["w"], tgt["h"])
+            text = crop_text(tpath, tgt["shift"], tgt["w"], tgt["h"], top_ext(tgt))
             comp = composite(disc_rgba, text)
             cp = f"{OUT}/{tgt['name']}_v41_{style}.png"
             comp.save(cp)
             outputs[(tag, style)] = (comp, cp)
-            print(f"[build] {tag}/{style}: {comp.size} placed={placed} -> {cp}")
+            print(f"[build] {tag}/{style}: {comp.size} extra_top={top_ext(tgt)} placed={placed} -> {cp}")
 
     # ---------- 预览总览：2×2 四态（normal金 / hover金 / pressed金 / disabled金） ----------
     states = [
-        ("normal（常态）", outputs[("normal", "gold")][0], "135×120 · 3168340070.webp · 金字"),
-        ("hover（悬停）", outputs[("hover", "gold")][0], "147×133 · 1666869563.webp · 金字"),
-        ("pressed（按下）", outputs[("hover", "gold")][0], "147×133 · 与 hover 共用同一张图 · 金字"),
-        ("disabled（禁用）", outputs[("disabled", "gold")][0], "135×120 · 2672359188.webp · 金字"),
+        ("normal（常态）", outputs[("normal", "gold")][0], f"{outputs[('normal', 'gold')][0].width}×{outputs[('normal', 'gold')][0].height} · 3168340070 · 金字"),
+        ("hover（悬停）", outputs[("hover", "gold")][0], f"{outputs[('hover', 'gold')][0].width}×{outputs[('hover', 'gold')][0].height} · 1666869563 · 金字"),
+        ("pressed（按下）", outputs[("hover", "gold")][0], f"{outputs[('hover', 'gold')][0].width}×{outputs[('hover', 'gold')][0].height} · 与 hover 共用同一张图 · 金字"),
+        ("disabled（禁用）", outputs[("disabled", "gold")][0], f"{outputs[('disabled', 'gold')][0].width}×{outputs[('disabled', 'gold')][0].height} · 2672359188 · 金字"),
     ]
     tiles = [tile(im, 6, t, s) for t, im, s in states]
     pad = 20
@@ -250,7 +262,10 @@ def main():
         chk2 = Image.open(p).convert("RGBA")
         arr = np.array(chk2)
         ys, xs = np.where(arr[..., 3] > 8)
-        print(f"[verify] {tag}/{style} {chk2.size} bbox=({xs.min()},{ys.min()})-({xs.max()+1},{ys.max()+1}) 与目标一致: {chk2.size == (TARGETS[tag]['w'], TARGETS[tag]['h'])}")
+        exp = (TARGETS[tag]["w"], TARGETS[tag]["h"] + top_ext(TARGETS[tag]))
+        d = np.array(Image.open(f"{OUT}/{TARGETS[tag]['name']}_v41_disc.png").convert("RGBA"))
+        dtop = int((d[0, :, 3] > 128).sum())
+        print(f"[verify] {tag}/{style} {chk2.size} 期望{exp} 一致: {chk2.size == exp} bbox=({xs.min()},{ys.min()})-({xs.max()+1},{ys.max()+1}) 圆盘顶行宽={dtop}")
 
 
 if __name__ == "__main__":
