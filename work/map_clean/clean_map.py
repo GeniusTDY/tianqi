@@ -477,6 +477,8 @@ def main():
     # 右上飞檐的两条奶白飘带(含描边)本身穿过接缝，应沿自身斜率延续而非被剔除
     invalid_top[:, 850:956] = False
     invalid_left = screw
+    # 右上旧切边残留的混色/振铃列(x916..920)一并纳入重建，避免新羽带与旧残列形成竖向接缝
+    mask_top[0:10, 916:922] = True
     print("mask_left", int(mask_left.sum()), "mask_top", int(mask_top.sum()))
 
     im1 = fill_left(bgr, mask_left, invalid_left)
