@@ -153,16 +153,14 @@ def checker(w, h, s=6):
 def tile(im, Z=6, label="", sub=""):
     flat = flatten(im)
     base = Image.fromarray(flat, "RGB").resize((im.width * Z, im.height * Z), Image.Resampling.NEAREST)
-    ck = checker(base.width, base.height, max(4, Z)).convert("RGB")
-    # 棋盘格只作底衬，图标本身是合成后的 RGB（已不成透明）
-    lab_h = 42
-    t = Image.new("RGB", (base.width, base.height + lab_h), (255, 255, 255))
+    lab_h = 54
+    t = Image.new("RGB", (base.width + 16, base.height + lab_h), (255, 255, 255))
     dd = ImageDraw.Draw(t)
     if label:
-        dd.text((8, 4), label, font=ImageFont.truetype(FONT, 19), fill=(20, 24, 34))
+        dd.text((8, 5), label, font=ImageFont.truetype(FONT, 19), fill=(20, 24, 34))
     if sub:
-        dd.text((8, 24), sub, font=ImageFont.truetype(FONT, 14), fill=(120, 126, 140))
-    t.paste(base, (0, lab_h))
+        dd.text((8, 28), sub, font=ImageFont.truetype(FONT, 14), fill=(120, 126, 140))
+    t.paste(base, (8, lab_h))
     return t
 
 
@@ -182,11 +180,9 @@ def main():
         disc_rgba, placed = place_disc(discs[key], tgt)
         p = f"{OUT}/{tgt['name']}_v41_disc.png"
         Image.fromarray(disc_rgba, "RGBA").save(p)
-        variants = []
+        variants = [("gold", tgt["text_gold"])]
         if tag == "disabled":
-            variants = [("silver", tgt["text_silver"]), ("gold", tgt["text_gold"])]
-        else:
-            variants = [("gold", tgt["text_gold"])]
+            variants.append(("silver", tgt["text_silver"]))  # 备选存档，不作为主图
         for style, tpath in variants:
             text = crop_text(tpath, tgt["shift"], tgt["w"], tgt["h"])
             comp = composite(disc_rgba, text)
@@ -195,22 +191,27 @@ def main():
             outputs[(tag, style)] = (comp, cp)
             print(f"[build] {tag}/{style}: {comp.size} placed={placed} -> {cp}")
 
-    # ---------- 预览总览：2×2（normal金 / hover金 / disabled银 / disabled金） ----------
-    tiles = [
-        tile(outputs[("normal", "gold")][0], 6, "normal · 金（135×120）", "v41 优化圆盘 + v30 金色字体"),
-        tile(outputs[("hover", "gold")][0], 6, "hover / pressed · 金（147×133）", "v41 优化圆盘 + v30 金色字体"),
-        tile(outputs[("disabled", "silver")][0], 6, "disabled · 银（135×120）", "v41 银灰圆盘 + 银色字体（沿用旧禁用态）"),
-        tile(outputs[("disabled", "gold")][0], 6, "disabled · 金（可选）", "v41 银灰圆盘 + 金色字体"),
+    # ---------- 预览总览：2×2 四态（normal金 / hover金 / pressed金 / disabled金） ----------
+    states = [
+        ("normal（常态）", outputs[("normal", "gold")][0], "135×120 · 3168340070.webp · 金字"),
+        ("hover（悬停）", outputs[("hover", "gold")][0], "147×133 · 1666869563.webp · 金字"),
+        ("pressed（按下）", outputs[("hover", "gold")][0], "147×133 · 与 hover 共用同一张图 · 金字"),
+        ("disabled（禁用）", outputs[("disabled", "gold")][0], "135×120 · 2672359188.webp · 金字"),
     ]
-    pad = 18
+    tiles = [tile(im, 6, t, s) for t, im, s in states]
+    pad = 20
     col_w = max(t.width for t in tiles)
     row_h = max(t.height for t in tiles)
-    board = Image.new("RGB", (col_w * 2 + pad * 3, row_h * 2 + pad * 3), (236, 238, 242))
+    board = Image.new("RGB", (col_w * 2 + pad * 3, row_h * 2 + pad * 3 + 56), (236, 238, 242))
+    dd = ImageDraw.Draw(board)
+    dd.text((pad, 14), "天启星盘 UI · v41 四态整体（优化圆盘 + 金色字体）", font=ImageFont.truetype(FONT, 26), fill=(24, 28, 38))
     for i, t in enumerate(tiles):
         r, c = divmod(i, 2)
-        board.paste(t, (pad + c * (col_w + pad), pad + r * (row_h + pad)))
-    bp = f"{ROOT}/starplate_v41_preview_all.png"
+        board.paste(t, (pad + c * (col_w + pad), 56 + pad + r * (row_h + pad)))
+    bp = f"{ROOT}/starplate_v41_preview_4states.png"
     board.save(bp)
+    bp2 = f"{ROOT}/starplate_v41_preview_all.png"
+    board.save(bp2)
     print("[preview]", bp, board.size)
 
     # 单张 6× 放大图（方便内联查看）
@@ -224,10 +225,9 @@ def main():
     for tag in ("normal", "hover", "disabled"):
         tgt = TARGETS[tag]
         orig = Image.open(f"{ORIG}/{tgt['name']}.webp").convert("RGBA")
-        style = "silver" if tag == "disabled" else "gold"
-        new = outputs[(tag, style)][0]
+        new = outputs[(tag, "gold")][0]
         a = tile(orig, 5, f"原素材 {tag}", f"{orig.width}×{orig.height} 含蓝字")
-        b = tile(new, 5, f"v41 {tag}（{'银字' if tag=='disabled' else '金字'}）", f"{new.width}×{new.height} 优化圆盘 + 旧字体")
+        b = tile(new, 5, f"v41 {tag}（金字）", f"{new.width}×{new.height} 优化圆盘 + 金色字体")
         row = Image.new("RGB", (a.width + b.width + 30, max(a.height, b.height)), (236, 238, 242))
         row.paste(a, (0, 0)); row.paste(b, (a.width + 30, 0))
         rows.append(row)
