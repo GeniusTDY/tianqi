@@ -72,7 +72,8 @@ def screw_mask(bgr):
 
 
 def screw_core_mask(bgr, grow=4.5, top_pad=3):
-    """螺丝本体+暗环+外圈柔光的保护掩码（圆盘状，不含上方背景），避免修复时擦掉描边。"""
+    """螺丝本体+暗环+外圈柔光的保护掩码（圆盘状，不含上方背景），避免修复时擦掉描边。
+    保护圈内若仍是旧覆盖层的亮青平涂色（如球顶紧邻的 y=8 行），不保护、交由重建清除残留。"""
     h, w = bgr.shape[:2]
     yy, xx = np.mgrid[0:h, 0:w]
     core = np.zeros((h, w), bool)
@@ -81,7 +82,10 @@ def screw_core_mask(bgr, grow=4.5, top_pad=3):
         cy = y + (bh - 1) / 2.0
         rad = max(bw, bh) / 2.0 + grow
         core |= ((xx - cx) ** 2 + (yy - cy) ** 2 <= rad * rad) & (yy >= y - top_pad)
-    return core
+    im = bgr.astype(np.int32)
+    b, g, r = im[..., 0], im[..., 1], im[..., 2]
+    strip_bg = (b >= 220) & (r >= 55) & (r <= 125) & (g >= 150) & (g <= 192)
+    return core & ~strip_bg
 
 
 def build_masks(bgr):
