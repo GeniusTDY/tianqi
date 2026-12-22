@@ -346,23 +346,24 @@ def fill_top(bgr, mask, invalid):
 
 
 def remove_tl_corner_stroke(img):
-    """去掉左上顶角突兀的短粗笔触（原覆盖层切剩的短肋段），用调和插值把局部蓝带补顺。"""
+    """去掉左上顶角突兀的短粗笔触（原覆盖层切剩的短肋段）及其晕边。
+    整块左上角蓝带(矩形)用调和插值重建：右侧/下侧以干净带面为边界，顶/左边 Neumann，
+    避免窄条修补时把残段周围的暗晕/杂色一并留在角部。"""
     out = img.astype(np.float32).copy()
-    # 短粗线逐行中心（x），覆盖笔触本体与 AA 边
-    centers = {0: 0.6, 1: 0.8, 2: 1.2, 3: 1.7, 4: 2.2, 5: 2.6, 6: 3.0, 7: 3.7,
-               8: 4.5, 9: 5.3, 10: 6.2, 11: 7.0, 12: 7.2, 13: 7.2, 14: 7.2,
-               15: 7.0, 16: 7.0}
-    H, W = 20, 13
+    H, W = 20, 12
     mask = np.zeros((H, W), bool)
-    for y, cx in centers.items():
-        row = np.abs(np.arange(W) - cx) <= 3.5
-        row[11:] = False
-        mask[y] = row
-    # 只在该小块内迭代（边界取相邻干净像素），Neumann 边界
+    mask[0:17, 0:10] = True
     reg = out[:H, :W]
-    for _ in range(800):
+    # 扩散时忽略深色主肋线像素（避免把肋线黑色当边界吸进角部）
+    lum = reg.mean(axis=2)
+    usable = mask | (lum >= 125)
+    for _ in range(2200):
         p = np.pad(reg, ((1, 1), (1, 1), (0, 0)), mode="edge")
-        avg = 0.25 * (p[:-2, 1:-1] + p[2:, 1:-1] + p[1:-1, :-2] + p[1:-1, 2:])
+        u = np.pad(usable.astype(np.float32), 1, mode="constant", constant_values=0.0)
+        num = (p[:-2, 1:-1] * u[:-2, 1:-1, None] + p[2:, 1:-1] * u[2:, 1:-1, None]
+               + p[1:-1, :-2] * u[1:-1, :-2, None] + p[1:-1, 2:] * u[1:-1, 2:, None])
+        den = (u[:-2, 1:-1] + u[2:, 1:-1] + u[1:-1, :-2] + u[1:-1, 2:])[..., None] + 1e-6
+        avg = num / den
         reg[mask] = avg[mask]
     out[:H, :W] = reg
     return np.clip(out + 0.5, 0, 255).astype(np.uint8)
