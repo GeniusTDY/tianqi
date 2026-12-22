@@ -18,7 +18,7 @@ os.makedirs(OUT, exist_ok=True)
 TOP_ZONE_X_TL = 181
 TOP_ZONE_X_TR = 919
 YS = 12.2
-XS = 11.0
+XS = 7.0
 
 
 def load_bgr(path):
@@ -70,18 +70,18 @@ def build_masks(bgr):
     sc = strip_color_mask(bgr)
     im = bgr.astype(np.int32)
     b, g, r = im[..., 0], im[..., 1], im[..., 2]
-    # 左竖条覆盖层颜色有深浅起伏（R 可达 ~147），用较宽松的蓝青色阈值，同时避开奶白飞檐(R>=150)
-    left_color = (b >= 215) & (g >= 160) & (r <= 148) & (b - r >= 70) & (g - r >= 30)
-    left_geo = (xx <= 6) & (yy >= 12) & (yy <= 145)
+    # 左竖条覆盖 x=0..6（x=7 起为原画内容），整带按真实结构斜率重建，避免逐色阈值漏填造成竖缝与台阶
+    left_geo = (xx <= 6) & (yy >= 12) & (yy <= 147)
     top_geo = (yy <= 11) & ((xx <= TOP_ZONE_X_TL) | (xx >= TOP_ZONE_X_TR))
     mt = top_geo & sc
     # 补掉接缝混合行 y=11 上的暗蓝过渡像素（保留奶白/描边/螺丝）
     seam = (yy == 11) & top_geo & (b >= 150) & (b - r >= 80) & (g <= 150)
-    # 接缝行 y=10 上被覆盖层边缘压暗的蓝色过渡像素（保留深色肋线/奶白/螺丝）
+    # 接缝行 y=9..10 上被覆盖层边缘压暗/混色的蓝色过渡像素（保留深色肋线/奶白/螺丝）
     seam10 = (yy == 10) & top_geo & (b >= 180) & (r <= 135) & (g <= 160) & (~cream_mask(bgr)) & (~screw_mask(bgr))
+    seam9 = (yy == 9) & top_geo & (b >= 180) & (r <= 100) & (g <= 150) & (~cream_mask(bgr)) & (~screw_mask(bgr))
     # 右上飘带穿过覆盖层左边界处(x=921..922)残留的混色 AA 列，一并按参考行重建以免出现竖向折痕
     wing_edge = (yy <= 8) & (xx >= 921) & (xx <= 922)
-    return left_geo & left_color, mt | seam | seam10 | wing_edge
+    return left_geo, mt | seam | seam10 | seam9 | wing_edge
 
 
 def structure_tangent(bgr, sigma=1.8):
@@ -235,7 +235,7 @@ def slope_dydx_field(work, x0, x1, invalid, sigma_t=1.5, smooth_y=2.0):
     return np.clip(np.where(den > 1e-3, num / np.maximum(den, 1e-6), 0.0), -1.6, 1.6)
 
 
-def left_slope_field(bgr, y0=12, y1=150, x0=8, x1=24, sigma=2.2):
+def left_slope_field(bgr, y0=12, y1=150, x0=8, x1=16, sigma=2.2):
     """左侧各高度结构的真实斜率 dy/dx（随高度变化：上部 ~0.55-1.0，下部 ~0.12-0.4）。"""
     tx, ty, coh = structure_tangent(bgr, sigma=2.0)
     h, w = tx.shape
