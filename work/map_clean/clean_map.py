@@ -369,6 +369,99 @@ def remove_tl_corner_stroke(img):
     return np.clip(out + 0.5, 0, 255).astype(np.uint8)
 
 
+def _wing_L(y):
+    return 181.0 + 3.9 * (y - 10.0)
+
+
+def _wing_R(y):
+    return 181.1 + 2.875 * y
+
+
+def _smooth01(t):
+    t = np.clip(t, 0.0, 1.0)
+    return t * t * (3 - 2 * t)
+
+
+def build_wing_profile(img):
+    """从右下方完整飞檐截面统计配色（BGR），用于补全左上被旧条带切掉的羽翼角。"""
+    rows = list(range(10, 14))
+    bins = 12
+    acc = np.zeros((bins, 3)); cnt = np.zeros(bins)
+    for y in rows:
+        l, r = _wing_L(y), _wing_R(y)
+        for x in range(int(np.ceil(l)) + 2, int(np.floor(r))):
+            b, g, rr = [float(v) for v in img[y, x]]
+            if b - g > 45 and rr < 140:   # 天空/蓝带，跳过
+                continue
+            u = (x - l) / max(1e-6, r - l)
+            if u < 0 or u > 1:
+                continue
+            k = min(bins - 1, int(u * bins))
+            acc[k] += (b, g, rr); cnt[k] += 1
+    prof = np.full((bins, 3), np.nan)
+    for k in range(bins):
+        if cnt[k] > 0:
+            prof[k] = acc[k] / cnt[k]
+    idx = np.arange(bins)
+    for c in range(3):
+        good = ~np.isnan(prof[:, c])
+        prof[:, c] = np.interp(idx, idx[good], prof[good, c])
+    prof[0] = 0.5 * prof[0] + 0.5 * np.array([252, 246, 225])
+    prof[-1] = 0.5 * prof[-1] + 0.5 * np.array([246, 238, 208])
+    sm = prof.copy()
+    sm[1:-1] = 0.25 * prof[:-2] + 0.5 * prof[1:-1] + 0.25 * prof[2:]
+    return sm
+
+
+def complete_tl_wing_corner(img):
+    """补上左上被旧蓝条覆盖切掉的飞檐/天花板飘带一角：
+    沿飞檐原有下缘深蓝描边的斜率向上延拓到顶边，奶白羽带用右下完整截面配色，
+    深蓝描边、奶白羽带、软 AA 与微弱颗粒一并还原。"""
+    out = img.astype(np.float32).copy()
+    prof = build_wing_profile(img)
+    bins = len(prof)
+    H, W = out.shape[:2]
+    rng = np.random.default_rng(7)
+    noise = rng.normal(0, 1.8, size=(H, W, 1)).astype(np.float32)
+
+    def ramp(v):
+        return np.clip(v, 0.0, 1.0)
+
+    def pcolor(u):
+        f = np.clip(u, 0, 1) * (bins - 1)
+        i = int(np.floor(f)); i2 = min(bins - 1, i + 1); t = f - i
+        return prof[i] * (1 - t) + prof[i2] * t
+
+    for y in range(0, 10):
+        l, r = _wing_L(y), _wing_R(y)
+        sr = l - 3.2
+        sl = sr - 10.5
+        xs = int(np.floor(sl)) - 5
+        bg_sky = out[y, max(0, xs)].copy() if xs >= 0 else out[y, 0].copy()
+        bx = int(np.ceil(r)) + 4
+        bg_r = out[y, min(W - 1, bx)].copy()
+        x0 = max(0, int(np.floor(sl)) - 3)
+        x1 = min(W - 1, int(np.ceil(r)) + 3)
+        if y == 9:
+            x1 = min(x1, 184)   # 第 9 行只修到旧切边附近，右侧保留原画
+        for x in range(x0, x1 + 1):
+            mid = 0.5 * (l + r)
+            base = bg_sky if x < mid else bg_r
+            a_s = ramp((x + 0.5 - (sl - 0.8)) / 2.0) * ramp(((sr + 1.2) - (x - 0.5)) / 2.0)
+            t_s = np.clip((x - sl) / max(1e-6, sr - sl), 0, 1)
+            s_col = np.array([66.0, 36.0, 2.0]) * (1 - 0.35 * np.abs(t_s - 0.5) * 2) \
+                    + np.array([105.0, 62.0, 6.0]) * (0.35 * np.abs(t_s - 0.5) * 2)
+            col = base * (1 - a_s) + s_col * a_s
+            a_c = _smooth01((x + 0.5 - (l - 0.8)) / 2.4) * _smooth01(((r + 1.0) - (x - 0.5)) / 2.6)
+            if a_c > 0:
+                u = (x - l) / max(1e-6, r - l)
+                c_col = pcolor(u)
+                col = col * (1 - a_c) + c_col * a_c
+                col = col + noise[y, x, 0] * a_c
+            out[y, x] = col
+    return np.clip(out + 0.5, 0, 255).astype(np.uint8)
+
+
 def main():
     bgr = load_bgr(SRC)
     mask_left, mask_top = build_masks(bgr)
@@ -384,6 +477,7 @@ def main():
     im1 = fill_left(bgr, mask_left, invalid_left)
     im2 = fill_top(im1, mask_top, invalid_top)
     im2 = remove_tl_corner_stroke(im2)
+    im2 = complete_tl_wing_corner(im2)
     cv2.imencode(".png", im2)[1].tofile(f"{OUT}/355193004_clean.png")
     print("saved clean")
 
