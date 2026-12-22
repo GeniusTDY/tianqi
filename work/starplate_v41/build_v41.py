@@ -101,8 +101,11 @@ def resize_premult(rgba, tw, th):
     return out
 
 
+DISC_DY = -5  # 圆盘主体整体上移 5px（文字层位置不动）
+
+
 def place_disc(rgba, tgt):
-    """等比缩放到目标轮廓高度（顶部对齐目标 bbox 顶），水平居中于目标 bbox。"""
+    """等比缩放到目标轮廓高度（顶部对齐目标 bbox 顶，再整体上移 DISC_DY），水平居中于目标 bbox。"""
     x0, y0, x1, y1 = tgt["bbox"]
     bw, bh = x1 - x0, y1 - y0
     sh, sw = rgba.shape[:2]
@@ -112,7 +115,7 @@ def place_disc(rgba, tgt):
     small = resize_premult(rgba, tw, th)
     cx = (x0 + x1) / 2.0
     px = int(round(cx - tw / 2.0))
-    py = y0
+    py = y0 + DISC_DY
     canvas = np.zeros((tgt["h"], tgt["w"], 4), np.float32)
     # 裁剪到画布内
     sx0, sy0 = max(0, -px), max(0, -py)
