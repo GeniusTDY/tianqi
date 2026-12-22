@@ -432,26 +432,31 @@ def complete_tl_wing_corner(img):
         i = int(np.floor(f)); i2 = min(bins - 1, i + 1); t = f - i
         return prof[i] * (1 - t) + prof[i2] * t
 
+    # 外圈白弧配色（自右下完整段实测：核心近白微青）
+    arc_col = np.array([253.0, 254.0, 235.0])
     for y in range(0, 10):
         l, r = _wing_L(y), _wing_R(y)
         sr = l - 3.2
         sl = sr - 10.5
-        xs = int(np.floor(sl)) - 5
-        bg_sky = out[y, max(0, xs)].copy() if xs >= 0 else out[y, 0].copy()
-        bx = int(np.ceil(r)) + 4
-        bg_r = out[y, min(W - 1, bx)].copy()
-        x0 = max(0, int(np.floor(sl)) - 3)
+        x0 = max(0, int(np.floor(sl)) - 12)
         x1 = min(W - 1, int(np.ceil(r)) + 3)
         if y == 9:
             x1 = min(x1, 184)   # 第 9 行只修到旧切边附近，右侧保留原画
         for x in range(x0, x1 + 1):
-            mid = 0.5 * (l + r)
-            base = bg_sky if x < mid else bg_r
+            base = out[y, x].copy()
+            col = base
+            # 外圈白弧：位于深蓝描边外侧，与描边平行，细白微青、左缘羽化
+            d = x - sl
+            a_w = ramp((d + 10.3) / 3.6) * ramp((0.8 - d) / 3.0)
+            if a_w > 0:
+                col = col * (1 - a_w) + (arc_col + noise[y, x, 0]) * a_w
+            # 深蓝描边
             a_s = ramp((x + 0.5 - (sl - 0.8)) / 2.0) * ramp(((sr + 1.2) - (x - 0.5)) / 2.0)
             t_s = np.clip((x - sl) / max(1e-6, sr - sl), 0, 1)
             s_col = np.array([66.0, 36.0, 2.0]) * (1 - 0.35 * np.abs(t_s - 0.5) * 2) \
                     + np.array([105.0, 62.0, 6.0]) * (0.35 * np.abs(t_s - 0.5) * 2)
-            col = base * (1 - a_s) + s_col * a_s
+            col = col * (1 - a_s) + s_col * a_s
+            # 奶白主羽带
             a_c = _smooth01((x + 0.5 - (l - 0.8)) / 2.4) * _smooth01(((r + 1.0) - (x - 0.5)) / 2.6)
             if a_c > 0:
                 u = (x - l) / max(1e-6, r - l)
