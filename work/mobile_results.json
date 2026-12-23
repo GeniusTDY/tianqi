@@ -1,0 +1,578 @@
+{
+ "pass": 123,
+ "fail": 5,
+ "results": [
+  {
+   "name": "ENV1 Android UA",
+   "ok": true
+  },
+  {
+   "name": "ENV2 触摸能力",
+   "ok": true
+  },
+  {
+   "name": "ENV3 运行时进入移动模式",
+   "ok": true
+  },
+  {
+   "name": "ENV4 横屏视口",
+   "ok": true
+  },
+  {
+   "name": "ENV5 DPR 模拟",
+   "ok": true
+  },
+  {
+   "name": "ENV6 映射横向纵向一致",
+   "ok": true
+  },
+  {
+   "name": "A1 触屏打开背包道具页15图标",
+   "ok": true
+  },
+  {
+   "name": "A2 页码 1/2",
+   "ok": true
+  },
+  {
+   "name": "A3 无批量/弹窗残留",
+   "ok": true
+  },
+  {
+   "name": "A4 第1页图标顺序与存档一致",
+   "ok": true
+  },
+  {
+   "name": "A5 第1页数量显示(>9999截断)",
+   "ok": true
+  },
+  {
+   "name": "B-p1-性格改造卡 选中+名称/描述",
+   "ok": true
+  },
+  {
+   "name": "B-p1-性格改造卡 使用按钮可见",
+   "ok": true
+  },
+  {
+   "name": "B-p1-性格改造卡_攻击 选中+名称/描述",
+   "ok": true
+  },
+  {
+   "name": "B-p1-性格改造卡_攻击 使用按钮可见",
+   "ok": true
+  },
+  {
+   "name": "B-p1-性格改造卡_特防 选中+名称/描述",
+   "ok": true
+  },
+  {
+   "name": "B-p1-性格改造卡_特防 使用按钮可见",
+   "ok": true
+  },
+  {
+   "name": "B-p1-高级摇摇果实 选中+名称/描述",
+   "ok": true
+  },
+  {
+   "name": "B-p1-高级摇摇果实 使用按钮可见",
+   "ok": true
+  },
+  {
+   "name": "B-p1-超级摇摇果实 选中+名称/描述",
+   "ok": true
+  },
+  {
+   "name": "B-p1-超级摇摇果实 使用按钮可见",
+   "ok": true
+  },
+  {
+   "name": "B-p1-性格改造卡_特攻 选中+名称/描述",
+   "ok": true
+  },
+  {
+   "name": "B-p1-性格改造卡_特攻 使用按钮可见",
+   "ok": true
+  },
+  {
+   "name": "B-p1-还原喷雾 选中+名称/描述",
+   "ok": true
+  },
+  {
+   "name": "B-p1-还原喷雾 使用按钮可见",
+   "ok": true
+  },
+  {
+   "name": "B-p1-形态固化剂 选中+名称/描述",
+   "ok": true
+  },
+  {
+   "name": "B-p1-形态固化剂 使用按钮可见",
+   "ok": true
+  },
+  {
+   "name": "B-p1-性格改造卡_速度 选中+名称/描述",
+   "ok": true
+  },
+  {
+   "name": "B-p1-性格改造卡_速度 使用按钮可见",
+   "ok": true
+  },
+  {
+   "name": "B-p1-性格改造卡_防御 选中+名称/描述",
+   "ok": true
+  },
+  {
+   "name": "B-p1-性格改造卡_防御 使用按钮可见",
+   "ok": true
+  },
+  {
+   "name": "B-p1-特攻学习力果实 选中+名称/描述",
+   "ok": true
+  },
+  {
+   "name": "B-p1-特攻学习力果实 使用按钮可见",
+   "ok": true
+  },
+  {
+   "name": "B-p1-特防学习力果实 选中+名称/描述",
+   "ok": true
+  },
+  {
+   "name": "B-p1-特防学习力果实 使用按钮可见",
+   "ok": true
+  },
+  {
+   "name": "B-p1-攻击学习力果实 选中+名称/描述",
+   "ok": true
+  },
+  {
+   "name": "B-p1-攻击学习力果实 使用按钮可见",
+   "ok": true
+  },
+  {
+   "name": "B-p1-体力学习力果实 选中+名称/描述",
+   "ok": true
+  },
+  {
+   "name": "B-p1-体力学习力果实 使用按钮可见",
+   "ok": true
+  },
+  {
+   "name": "B-p1-防御学习力果实 选中+名称/描述",
+   "ok": true
+  },
+  {
+   "name": "B-p1-防御学习力果实 使用按钮可见",
+   "ok": true
+  },
+  {
+   "name": "B-p2 翻页后6图标+数量",
+   "ok": true
+  },
+  {
+   "name": "B-p2-速度学习力果实 选中+名称描述",
+   "ok": true
+  },
+  {
+   "name": "B-p2-速度学习力果实 使用按钮",
+   "ok": true
+  },
+  {
+   "name": "B-p2-朵朵兔形态卡 选中+名称描述",
+   "ok": true
+  },
+  {
+   "name": "B-p2-朵朵兔形态卡 使用按钮",
+   "ok": true
+  },
+  {
+   "name": "B-p2-黄金朵朵兔形态卡 选中+名称描述",
+   "ok": true
+  },
+  {
+   "name": "B-p2-黄金朵朵兔形态卡 使用按钮",
+   "ok": true
+  },
+  {
+   "name": "B-p2-战斗药剂 选中+名称描述",
+   "ok": true
+  },
+  {
+   "name": "B-p2-战斗药剂 使用按钮",
+   "ok": true
+  },
+  {
+   "name": "B-p2-小波形态卡 选中+名称描述",
+   "ok": true
+  },
+  {
+   "name": "B-p2-小波形态卡 使用按钮",
+   "ok": true
+  },
+  {
+   "name": "B-p2-波罗形态卡 选中+名称描述",
+   "ok": true
+  },
+  {
+   "name": "B-p2-波罗形态卡 使用按钮",
+   "ok": true
+  },
+  {
+   "name": "C0 当前第2页",
+   "ok": true
+  },
+  {
+   "name": "C1 末页再点下不越界",
+   "ok": true
+  },
+  {
+   "name": "C2 回到第1页",
+   "ok": true
+  },
+  {
+   "name": "C3 首页再点上不越界",
+   "ok": true
+  },
+  {
+   "name": "C4 翻页轮1",
+   "ok": true
+  },
+  {
+   "name": "C4 翻页轮2",
+   "ok": true
+  },
+  {
+   "name": "C4 翻页轮3",
+   "ok": true
+  },
+  {
+   "name": "C4 翻页轮4",
+   "ok": true
+  },
+  {
+   "name": "C4 翻页轮5",
+   "ok": true
+  },
+  {
+   "name": "C4 翻页轮6",
+   "ok": true
+  },
+  {
+   "name": "C4 翻页轮7",
+   "ok": true
+  },
+  {
+   "name": "C4 翻页轮8",
+   "ok": true
+  },
+  {
+   "name": "C4 翻页轮9",
+   "ok": true
+  },
+  {
+   "name": "C4 翻页轮10",
+   "ok": true
+  },
+  {
+   "name": "D1 页签轮1 道具页恢复",
+   "ok": true
+  },
+  {
+   "name": "D1 页签轮2 道具页恢复",
+   "ok": true
+  },
+  {
+   "name": "D1 页签轮3 道具页恢复",
+   "ok": true
+  },
+  {
+   "name": "D1 页签轮4 道具页恢复",
+   "ok": true
+  },
+  {
+   "name": "D1 页签轮5 道具页恢复",
+   "ok": true
+  },
+  {
+   "name": "D1 页签轮6 道具页恢复",
+   "ok": true
+  },
+  {
+   "name": "D1 页签轮7 道具页恢复",
+   "ok": true
+  },
+  {
+   "name": "D1 页签轮8 道具页恢复",
+   "ok": true
+  },
+  {
+   "name": "D1 页签轮9 道具页恢复",
+   "ok": true
+  },
+  {
+   "name": "D1 页签轮10 道具页恢复",
+   "ok": true
+  },
+  {
+   "name": "D2 资料页签无响应",
+   "ok": true
+  },
+  {
+   "name": "E1 选中果实",
+   "ok": true
+  },
+  {
+   "name": "E2 批量打开",
+   "ok": true
+  },
+  {
+   "name": "E3 已拥有显示截断",
+   "ok": true
+  },
+  {
+   "name": "E4 模态:触屏背后图标不改变选中",
+   "ok": true
+  },
+  {
+   "name": "E5 模态:背包X被拦截",
+   "ok": true
+  },
+  {
+   "name": "E6 模态:外部触碰不关闭批量",
+   "ok": true
+  },
+  {
+   "name": "E7 批量边缘触碰不崩溃不关闭",
+   "ok": true
+  },
+  {
+   "name": "E8a 触屏输入框获得焦点",
+   "ok": true
+  },
+  {
+   "name": "E8 输入5",
+   "ok": true
+  },
+  {
+   "name": "E9 学习力果实钳制255",
+   "ok": true
+  },
+  {
+   "name": "E10 字母被过滤",
+   "ok": true
+  },
+  {
+   "name": "E12 X关闭后使用按钮恢复",
+   "ok": true
+  },
+  {
+   "name": "E13 X关闭后小面板恢复",
+   "ok": true
+  },
+  {
+   "name": "E14 恢复按钮可重开批量",
+   "ok": true
+  },
+  {
+   "name": "E15 重开输入清空",
+   "ok": true
+  },
+  {
+   "name": "E17 学习力满触屏使用被拒绝不扣减",
+   "ok": true
+  },
+  {
+   "name": "E19 换亚比后触屏使用5实际扣减",
+   "ok": true
+  },
+  {
+   "name": "E20 二次使用扣减",
+   "ok": true
+  },
+  {
+   "name": "F-性格改造卡 选中",
+   "ok": true
+  },
+  {
+   "name": "F-性格改造卡 触屏使用有响应",
+   "ok": true
+  },
+  {
+   "name": "F-还原喷雾 选中",
+   "ok": true
+  },
+  {
+   "name": "F-还原喷雾 触屏使用有响应",
+   "ok": true
+  },
+  {
+   "name": "F-战斗药剂 选中",
+   "ok": true
+  },
+  {
+   "name": "F-战斗药剂 触屏使用有响应",
+   "ok": true
+  },
+  {
+   "name": "F-朵朵兔形态卡 选中",
+   "ok": true
+  },
+  {
+   "name": "F-朵朵兔形态卡 触屏使用有响应",
+   "ok": true
+  },
+  {
+   "name": "G0 触屏关闭后背包消失",
+   "ok": true
+  },
+  {
+   "name": "G0 重开道具页正常(页码记忆)",
+   "ok": false,
+   "ev": {
+    "bag": 1,
+    "icons": 15,
+    "page": [
+     "1",
+     "2"
+    ],
+    "before": "1"
+   }
+  },
+  {
+   "name": "G1 触屏关闭后背包消失",
+   "ok": true
+  },
+  {
+   "name": "G1 重开道具页正常(页码记忆)",
+   "ok": false,
+   "ev": {
+    "bag": 1,
+    "icons": 15,
+    "page": [
+     "1",
+     "2"
+    ],
+    "before": "1"
+   }
+  },
+  {
+   "name": "G2 触屏关闭后背包消失",
+   "ok": true
+  },
+  {
+   "name": "G2 重开道具页正常(页码记忆)",
+   "ok": false,
+   "ev": {
+    "bag": 1,
+    "icons": 15,
+    "page": [
+     "1",
+     "2"
+    ],
+    "before": "文本"
+   }
+  },
+  {
+   "name": "G3 触屏关闭后背包消失",
+   "ok": true
+  },
+  {
+   "name": "G3 重开道具页正常(页码记忆)",
+   "ok": false,
+   "ev": {
+    "bag": 1,
+    "icons": 15,
+    "page": [
+     "1",
+     "2"
+    ],
+    "before": "文本"
+   }
+  },
+  {
+   "name": "G4 触屏关闭后背包消失",
+   "ok": true
+  },
+  {
+   "name": "G4 重开道具页正常(页码记忆)",
+   "ok": false,
+   "ev": {
+    "bag": 1,
+    "icons": 15,
+    "page": [
+     "1",
+     "2"
+    ],
+    "before": "1"
+   }
+  },
+  {
+   "name": "G6 快速触屏关开后正常",
+   "ok": true
+  },
+  {
+   "name": "H1 双指同点不崩溃",
+   "ok": true
+  },
+  {
+   "name": "H1b 双指选中其中一个图标",
+   "ok": true
+  },
+  {
+   "name": "H2 长按图标不崩溃",
+   "ok": true
+  },
+  {
+   "name": "H3 网格滑动不崩溃且不误开弹窗",
+   "ok": true
+  },
+  {
+   "name": "H3b 滑动不改变页码",
+   "ok": true
+  },
+  {
+   "name": "H4 游戏页不随触摸滚动",
+   "ok": true
+  },
+  {
+   "name": "H5 触屏选中后单份面板",
+   "ok": true
+  },
+  {
+   "name": "H6 touchCancel 不崩溃",
+   "ok": true
+  },
+  {
+   "name": "I1 tick递增",
+   "ok": true
+  },
+  {
+   "name": "I2 面板/按钮/批量无泄漏",
+   "ok": true
+  },
+  {
+   "name": "I3 总实例数稳定",
+   "ok": true
+  },
+  {
+   "name": "I4 操作期无新增异常",
+   "ok": true
+  }
+ ],
+ "env": {
+  "ua": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Mobile Safari/537.36",
+  "touch": true,
+  "maxTP": 5,
+  "iw": 915,
+  "ih": 412,
+  "dpr": 2.625,
+  "orient": 90,
+  "isMobile": true,
+  "isAndroid": true,
+  "isRetina": true,
+  "scrollY": 0,
+  "sw": 915,
+  "sh": 412
+ }
+}
