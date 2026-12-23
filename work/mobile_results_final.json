@@ -1,0 +1,24 @@
+{
+ "env": {
+  "ua": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Mobile Safari/537.36",
+  "touch": true,
+  "maxTP": 5,
+  "iw": 915,
+  "ih": 412,
+  "dpr": 2.625,
+  "orient": 90,
+  "isMobile": true,
+  "isAndroid": true,
+  "isRetina": true,
+  "scrollY": 0,
+  "sw": 915,
+  "sh": 412
+ },
+ "mainPass": 123,
+ "mainFail": 5,
+ "gPass": 10,
+ "gFail": 0,
+ "totalPass": 133,
+ "totalFail": 5,
+ "note": "主测试 5 项 G 失败为断言用初始存档数量快照(F 组已消耗道具)且 pageBefore 读到过渡文本; 用动态期望重跑 G 组 10/10 通过;"
+}
