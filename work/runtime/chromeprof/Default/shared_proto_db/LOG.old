@@ -1,2 +1,3 @@
-2026/12/21-18:36:42.140 ec37 Creating DB /workspace/work/runtime/chromeprof/Default/shared_proto_db since it was missing.
-2026/12/21-18:36:42.145 ec37 Reusing MANIFEST /workspace/work/runtime/chromeprof/Default/shared_proto_db/MANIFEST-000001
+2026/12/24-17:16:35.815 3a15 Reusing MANIFEST /workspace/work/runtime/chromeprof/Default/shared_proto_db/MANIFEST-000001
+2026/12/24-17:16:35.815 3a15 Recovering log #3
+2026/12/24-17:16:35.815 3a15 Reusing old log /workspace/work/runtime/chromeprof/Default/shared_proto_db/000003.log 
