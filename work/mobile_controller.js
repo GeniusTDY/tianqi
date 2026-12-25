@@ -41,7 +41,9 @@ const errFd = fs.openSync(path.join(LOGS, 'mobile_chrome_err.log'), 'w');
 const proc = spawn(CHROME, [
   '--headless=new', '--remote-debugging-port=' + PORT, '--no-sandbox', '--disable-dev-shm-usage',
   '--window-size=' + VW + ',' + VH, '--mute-audio', '--enable-unsafe-swiftshader', '--use-angle=swiftshader',
-  '--no-proxy-server', '--user-data-dir=' + PROFILE, '--touch-events=enabled'
+  '--no-proxy-server', '--user-data-dir=' + PROFILE, '--touch-events=enabled',
+  '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows',
+  '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion'
 ], { stdio: ['ignore', 'ignore', errFd] });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
