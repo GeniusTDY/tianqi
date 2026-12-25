@@ -88,6 +88,8 @@ module = """
   var REFS = __REFS__;
   var GLOBALS = __GLOBALS__;
   var TOUCH_PASS = __TOUCH_PASS__;
+  /* 旧版 data 里尚未加入的纯视觉对象：事件表引用它们时安全剔除对应动作（不影响悬停/使用逻辑） */
+  var OPTIONAL_OBJS = { '左侧页签选中高亮': 1, '页签高亮填充': 1 };
 
   function clone(x){ return JSON.parse(JSON.stringify(x)); }
 
@@ -125,11 +127,15 @@ module = """
     for (var name in SHEETS){
       if (!Object.prototype.hasOwnProperty.call(SHEETS, name)) continue;
       var refs = REFS[name] || {};
-      var ok = true;
+      var ok = true, dropIds = {};
       for (var rid in refs){
         if (!Object.prototype.hasOwnProperty.call(refs, rid)) continue;
         var ty = proj[3][rid];
-        if (!ty || ty[0] !== refs[rid]){ ok = false; break; }
+        if (!ty || ty[0] !== refs[rid]){
+          /* 目标版本新增、旧数据缺失的纯视觉对象：剔除相关动作后继续应用该表 */
+          if (OPTIONAL_OBJS[refs[rid]] && byName[refs[rid]] === undefined){ dropIds[rid] = 1; continue; }
+          ok = false; break;
+        }
       }
       if (!ok){ warn('bag-data-fix-skip', new Error(name + ' 对象定义与目标版本不一致，跳过')); continue; }
       var sheet = null;
@@ -138,10 +144,36 @@ module = """
         if (sh && sh[0] === name){ sheet = sh; break; }
       }
       if (!sheet || !Array.isArray(sheet[1])) continue;
-      var target = SHEETS[name];
+      var target = clone(SHEETS[name]);
+      var hasDrop = false;
+      for (var dk in dropIds) if (Object.prototype.hasOwnProperty.call(dropIds, dk)){ hasDrop = true; break; }
+      if (hasDrop){
+        var hasDropRef = function(x){
+          if (!Array.isArray(x)) return false;
+          if (x.length > 1 && x[0] === 4 && dropIds[x[1]]) return true;
+          for (var i = 0; i < x.length; i++) if (hasDropRef(x[i])) return true;
+          return false;
+        };
+        var sanitizeEv = function(ev){
+          if (!Array.isArray(ev)) return;
+          if (Array.isArray(ev[6])){
+            ev[6] = ev[6].filter(function(a){
+              if (!Array.isArray(a)) return true;
+              if (typeof a[0] === 'number' && dropIds[a[0]]) return false;
+              if (a.length > 5 && hasDropRef(a[5])) return false;
+              return true;
+            });
+          }
+          if (Array.isArray(ev[5])){
+            ev[5] = ev[5].filter(function(c){ return !(Array.isArray(c) && hasDropRef(c)); });
+          }
+          if (Array.isArray(ev[7])) ev[7].forEach(sanitizeEv);
+        };
+        for (var te = 0; te < target.length; te++) sanitizeEv(target[te]);
+      }
       var same = false;
       try { same = JSON.stringify(sheet[1]) === JSON.stringify(target); } catch (e) {}
-      if (!same) sheet[1] = clone(target);
+      if (!same) sheet[1] = target;
       applied++;
     }
     return applied > 0;
@@ -173,6 +205,6 @@ module = module.replace('__TOUCH_PASS__', jdump(TOUCH_PASS))
 src = open('/workspace/work/new793_autoRuntime.js', encoding='utf-8').read()
 assert '__TQ_BAG_DATA_FIX__' not in src
 out = src.rstrip() + '\n' + module
-open('/workspace/work/new794_autoRuntime.js', 'w', encoding='utf-8').write(out)
-print('written new794_autoRuntime.js bytes', len(out.encode('utf-8')), 'sheets', list(sheets.keys()),
+open('/workspace/work/new795_autoRuntime.js', 'w', encoding='utf-8').write(out)
+print('written new795_autoRuntime.js bytes', len(out.encode('utf-8')), 'sheets', list(sheets.keys()),
       'globals', [g[1] for g in globals_defs])

@@ -1,3 +1,3 @@
-2026/12/25-14:04:40.417 df5f Reusing MANIFEST /workspace/work/runtime/chromeprof/Default/Sync Data/LevelDB/MANIFEST-000001
-2026/12/25-14:04:40.417 df5f Recovering log #3
-2026/12/25-14:04:40.417 df5f Reusing old log /workspace/work/runtime/chromeprof/Default/Sync Data/LevelDB/000003.log 
+2026/12/25-14:45:39.331 1f00 Reusing MANIFEST /workspace/work/runtime/chromeprof/Default/Sync Data/LevelDB/MANIFEST-000001
+2026/12/25-14:45:39.331 1f00 Recovering log #3
+2026/12/25-14:45:39.331 1f00 Reusing old log /workspace/work/runtime/chromeprof/Default/Sync Data/LevelDB/000003.log 
