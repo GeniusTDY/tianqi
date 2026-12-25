@@ -445,6 +445,9 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       if (tg && tg.tagName && /^(INPUT|TEXTAREA|SELECT|BUTTON)$/i.test(tg.tagName)) return;
       if (tg && tg.isContentEditable) return;
       if (ev.type === 'mousedown' && ev.button !== 0) return;
+      /* 移动端触摸后浏览器补发的兼容鼠标事件不是新的点击（引擎移动端只认 touch），
+         忽略它，避免弹窗关掉后同一坐标的 mousedown 被当成第二次操作。 */
+      if (ev.type === 'mousedown' && ((ev.sourceCapabilities && ev.sourceCapabilities.firesTouchEvents) || (rt && rt.isMobile))) return;
       if (window.xf && xf.MessageBox && xf.MessageBox.isMessageBoxShow && xf.MessageBox.isMessageBoxShow()) return;
       if (dlgOpen(rt)) return;                                // 已经开着就不再重复打开
       var now = Date.now();
@@ -2032,7 +2035,10 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     }
   }
 
-  /* 货架数组第 col 列第 row 行的值 */
+  /* 货架数组第 col 列第 row 行的值。
+     【注意】引擎里数组每个格子是**单元素数组**（实测 o.arr[4][1] === ['40']，
+     不是裸的 '40'），旧版按 typeof === 'number'/'string' 判断会一律跳过，
+     导致「限购」文本永远同步不了（关掉重开才变）。这里逐层剥掉数组壳。 */
   function arrVal(type, col, row){
     var ins = type && type.instances;
     if (!ins) return null;
@@ -2042,6 +2048,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       var c = o.arr[col];
       if (!c) continue;
       var v = c[row];
+      while (v && typeof v === 'object' && typeof v.length === 'number' && v.length) v = v[0];
       if (typeof v === 'number' || typeof v === 'string') return v;
     }
     return null;
@@ -2196,6 +2203,142 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   window.__TQ_READY__(function(rt){ return install(rt); });
 })();
 
+/* 天启勋章商店（挑战之路）的「限购 N 次」实时刷新（v585）
+   和天启之塔同一个病灶：文本只在「功能界面创建 → 天启勋章兑换按钮刷新」时写一次，
+   兑换只改「天启商店货架」第 3 列，所以只有关掉重开才变（实测兑换后 20→19，文本仍 20）。
+   这里用“卡片名字文本”把限购文本和货架行对上（名字比坐标可靠，也不依赖格子像素）：
+   限购文本正下方最近的名称文本 → 去掉“*数量” → 在货架第 0 列找同名行 → 读第 3 列。
+   只在当前数字与新值相差 ≤1 时改，名称重名或货架还没刷新时也不会把别的卡改花。 */
+(function(){
+  if (window.__TQ_MEDALSHOP__) return;
+  window.__TQ_MEDALSHOP__ = true;
+
+  var WIN = '天启勋章兑换界面';
+  var NAME = '天启勋章商店道具名';
+  var LIM = '天启勋章商店道具限购次数';
+  var ARR = '天启商店货架';
+  var COL = 3;                              /* 「限购次数」在第 3 列 */
+  var warnOnce = window.__TQ_WARN__ || function(){};
+
+  function fin(v){ return typeof v === 'number' && isFinite(v); }
+  function R(){ return window.xfruntime; }
+
+  var TY = { r: null, win: null, name: null, lim: null, arr: null };
+  function types(r){
+    if (TY.r !== r || !TY.win || !TY.name || !TY.lim || !TY.arr){
+      TY.r = r; TY.win = TY.name = TY.lim = TY.arr = null;
+      var L = r.types_by_index || [];
+      for (var i = 0; i < L.length; i++){
+        var t = L[i]; if (!t) continue;
+        if (t.name === WIN) TY.win = t;
+        else if (t.name === NAME) TY.name = t;
+        else if (t.name === LIM) TY.lim = t;
+        else if (t.name === ARR) TY.arr = t;
+      }
+    }
+    return TY;
+  }
+
+  /* 引擎数组每个格子是单元素数组（如 ['20']），逐层剥壳 */
+  function cell(v){
+    while (v && typeof v === 'object' && typeof v.length === 'number' && v.length) v = v[0];
+    return v;
+  }
+
+  function shelf(type){
+    var ins = type && type.instances;
+    if (!ins) return null;
+    for (var i = 0; i < ins.length; i++){
+      var o = ins[i];
+      if (o && !o.isDestroyed && o.arr) return o.arr;
+    }
+    return null;
+  }
+
+  /* 第 0 列是「商品名」，第 0 行是表头 */
+  function rowByName(a, name){
+    var col0 = a[0];
+    if (!col0) return -1;
+    for (var r = 1; r < col0.length; r++){
+      var v = cell(col0[r]);
+      if (typeof v === 'string' && v.trim() === name) return r;
+    }
+    return -1;
+  }
+
+  /* 限购文本正下方（同一层、横向几乎对齐）最近的名称文本 */
+  function nameOf(o, layer){
+    var t = TY.name, ins = t && t.instances;
+    if (!ins) return null;
+    var best = null, bd = 1e9;
+    for (var i = 0; i < ins.length; i++){
+      var n = ins[i];
+      if (!n || n.isDestroyed || n.visible === false || n.layer !== layer) continue;
+      var dx = n.x - o.x, dy = n.y - o.y;
+      if (Math.abs(dx) > 40 || dy < 20 || dy > 200) continue;
+      var d = dx * dx + dy * dy;
+      if (d < bd){ bd = d; best = n; }
+    }
+    if (!best) return null;
+    var s = (best.layout && typeof best.layout.text === 'string') ? best.layout.text : best.text;
+    s = String(s === null || s === undefined ? '' : s).trim();
+    return s.replace(/\s*\*\s*\d+\s*$/, '');        /* “高级摇摇果实*25” -> “高级摇摇果实” */
+  }
+
+  function sync(){
+    var r = R(); if (!r) return;
+    var T = types(r);
+    if (!T.win || !T.win.instances || !T.name || !T.lim || !T.arr) return;
+    var win = null;
+    for (var i = 0; i < T.win.instances.length; i++){
+      var w = T.win.instances[i];
+      if (w && !w.isDestroyed && w.visible !== false && w.width > 100){ win = w; break; }
+    }
+    if (!win) return;                               /* 商店没开 */
+    var a = shelf(T.arr);
+    if (!a || !a[COL]) return;
+    var ins = T.lim.instances || [];
+    for (var j = 0; j < ins.length; j++){
+      var o = ins[j];
+      if (!o || o.isDestroyed || o.visible === false || o.layer !== win.layer) continue;
+      try {
+        var nm = nameOf(o, win.layer);
+        if (!nm) continue;
+        var row = rowByName(a, nm);
+        if (row < 0) continue;
+        var n = Math.round(Number(cell(a[COL][row])));
+        if (!fin(n)) continue;
+        var cur = (o.layout && typeof o.layout.text === 'string') ? o.layout.text : o.text;
+        cur = String(cur === null || cur === undefined ? '' : cur);
+        var m = cur.match(/\d+/);
+        if (!m) continue;
+        var shown = parseInt(m[0], 10);
+        if (!isFinite(shown) || shown === n || Math.abs(shown - n) > 1) continue;
+        var t = cur.replace(/\d+/, String(n));
+        if (o.layout && typeof o.layout.text === 'string') o.layout.text = t;
+        o.text = t;
+        o.text_changed = true;
+        o.need_text_redraw = true;
+        if (typeof o.updateTextLayout === 'function') o.updateTextLayout();
+        r.redraw = true;
+      } catch (e) { warnOnce('medalshop-limit', e); }
+    }
+  }
+
+  function install(r){
+    if (!r || r.__tqMedalTick || typeof r.tick !== 'function') return false;
+    r.__tqMedalTick = true;
+    var orig = r.tick;
+    r.tick = function(){
+      var out = orig.apply(this, arguments);
+      try { sync(); } catch (e) { warnOnce('medalshop-run', e); }
+      return out;
+    };
+    return true;
+  }
+  window.__TQ_READY__(function(rt){ return install(rt); });
+})();
+
 /* 天启之塔「历史最高层数记录」同步（v584）
    【根因，全部有数据依据】
    1) 数据里只有两处会写「天启之塔最高纪录」：
@@ -2294,6 +2437,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   }
 
   window.__TQ_TOWER_REC_SYNC__ = sync;
+  window.__TQ_BAG_DESC_SYNC__ = sync;
   window.__TQ_READY__(function(rt){ return install(rt); });
   sync();
 })();
@@ -2904,6 +3048,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
 
   /* ---------------- B. 亚比信息「道具」页 ---------------- */
   var PANEL = '信息面板', PANEL_ANIM = '道具界面', QTY = '亚比道具数量';
+  var QTY_DX = 2;   /* 道具数量文本固定右移像素：可越出格子，不再被回格钳制 */
   var ART_W = 411, ART_H = 259;
   /* 15 个格子：相对「道具界面」帧左上角的像素矩形（连通域实测 749014454.webp） */
   var CELLS = [[40, 26, 53, 51], [108, 26, 53, 51], [175, 26, 53, 51], [243, 26, 52, 51], [310, 26, 53, 51],
@@ -2981,22 +3126,16 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   function fitQty(o){
     var rt = R();
     if (!rt || !vis(o)) return 0;
-    var p = panelNow(rt);
-    if (!p) return 0;
-    var cells = cellsOf(p);
     var b = box(o);
     if (!(b.w > 4 && b.h > 4)) return 0;
-    if (!inGrid(cells, b)) return 0;
-    var c = nearestCell(cells, b.cx, b.cy);
-    if (!c) return 0;
-    /* 只在“越出格子”时把它推回格内，保留游戏原本的贴边位置：
-       直接吸到右下角会和道具名/描述文本叠在一起（实测名称框横跨首列）。 */
-    var overR = b.l + b.w - (c.r - 3);
-    var overB = b.t + b.h - (c.b - 2);
-    if (overR <= 0 && overB <= 0) return 0;
-    var dx = overR > 0 ? -overR : 0;
-    var dy = overB > 0 ? -overB : 0;
-    write(o, b.w, b.h, o.x + dx, o.y + dy);
+    /* 数量文本单独放开：不再按格子右边缘钳制（旧逻辑一旦不越界就完全不写坐标，
+       导致后续偏移全部失效），改为相对引擎位置固定右移 QTY_DX。
+       基准位置在“引擎重新写入坐标”时才更新，避免逐帧累加。 */
+    if (o.__tqQtySet === undefined || Math.abs(o.x - o.__tqQtySet) > 0.3) o.__tqQtyBase = o.x;
+    var tx = o.__tqQtyBase + QTY_DX;
+    if (Math.abs(tx - o.x) < 0.3) return 0;
+    o.__tqQtySet = tx;
+    write(o, b.w, b.h, tx, o.y);
     return 1;
   }
 
@@ -3249,3 +3388,1323 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
 
   window.__TQ_READY__(hook);
 })();
+
+/* ===== 「获得物品」播报弹窗：补回“知道了”的点击命中 =====
+   代码事实：这个弹窗的关闭按钮是对象「关闭获得物品界面」（类型 824，plugin 13），
+   由 事件88(获得物品事件)/0/0 的系统动作「创建对象」放在 (661,453)；
+   它的点击处理是 事件88/8/0：调用动作组「清空获得物品」，参数“信息卡物品”。
+   实际表现：点可见的“知道了”没有任何反应——插件的碰撞多边形和实例位置有偏移
+   （和门洞那次是同一类问题，多边形不跟着图走），点击落不进多边形。
+   这里按【可视包围盒】再兜一层：命中就直接调用同一个动作组，和原点击逻辑等价；
+   本来就能点中的设备会走游戏自己的事件，这里重复调用也只会再清一次，无副作用。 */
+(function(){
+  if (window.__TQ_TIPCLOSE__) return;
+  window.__TQ_TIPCLOSE__ = true;
+
+  var MAP = { '关闭获得物品界面':'信息卡物品', '关闭获得装备界面':'装备',
+              '关闭获得特性界面':'特性', '关闭获得亚比道具界面':'亚比道具',
+              '关闭获得亚比蛋界面':'亚比蛋' };
+  var TYPES = Object.keys(MAP);
+  var warned = {};
+  function warn(tag, e){
+    if (warned[tag]) return;
+    warned[tag] = 1;
+    try { console.warn('[TQ] ' + tag + ' 失败:', e && (e.message || e)); } catch (e2) {}
+  }
+
+  /* 屏幕坐标 -> 布局坐标，和引擎 xf.pageToGlobal 保持一致 */
+  function toGlobal(c, px, py){
+    try { if (window.xf && typeof window.xf.pageToGlobal === 'function') return window.xf.pageToGlobal(px, py); } catch (e) { warn('pageToGlobal', e); }
+    var rt = window.xfruntime;
+    var vr = rt.running_layout.calculateViewRect();
+    var k = (rt.devicePixelRatio || 1) / (rt.aspect_scale || 1);
+    return { x: (px - c.offsetLeft) * k + vr.left, y: (py - c.offsetTop) * k + vr.top };
+  }
+
+  function typesOf(rt){
+    var out = [], list = rt.types_by_index || [];
+    for (var i = 0; i < list.length; i++) if (list[i] && MAP[list[i].name]) out.push(list[i]);
+    return out;
+  }
+
+  function onDown(ev){
+    try {
+      var rt = window.xfruntime;
+      if (!rt || !rt.running_layout || typeof window.c2_callFunction !== 'function') return;
+      var c = rt.canvas; if (!c) return;
+      var tg = ev.target;
+      if (tg && tg.tagName && /^(INPUT|TEXTAREA|SELECT|BUTTON)$/i.test(tg.tagName)) return;
+      if (ev.type === 'mousedown' && ev.button !== 0) return;
+      if (ev.type === 'mousedown' && ((ev.sourceCapabilities && ev.sourceCapabilities.firesTouchEvents) || (rt && rt.isMobile))) return;
+      var t = ev.changedTouches && ev.changedTouches[0];
+      var g = toGlobal(c, t ? t.pageX : ev.pageX, t ? t.pageY : ev.pageY);
+      if (!g || !isFinite(g.x) || !isFinite(g.y)) return;
+
+      var ls = typesOf(rt);
+      for (var q = 0; q < ls.length; q++){
+      var type = ls[q];
+      if (!type.instances) continue;
+      for (var j = 0; j < type.instances.length; j++){
+        var o = type.instances[j];
+        if (!o || o.isDestroyed) continue;
+        if (o.visible === false || o.visible === 0) continue;
+        if (o.layer && (o.layer.visible === false || o.layer.visible === 0)) continue;
+        var b = o.bbox;
+        if (!b || !isFinite(b.left)) b = { left: o.x - o.width / 2, right: o.x + o.width / 2, top: o.y - o.height / 2, bottom: o.y + o.height / 2 };
+        if (g.x < b.left || g.x > b.right || g.y < b.top || g.y > b.bottom) continue;
+        window.c2_callFunction('清空获得物品', [MAP[type.name]]);
+        if (ev.cancelable) ev.preventDefault();
+        ev.stopPropagation();
+        return;
+      }
+      }
+    } catch (e) { warn('tipclose', e); }
+  }
+
+  document.addEventListener('mousedown', onDown, true);
+  document.addEventListener('touchstart', onDown, true);
+})();
+
+/* ------------------------------------------------------------------
+   描述底框按文字长高：信息卡「物品说明/物品描述」、亚比道具页
+   「亚比道具物品说明/亚比道具物品描述」。两框都是右上角锚点(1,0)，
+   加高只向下延伸、顶边不动；文字没了会缩回原高。
+   说明/名字/描述的内容、显示隐藏、位置跟随与清理均由 data 事件维护。
+   ------------------------------------------------------------------ */
+(function(){
+  if (window.__TQ_BAG_DESC__) return;
+  window.__TQ_BAG_DESC__ = true;
+
+  var PAIRS = [['物品说明', '物品描述'], ['亚比道具物品说明', '亚比道具物品描述']];
+  var DESC_PAD = 10;
+
+  function aliveOnLayout(rt, t){
+    var L = rt.running_layout, out = [];
+    if (!t || !t.instances) return out;
+    for (var i = 0; i < t.instances.length; i++){
+      var o = t.instances[i];
+      if (!o || o.isDestroyed || o.visible === false || o.visible === 0) continue;
+      if (o.layer && (o.layer.visible === false || o.layer.visible === 0)) continue;
+      if (L && o.layer && o.layer.layout && o.layer.layout !== L) continue;
+      out.push(o);
+    }
+    return out;
+  }
+  function setH(o, h){
+    if (Math.abs((o.height || 0) - h) < 0.5) return;
+    o.height = h;
+    if (typeof o.set_bbox_changed === 'function') o.set_bbox_changed();
+    else o.bbox_changed = true;
+  }
+  function fitDesc(bg, txt){
+    if (!bg || !txt) return;
+    if (txt.__tqBaseH === undefined) txt.__tqBaseH = txt.height || 0;
+    if (bg.__tqBaseH === undefined) bg.__tqBaseH = bg.height || 0;
+    var th = txt.maxScrollHeight || (txt.layout && txt.layout.textHeight) || 0;
+    if (!(th > 0)){
+      setH(txt, txt.__tqBaseH);
+      setH(bg, bg.__tqBaseH);
+      return;
+    }
+    setH(txt, Math.max(txt.__tqBaseH, th + 2));
+    var top = (txt.y || 0) - (bg.y || 0);
+    setH(bg, Math.max(bg.__tqBaseH, top + th + DESC_PAD));
+  }
+  function fitAll(rt){
+    var types = rt.types_by_index;
+    if (!types) return;
+    for (var pi = 0; pi < PAIRS.length; pi++){
+      var bg = null, d = null;
+      for (var i = 0; i < types.length; i++){
+        var t = types[i];
+        if (!t) continue;
+        if (t.name === PAIRS[pi][0] && !bg){ var lb = aliveOnLayout(rt, t); if (lb.length) bg = lb[0]; }
+        else if (t.name === PAIRS[pi][1] && !d){ var ld = aliveOnLayout(rt, t); if (ld.length) d = ld[0]; }
+      }
+      if (bg && d) fitDesc(bg, d);
+    }
+  }
+  function tick(rt){
+    try { fitAll(rt); } catch (e) {}
+  }
+  window.__TQ_READY__(function(rt){
+    if (!rt || rt.__tqBagDesc || typeof rt.tick !== 'function') return false;
+    rt.__tqBagDesc = true;
+    var orig = rt.tick;
+    rt.tick = function(){
+      var out = orig.apply(this, arguments);
+      tick(this);
+      return out;
+    };
+    return true;
+  });
+})();
+
+/* ------------------------------------------------------------------
+   特性描述浮窗跟随指针 / 手指。
+
+   数据里 ev8 只在指针进入「亚比背包特性」的那一刻定位一次（TriggerOnce），
+   之后指针继续移动，浮窗停在第一次进入的位置；手机上拖动手指时更明显。
+   这里在每帧事件跑完后，把显示中的底框 / 名字 / 详细说明按当前指针位置重摆：
+   底框与名字在 (Mouse.X, Mouse.Y)，说明文本在 (Mouse.X, Mouse.Y + 28)，
+   与 ev8 里 SetPos2 的参数完全一致。显示 / 隐藏仍由原事件（ev8 / ev9）负责。
+   已装备特性（来源='小'，综合/装备/特性页底部那排小特性槽）与
+   特性背包条目（来源='背包'，特性背包弹窗里的特性网格）的详情改为从右往左展开：
+   整体右边缘对齐指针，向左增长；大图标（来源='大'，当前特性大图标）保持向右展开。
+   ------------------------------------------------------------------ */
+(function(){
+  if (window.__TQ_TRAIT_DESC_FOLLOW__) return;
+  window.__TQ_TRAIT_DESC_FOLLOW__ = true;
+
+  var BG = '特性名字说明', NM = '特性名字文本', DS = '特性详细说明文本', MOUSE = '鼠标操作', TRAIT = '亚比背包特性';
+  var DY_DESC = 28, DEF_BG_W = 184;
+
+  function liveOn(t, layout){
+    if (!t || !t.instances) return null;
+    for (var i = 0; i < t.instances.length; i++){
+      var o = t.instances[i];
+      if (!o || o.isDestroyed || o.visible === false || o.visible === 0) continue;
+      if (o.layer && (o.layer.visible === false || o.layer.visible === 0)) continue;
+      if (layout && o.layer && o.layer.layout && o.layer.layout !== layout) continue;
+      return o;
+    }
+    return null;
+  }
+
+  function types(rt){
+    var C = rt.__tqTraitC;
+    if (C && C.r === rt) return C;
+    C = { r: rt, bg: null, nm: null, ds: null, mouse: null, trait: null };
+    var L = rt.types_by_index || [];
+    for (var i = 0; i < L.length; i++){
+      var t = L[i]; if (!t) continue;
+      if (t.name === BG) C.bg = t;
+      else if (t.name === NM) C.nm = t;
+      else if (t.name === DS) C.ds = t;
+      else if (t.name === MOUSE) C.mouse = t;
+      else if (t.name === TRAIT) C.trait = t;
+    }
+    /* 名字说明底框 1277 默认参与命中；跟手后它贴在指针旁并盖住 1520，
+       会让 Mouse.IsOverObject(1520) 反复变假，显示/隐藏来回跳。
+       与其它道具描述框一致，设为点击穿透。 */
+    if (C.bg) C.bg.touch_pass = true;
+    if (C.nm) C.nm.touch_pass = true;
+    if (C.ds) C.ds.touch_pass = true;
+    rt.__tqTraitC = C;
+    return C;
+  }
+
+  function place(o, x, y){
+    if (!o) return;
+    if (Math.abs(o.x - x) < 0.01 && Math.abs(o.y - y) < 0.01) return;
+    o.x = x; o.y = y;
+    if (typeof o.set_bbox_changed === 'function') o.set_bbox_changed();
+    else o.bbox_changed = true;
+  }
+
+  /* 指针是否停在需要从右往左展开的「亚比背包特性」图标上
+     （1520 实例变量：[特性名, 来源, 编号]，来源='小'=已装备槽，'背包'=特性背包条目） */
+  function overRightToLeft(C, mx, my){
+    var t = C.trait;
+    if (!t || !t.instances) return false;
+    for (var i = 0; i < t.instances.length; i++){
+      var it = t.instances[i];
+      if (!it || it.isDestroyed || it.visible === false || it.visible === 0) continue;
+      if (it.layer && (it.layer.visible === false || it.layer.visible === 0)) continue;
+      var iv = it.instance_vars;
+      if (!iv || (String(iv[1]) !== '小' && String(iv[1]) !== '背包')) continue;
+      try { if (typeof it.update_bbox === 'function') it.update_bbox(); } catch (e) {}
+      var b = it.bbox;
+      if (!b || !(b.right > b.left)){
+        var w = it.width || 0, h = it.height || 0;
+        var hx = typeof it.hotspotX === 'number' ? it.hotspotX : 0.5;
+        var hy = typeof it.hotspotY === 'number' ? it.hotspotY : 0.5;
+        b = { left: it.x - hx * w, right: it.x + (1 - hx) * w,
+              top: it.y - hy * h, bottom: it.y + (1 - hy) * h };
+      }
+      if (mx >= b.left && mx <= b.right && my >= b.top && my <= b.bottom) return true;
+    }
+    return false;
+  }
+
+  function sync(){
+    try {
+      var rt = window.xfruntime;
+      if (!rt || !rt.running_layout || !rt.types_by_index) return;
+      var C = types(rt);
+      if (!C.bg || !C.mouse) return;
+      var L = rt.running_layout;
+      var bg = liveOn(C.bg, L);
+      if (!bg) return;
+      var W = L.width || 1200, H = L.height || 700;
+      var bw = (typeof bg.width === 'number' && bg.width > 0) ? bg.width : DEF_BG_W;
+      /* 只在显示状态跟手：隐藏时数据会把浮窗放到 (-100,-100) 或界面外；
+         向左展开时 x 会落在 [-bw, 0)，同样算显示 */
+      if (!(bg.x >= -bw && bg.y >= 0 && bg.x <= W && bg.y <= H)) return;
+      var m = liveOn(C.mouse, L);
+      if (!m || typeof m.mouseXcanvas !== 'number' || typeof m.mouseYcanvas !== 'number') return;
+      var l0 = (typeof rt.getLayerByNumber === 'function') ? rt.getLayerByNumber(0)
+             : (L.layers && L.layers[0]);
+      if (!l0 || typeof l0.canvasToLayer !== 'function') return;
+      var mx, my, s = l0.scale, z = l0.zoomRate, px = l0.parallaxX, py = l0.parallaxY, a = l0.angle;
+      try {
+        /* 复刻引擎 Mouse.X / Mouse.Y 表达式的换算：layer0 scale/zoom/parallax/angle 归中性 */
+        l0.scale = 1; l0.zoomRate = 1; l0.parallaxX = 1; l0.parallaxY = 1; l0.angle = 0;
+        mx = l0.canvasToLayer(m.mouseXcanvas, m.mouseYcanvas, true);
+        my = l0.canvasToLayer(m.mouseXcanvas, m.mouseYcanvas, false);
+      } finally {
+        l0.scale = s; l0.zoomRate = z; l0.parallaxX = px; l0.parallaxY = py; l0.angle = a;
+      }
+      if (!isFinite(mx) || !isFinite(my)) return;
+      /* 已装备槽与特性背包条目从右往左展开：整体右缘对齐指针；大图标保持从左往右 */
+      var x = overRightToLeft(C, mx, my) ? (mx - bw) : mx;
+      place(bg, x, my);
+      place(liveOn(C.nm, L), x, my);
+      place(liveOn(C.ds, L), x, my + DY_DESC);
+    } catch (e) {}
+  }
+
+  function install(rt){
+    if (!rt || rt.__tqTraitFollow || typeof rt.tick !== 'function') return false;
+    rt.__tqTraitFollow = true;
+    var orig = rt.tick;
+    rt.tick = function(){
+      var out = orig.apply(this, arguments);
+      sync();
+      return out;
+    };
+    return true;
+  }
+
+  window.__TQ_TRAIT_DESC_FOLLOW_SYNC__ = sync;
+  window.__TQ_READY__(function(rt){ return install(rt); });
+})();
+
+/* ------------------------------------------------------------------
+   触摸点击时先同步鼠标坐标。
+
+   引擎的「鼠标操作」插件只在 mousemove / touchmove 里更新
+   mouseXcanvas / mouseYcanvas，mousedown / touchstart 不更新。
+   手机上没有“移动”这一步，所以点另一个道具时，第一下仍按旧坐标判定，
+   等于又点了上一个道具 —— 表现为「要连点两次才切过去」。
+
+   这里在 window 捕获阶段（早于引擎在 document 上的监听）把坐标写对，
+   让每次按下都以当前触点做命中判定。可重复执行。
+   ------------------------------------------------------------------ */
+(function(){
+  if (window.__TQ_POINTER_SYNC__) return;
+  window.__TQ_POINTER_SYNC__ = true;
+
+  function sync(x, y){
+    try {
+      var rt = window.xfruntime;
+      if (!rt || !rt.canvas || !rt.types_by_index) return;
+      var r = rt.canvas.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      if (x < r.left || x > r.right || y < r.top || y > r.bottom) return;
+      var px = x + (window.pageXOffset || 0), py = y + (window.pageYOffset || 0);
+      var t = null, L = rt.types_by_index;
+      for (var i = 0; i < L.length; i++){
+        if (L[i] && L[i].name === '鼠标操作') { t = L[i]; break; }
+      }
+      if (!t || !t.instances) return;
+      /* 必须走引擎自己的换算：mouseXcanvas 是 canvas 像素坐标（pageX - offsetLeft），
+         不是游戏坐标。自己按 layout.width 换算会在有 CSS 缩放的设备上错位，
+         表现为“第一下点不中，第二下才生效”。 */
+      var ev = { changedTouches: [{ pageX: px, pageY: py }] };
+      for (var j = 0; j < t.instances.length; j++){
+        var o = t.instances[j];
+        if (!o || o.isDestroyed) continue;
+        if (typeof o.touchHandler === 'function') o.touchHandler(ev);
+        else if (typeof o.onMouseMove === 'function') o.onMouseMove({ pageX: px, pageY: py });
+      }
+    } catch (e) {}
+  }
+
+  function touch(e){
+    var t = (e.changedTouches && e.changedTouches[0]) || (e.touches && e.touches[0]);
+    if (t) sync(t.clientX, t.clientY);
+  }
+  function mouse(e){ sync(e.clientX, e.clientY); }
+
+  /* window 捕获阶段早于 document 上的引擎监听 */
+  window.addEventListener('touchstart', touch, true);
+  window.addEventListener('pointerdown', mouse, true);
+  window.addEventListener('mousedown', mouse, true);
+})();
+
+/* （v3.11.793）原 __TQ_BAG_PICK__ 已在信息卡页迁移为纯 data 事件后移除。 */
+
+/* ---------------- 战斗：玩家当前亚比头像铺满头像框并居中 ----------------
+   战斗「主界面操作」底图（类型名 主界面操作）原始帧 588×220，布局里被拉伸为
+   642×249（横向 ×642/588，纵向 ×249/220）；右上角圆形头像框随底图一起被拉伸。
+   而「亚比小头像」占位帧只有 78×78，实际头像动画帧被改成 80×80，既没有随底图
+   拉伸，又比原始 78×78 的框位大，导致头像和头像框之间出现错位/留白。
+   这里按底图缩放保持头像 1:1 比例（取两向中较大缩放），以布局中框心 (945,60)
+   为圆心居中绘制；每帧兜底，切换亚比/究极变身重设动画后也保持。 */
+(function(){
+  if (window.__TQ_BATTLE_AVATAR_FIT__) return;
+  window.__TQ_BATTLE_AVATAR_FIT__ = true;
+
+  var SRC_W = 588, SRC_H = 220;          /* 主界面操作原始帧尺寸 */
+  var SLOT = 78;                         /* 头像框原始槽位尺寸 */
+  var FRAME_CX = 945, FRAME_CY = 60;     /* 布局中头像框中心 */
+  var UI_X = 909, UI_Y = 103;            /* 布局中主界面操作中心 */
+
+  function findInLayer(inst, typeName, layerName){
+    try {
+      if (!inst || inst.isDestroyed) return null;
+      if (!inst.type || inst.type.name !== typeName) return null;
+      if (!inst.layer || inst.layer.name !== layerName) return null;
+      return inst;
+    } catch (e) { return null; }
+  }
+
+  function apply(rt){
+    try {
+      if (!rt || !rt.running_layout) return;
+      var L = rt.running_layout;
+      if (!L.name || L.name.indexOf('战斗') < 0) return;
+      var types = rt.types_by_index;
+      if (!types) return;
+
+      var ui = null, avatar = null;
+      for (var i = 0; i < types.length; i++){
+        var t = types[i];
+        if (!t || !t.name || !t.instances) continue;
+        if (t.name === '主界面操作'){
+          for (var j = 0; j < t.instances.length; j++){
+            var o = t.instances[j];
+            if (findInLayer(o, '主界面操作', 'UI界面')) { ui = o; break; }
+          }
+        } else if (t.name === '亚比小头像'){
+          for (var k = 0; k < t.instances.length; k++){
+            var a = t.instances[k];
+            if (!findInLayer(a, '亚比小头像', 'UI界面')) continue;
+            /* 只处理右上角这个玩家当前亚比头像 */
+            var ax = (a.x || 0) - FRAME_CX, ay = (a.y || 0) - FRAME_CY;
+            if (Math.abs(ax) < 120 && Math.abs(ay) < 120){ avatar = a; break; }
+          }
+        }
+      }
+      if (!avatar) return;
+
+      var sx = ui ? (ui.width / SRC_W) : (642 / SRC_W);
+      var sy = ui ? (ui.height / SRC_H) : (249 / SRC_H);
+      if (!(sx > 0.2 && sx < 5 && sy > 0.2 && sy < 5)){ sx = 642 / SRC_W; sy = 249 / SRC_H; }
+      /* 保持头像自身 1:1 比例，取底图两向缩放中较大的一个，确保四边都铺满头像框 */
+      var scale = Math.max(sx, sy);
+      var tw = SLOT * scale, th = SLOT * scale;
+      var cx = (ui ? ui.x : UI_X) + (FRAME_CX - UI_X);
+      var cy = (ui ? ui.y : UI_Y) + (FRAME_CY - UI_Y);
+
+      var changed = false;
+      if (Math.abs(avatar.width - tw) > 0.05 || Math.abs(avatar.height - th) > 0.05){
+        avatar.width = tw; avatar.height = th; changed = true;
+      }
+      if (Math.abs(avatar.x - cx) > 0.05 || Math.abs(avatar.y - cy) > 0.05){
+        avatar.x = cx; avatar.y = cy; changed = true;
+      }
+      if (changed && typeof avatar.set_bbox_changed === 'function') avatar.set_bbox_changed();
+    } catch (e) { window.__TQ_WARN__('battle-avatar-fit', e); }
+  }
+
+  window.__TQ_READY__(function(rt){
+    if (!rt || rt.__tqBattleAvatarFit || typeof rt.tick !== 'function') return false;
+    rt.__tqBattleAvatarFit = true;
+    var orig = rt.tick;
+    rt.tick = function(){
+      var out = orig.apply(this, arguments);
+      apply(window.xfruntime || this);
+      return out;
+    };
+    return true;
+  });
+})();
+
+/* 天启之塔 Buff 详情：让 Buff 名称与 Buff 描述到分割线的可见距离一致
+   【现状】「局外Buff文本」(1825) 把 Buff 名和描述拼成一段文本（名字\n描述），
+   整段在 633x330 文本框内垂直居中；描述换行数变化时，名称与分割线的距离会变。
+   【做法】每次 xfTextLayout 重排完成后，按分割线设计坐标（「Buff显示」背景 915x629
+   中心(608,358)，图片内分割线中心约在 y=315.5 → 设计 y=359）计算首行（Buff 名）
+   应处的 y，使名称可见墨迹底边到分割线的距离 = 描述首行可见墨迹顶边到分割线的距离。
+   【注意】行盒 rect 高=字号(20)，但字体 20px + 3px 描边时可见墨迹相对行盒顶部为 -4、
+   底部为 +22，并不是 0 和 20；之前按 lineHeight 算，名称一侧会多 2px。
+   这里用与引擎相同的字体/描边在离屏 canvas 上实测首行墨迹上下界后再算。
+   按需求再把描述行整体下移 2px（DESC_SHIFT）；其余布局不变，单行文本不处理。 */
+(function(){
+  var NAME = '局外Buff文本';
+  var DIVIDER_Y = 359;     /* 设计坐标：Buff显示背景中分割线的中心 y */
+  var DESC_SHIFT = 2;      /* 描述行整体下移像素 */
+  function inkBounds(text, style){
+    if (!text || !style) return null;
+    var font = (typeof style.getFont === 'function') ? style.getFont() : style.font;
+    var ss = style.strokeSize || 0, sh = style.shadowSize || 0;
+    var sx = style.shadowOffsetX || 0, sy = style.shadowOffsetY || 0;
+    try{
+      var ctx = document.createElement('canvas').getContext('2d');
+      if (!ctx) return null;
+      ctx.font = font;
+      var pad = Math.max(16, ss * 2 + sh * 2 + 8);
+      var W = Math.ceil(ctx.measureText(text).width) + pad * 2 + Math.abs(sx) + sh * 2;
+      var H = Math.ceil(style.size || 20) + pad * 2 + Math.abs(sy) + sh * 2;
+      var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      ctx = cv.getContext('2d');
+      ctx.font = font; ctx.textBaseline = 'top'; ctx.lineJoin = 'round';
+      var x0 = pad + (sx < 0 ? -sx : 0);
+      var y0 = pad + (sy < 0 ? -sy : 0);
+      if (ss > 0){
+        ctx.lineWidth = 2 * ss; ctx.strokeStyle = style.strokeColor || '#000';
+        ctx.globalAlpha = style.strokeAlpha == null ? 1 : style.strokeAlpha;
+        ctx.strokeText(text, x0, y0);
+        ctx.globalAlpha = 1;
+      }
+      ctx.fillStyle = style.color || '#000';
+      if (sh > 0){
+        ctx.shadowBlur = sh; ctx.shadowColor = style.shadowColor || '#000';
+        ctx.shadowOffsetX = sx; ctx.shadowOffsetY = sy;
+        ctx.globalAlpha = style.shadowAlpha == null ? 1 : style.shadowAlpha;
+      }
+      ctx.fillText(text, x0, y0);
+      var data = ctx.getImageData(0, 0, W, H).data;
+      var top = -1, bot = -1;
+      for (var y = 0; y < H; y++){
+        var hit = false;
+        for (var x = 0; x < W; x++){
+          if (data[(y * W + x) * 4 + 3] > 16){ hit = true; break; }
+        }
+        if (hit){ if (top < 0) top = y; bot = y; }
+      }
+      if (top < 0) return null;
+      return { top: top - y0, bottom: bot + 1 - y0 };
+    } catch (e){ return null; }
+  }
+  function hook(inst){
+    try{
+      if (!inst || inst.isDestroyed || !inst.type || inst.type.name !== NAME) return;
+      if (inst.__tqBuffTitleShift) return;
+      inst.__tqBuffTitleShift = true;
+      var orig = inst.updateTextLayout;
+      if (typeof orig !== 'function') return;
+      inst.updateTextLayout = function(){
+        var out = orig.apply(this, arguments);
+        try{
+          var lay = this.layout;
+          var lines = lay && lay.lines;
+          if (lines && lines.length >= 2 && lines[0] && lines[1] &&
+              lines[0].blocks && lines[0].blocks.length &&
+              lines[1].blocks && lines[1].blocks.length) {
+            var blocks0 = lines[0].blocks, blocks1 = lines[1].blocks;
+            var lineH = lines[0].lineHeight || (blocks0[0].rect && blocks0[0].rect.height) || 20;
+            /* 视觉 y = 实例中心 y + 排版 y - 文本总高/2 */
+            var dividerRectY = DIVIDER_Y - this.y + lay.textHeight / 2;
+            var titleBottom = -Infinity, descTop = Infinity;
+            for (var i = 0; i < blocks0.length; i++){
+              var b0 = blocks0[i];
+              if (!b0 || !b0.rect) continue;
+              var in0 = inkBounds(b0.text, b0.style || this.style);
+              titleBottom = Math.max(titleBottom, b0.rect.y + (in0 ? in0.bottom : lineH));
+            }
+            for (var j = 0; j < blocks1.length; j++){
+              var b1 = blocks1[j];
+              if (!b1 || !b1.rect) continue;
+              var in1 = inkBounds(b1.text, b1.style || this.style);
+              descTop = Math.min(descTop, b1.rect.y + (in1 ? in1.top : 0));
+            }
+            if (isFinite(titleBottom) && isFinite(descTop)){
+              /* 让首行可见墨迹底边与描述首行可见墨迹顶边关于分割线对称 */
+              var targetShift = 2 * dividerRectY - descTop - titleBottom;
+              var delta = Math.round(targetShift);
+              if (delta){
+                for (var k = 0; k < blocks0.length; k++){
+                  var bb = blocks0[k];
+                  if (bb && bb.rect) bb.rect.y += delta;
+                }
+              }
+            }
+            /* 描述行整体下移 2px */
+            if (DESC_SHIFT){
+              for (var li = 1; li < lines.length; li++){
+                var lbs = lines[li] && lines[li].blocks;
+                if (!lbs) continue;
+                for (var bi = 0; bi < lbs.length; bi++){
+                  var db = lbs[bi];
+                  if (db && db.rect) db.rect.y += DESC_SHIFT;
+                }
+              }
+            }
+          }
+        } catch (e) { window.__TQ_WARN__('buff-title-align', e); }
+        return out;
+      };
+      inst.text_changed = true;
+      inst.need_text_redraw = true;
+    } catch (e) { window.__TQ_WARN__('buff-title-align', e); }
+  }
+  window.__TQ_ON_CREATE__(hook);
+})();
+
+/* 至尊学习力果实自选礼包：把 6 个奖励格从 1 行 6 列改成 2 行 3 列（整体居中），
+   同时把弹窗背景面板缩放到原来的 0.8 倍，内部内容尺寸不变。
+   事件表「获得物品事件」的自选奖励循环按 6 列坐标创建 6 组对象：
+   自选奖励背景 + 物品图标 + 自选奖励(单选框) + 自选奖励名字 + 自选数量文本。
+   这里在创建后的 tick 里把这 6 组重排成 2×3，并在 0.8 倍面板内重新排布标题、
+   奖励格和确定按钮；只处理 6 个数量均为 255 的学习力果实选项（至尊礼包），
+   不影响 4 格宝箱、12 格星之力量等其他自选弹窗。
+   单格内各组件相对背景的偏移保持不变：
+   背景(0,0)、图标(+16,+22)、单选框(+55,+150)、名字(+50,+110)、数量(+90,+80)。 */
+(function(){
+  if (window.__TQ_LF_GRID__) return;
+  window.__TQ_LF_GRID__ = true;
+
+  var BG = '自选奖励背景', ICON = '物品图标', RADIO = '自选奖励';
+  var NAME = '自选奖励名字', NUM = '自选数量文本';
+  var PANEL = '面板', TITLE = '请从以下奖励选择1个', CONFIRM = '自选确定按钮';
+  var BASE_X = 390, STEP_X = 160;
+  var TILE_SIZE = 100;
+  /* 学习力果实图标保持 64×60 比例，按铺满尺寸的 0.8 倍显示（80×75） */
+  var ICON_W = 100 * 0.8, ICON_H = 100 * 60 / 64 * 0.8;
+  /* 名字共 7 个字约 140px 宽，加宽文本盒并配合 160px 列距强制单行显示 */
+  var NAME_W = 160;
+  /* 单选圆圈缩小到原尺寸的 0.6 倍（27×24） */
+  var RADIO_W = 45 * 0.6, RADIO_H = 40 * 0.6;
+  /* 弹窗面板：原尺寸 1036×824，按 0.8 缩放后在屏幕中水平、垂直居中 */
+  var PANEL_W = 1036 * 0.8, PANEL_H = 824 * 0.8;
+  /* 面板原图白色内容区约占图片高度的 70/414 ~ 365/414 */
+  var WHITE_TOP = 70 / 414;
+  var pending = false;
+
+  function textOf(o){
+    try {
+      var t = o.layout && o.layout.text;
+      if (t === undefined || t === null) t = o.text;
+      return t == null ? '' : String(t);
+    } catch (e) { return ''; }
+  }
+  function near(list, typeName, x, y){
+    var best = null, bd = 1e9;
+    for (var i = 0; i < list.length; i++){
+      var o = list[i];
+      if (!o || !o.type || o.type.name !== typeName) continue;
+      var d = Math.abs(o.x - x) + Math.abs(o.y - y);
+      if (d < bd){ bd = d; best = o; }
+    }
+    return bd <= 4 ? best : null;
+  }
+  function move(o, x, y){
+    o.x = x; o.y = y;
+    try { if (typeof o.set_bbox_changed === 'function') o.set_bbox_changed(); } catch (e) {}
+    try { if (typeof o.update_bbox === 'function') o.update_bbox(); } catch (e) {}
+  }
+  function resize(o, w, h){
+    o.width = w; o.height = h;
+    try { if (typeof o.set_bbox_changed === 'function') o.set_bbox_changed(); } catch (e) {}
+    try { if (typeof o.update_bbox === 'function') o.update_bbox(); } catch (e) {}
+  }
+
+  function reflow(rt){
+    if (!pending) return;
+    pending = false;
+    var L = rt && rt.running_layout;
+    if (!L || !L.layers) return;
+    var layer = null;
+    for (var li = 0; li < L.layers.length; li++){
+      if (L.layers[li] && L.layers[li].name === '获得物品'){ layer = L.layers[li]; break; }
+    }
+    if (!layer || !layer.instances) return;
+    var all = [], bgs = [], panel = null, title = null, confirm = null;
+    for (var i = 0; i < layer.instances.length; i++){
+      var o = layer.instances[i];
+      if (!o || o.isDestroyed || o.visible === false) continue;
+      all.push(o);
+      if (o.type && o.type.name === BG && !o.__tqLF) bgs.push(o);
+      else if (o.type && o.type.name === PANEL) panel = o;
+      else if (o.type && o.type.name === TITLE) title = o;
+      else if (o.type && o.type.name === CONFIRM) confirm = o;
+    }
+    if (bgs.length !== 6 || !panel || !title || !confirm) return;
+    bgs.sort(function(a, b){ return a.x - b.x; });
+
+    var items = [], i;
+    for (i = 0; i < bgs.length; i++){
+      var bg = bgs[i];
+      var icon = near(all, ICON, bg.x + 16, bg.y + 22);
+      var radio = near(all, RADIO, bg.x + 55, bg.y + 150);
+      var name = near(all, NAME, bg.x + 50, bg.y + 110);
+      var num = near(all, NUM, bg.x + 90, bg.y + 80);
+      if (!icon || !radio || !name || !num) return;
+      if (textOf(name).indexOf('学习力果实') < 0) return;
+      if (textOf(num).replace(/\s/g, '') !== '255') return;
+      items.push({ bg: bg, icon: icon, radio: radio, name: name, num: num });
+    }
+
+    /* 1. 把背景面板缩至原来的 0.8 倍并在屏幕中居中，内部元素尺寸保持不变 */
+    var centerX = (L.width || 1200) / 2;
+    var panelTop = ((L.height || 700) - PANEL_H) / 2;
+    var whiteTop = panelTop + PANEL_H * WHITE_TOP;
+
+    /* 2. 标题、2×3 奖励格、确定按钮统一按弹窗中心线居中，白色区域内上下等距排布 */
+    var titleTop = whiteTop + 10;
+    move(title, centerX, titleTop + 15.5);
+    var row1 = titleTop + 31 + 10 + 4 + 5;   /* 第一行在上一版基础上再下移 5px */
+    var row2 = row1 + 170 + 6;               /* 第二行保持上一版位置不变 */
+    var buttonTop = row2 + 170 + 5;   /* 确定按钮在上一版基础上再上移 5px */
+    move(confirm, centerX, buttonTop + 21.5);
+
+    for (i = 0; i < items.length; i++){
+      var it = items[i], col = i % 3, row = i < 3 ? 0 : 1;
+      var bx = BASE_X + STEP_X * col;
+      var by = row === 0 ? row1 : row2;
+      move(it.bg, bx, by);
+      resize(it.icon, ICON_W, ICON_H);
+      move(it.icon, bx + TILE_SIZE / 2, by + TILE_SIZE / 2);
+      resize(it.radio, RADIO_W, RADIO_H);
+      move(it.radio, bx + 55, by + 145);
+      resize(it.name, NAME_W, 100);
+      try { it.name.text_changed = true; it.name.need_text_redraw = true; } catch (e) {}
+      move(it.name, bx + 50, by + 115);
+      move(it.num, bx + 90, by + 80);
+      it.bg.__tqLF = true;
+    }
+
+    resize(panel, PANEL_W, PANEL_H);
+    move(panel, centerX - PANEL_W / 2, panelTop);
+    try { rt.redraw = true; } catch (e) {}
+  }
+
+  window.__TQ_ON_CREATE__(function(inst){
+    try {
+      if (inst && inst.type && inst.type.name === BG){
+        inst.__tqLF = false;   /* 引擎可能复用旧实例，打开新弹窗时必须重置标记 */
+        pending = true;
+      }
+    } catch (e) {}
+  });
+
+  window.__TQ_READY__(function(r){
+    if (!r || r.__tqLFGridTick || typeof r.tick !== 'function') return false;
+    r.__tqLFGridTick = true;
+    var orig = r.tick;
+    r.tick = function(){
+      var out = orig.apply(this, arguments);
+      try { reflow(r); } catch (e) { window.__TQ_WARN__('lf-grid', e); }
+      return out;
+    };
+    return true;
+  });
+})();
+
+/* 学习力果实批量使用输入框：最多只能输入 255。
+   该输入框（批量使用输入框 1510）在道具名包含「学习力果实」时限制数值上限，
+   不限制摇摇果实等其他道具的批量使用数量；输入、粘贴均会同步钳制为 255。 */
+(function(){
+  if (window.__TQ_LF_MAX255__) return;
+  window.__TQ_LF_MAX255__ = true;
+  var MAX = 255;
+
+  function R(){ return window.xfruntime || window._C2_rt || null; }
+
+  function isLFInput(el){
+    if (!el || el.tagName !== 'INPUT') return false;
+    var r = R();
+    if (!r || !r.running_layout) return false;
+    var belongs = false, nm = '';
+    try {
+      r.running_layout.layers.forEach(function(l){
+        (l.instances || []).forEach(function(i){
+          if (!i || !i.type) return;
+          if (i.type.index === 1510 && i.inputProxy && i.inputProxy.text === el) belongs = true;
+          if (i.type.index === 1511 && i.visible !== false){
+            var t = i.layout && i.layout.text;
+            if (t === undefined || t === null) t = i.value;
+            if (t) nm = String(t);
+          }
+        });
+      });
+    } catch (e) {}
+    if (!belongs) return false;
+    return nm.indexOf('学习力果实') >= 0 && nm.indexOf('礼包') < 0;
+  }
+
+  function cleanAndClamp(v){
+    var digits = String(v == null ? '' : v).replace(/[^0-9]/g, '');
+    if (digits === '') return '';
+    var n = parseInt(digits, 10);
+    return n > MAX ? '255' : digits;
+  }
+
+  function clamp(el){
+    if (!isLFInput(el)) return;
+    var raw = String(el.value == null ? '' : el.value);
+    var nv = cleanAndClamp(raw);
+    if (nv !== raw){
+      el.value = nv;
+      try {
+        var p = nv.length;
+        el.setSelectionRange(p, p);
+      } catch (e) {}
+    }
+  }
+
+  document.addEventListener('beforeinput', function(e){
+    var el = e.target;
+    if (!isLFInput(el)) return;
+    if (e.data && /[^0-9]/.test(e.data)) e.preventDefault();
+  }, true);
+
+  document.addEventListener('input', function(e){
+    clamp(e.target);
+  }, true);
+
+  document.addEventListener('paste', function(e){
+    var el = e.target;
+    if (!isLFInput(el)) return;
+    var cd = e.clipboardData || window.clipboardData;
+    if (!cd) return;
+    e.preventDefault();
+    var txt = (cd.getData('text') || '').replace(/[^0-9]/g, '');
+    var s = el.selectionStart, en = el.selectionEnd, v = String(el.value == null ? '' : el.value);
+    var nv;
+    if (typeof s !== 'number' || typeof en !== 'number') nv = txt;
+    else nv = v.slice(0, s) + txt + v.slice(en);
+    nv = cleanAndClamp(nv);
+    el.value = nv;
+    try { el.setSelectionRange(nv.length, nv.length); } catch (err) {}
+    try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch (err2) {}
+  }, true);
+})();
+
+/* ------------------------------------------------------------------
+   亚比背包·道具页联动修复
+   1) 切页签 / 翻页 / 关背包时清除选中态与残留的说明/使用面板；
+   2) 批量使用弹窗按模态处理：拦截弹窗外点击、忽略底层道具纠偏，
+      避免输入框点击穿透换道具与叠层；重复提示文本去重；
+   3) 通知/成功失败弹窗按模态处理：拦截穿透，扩大关闭/确定按钮命中区。
+   ------------------------------------------------------------------ */
+(function(){
+  if (window.__TQ_BAG_FIX__) return;
+  window.__TQ_BAG_FIX__ = true;
+
+  var SEL = '已选中的道具', SHOWN = '物品详情已显示', HIDDEN = '物品详情隐藏';
+  var CLEAN_TYPES = ['使用道具小面板', '背包道具使用', '亚比道具物品说明', '亚比道具物品名', '亚比道具物品描述'];
+  var DIALOG_BG = ['通知UI', '成功失败通告'];
+  var DIALOG_BTN = ['取消事件', '通知界面确定', '通知界面取消', '成功界面确定', '错误界面确定',
+                    '关闭获得物品界面', '关闭获得装备界面', '关闭获得特性界面',
+                    '关闭获得亚比道具界面', '关闭获得亚比蛋界面'];
+  var BATCH_TYPES = ['批量使用界面', '使用果实按钮', '批量使用道具名', '批量使用已拥有数量',
+                     '批量使用总量', '批量使用总量_1', '批量使用输入框', '关闭批量使用'];
+
+  function R(){ return window.xfruntime; }
+  function findType(rt, n){
+    if (!rt || !rt.types_by_index) return null;
+    var L = rt.types_by_index;
+    for (var i = 0; i < L.length; i++) if (L[i] && L[i].name === n) return L[i];
+    return null;
+  }
+  function layerOf(rt, n){
+    var L = rt && rt.running_layout && rt.running_layout.layers;
+    if (!L) return null;
+    for (var i = 0; i < L.length; i++) if (L[i] && L[i].name === n) return L[i];
+    return null;
+  }
+  function bboxOf(o){
+    if (!o) return null;
+    try { if (typeof o.update_bbox === 'function') o.update_bbox(); } catch (e) {}
+    var b = o.bbox;
+    if (b && isFinite(b.left) && b.right > b.left) return b;
+    var w = o.width || 0, h = o.height || 0;
+    var hx = (typeof o.hotspotX === 'number') ? o.hotspotX : 0.5;
+    var hy = (typeof o.hotspotY === 'number') ? o.hotspotY : 0.5;
+    return { left: o.x - hx * w, right: o.x + (1 - hx) * w, top: o.y - hy * h, bottom: o.y + (1 - hy) * h };
+  }
+  function isVis(o){
+    if (!o || o.isDestroyed) return false;
+    if (o.visible === false || o.visible === 0) return false;
+    if (o.opacity === 0) return false;
+    if (o.layer && (o.layer.visible === false || o.layer.visible === 0)) return false;
+    return true;
+  }
+  function isInst(o){ return o && !o.isDestroyed; }
+  function visList(rt, n){
+    var t = findType(rt, n), out = [];
+    if (!t || !t.instances) return out;
+    for (var i = 0; i < t.instances.length; i++) if (isVis(t.instances[i])) out.push(t.instances[i]);
+    return out;
+  }
+  function aliveList(rt, n){
+    var t = findType(rt, n), out = [];
+    if (!t || !t.instances) return out;
+    for (var i = 0; i < t.instances.length; i++) if (isInst(t.instances[i])) out.push(t.instances[i]);
+    return out;
+  }
+  function destroyInst(rt, o){
+    if (!isInst(o)) return;
+    try {
+      if (typeof rt.DestroyInstance === 'function'){ rt.DestroyInstance(o); return; }
+    } catch (e) {}
+    try { if (typeof o.destroy === 'function'){ o.destroy(); return; } } catch (e2) {}
+    try { o.visible = false; } catch (e3) {}
+  }
+  function inside(b, x, y){ return b && x >= b.left && x <= b.right && y >= b.top && y <= b.bottom; }
+
+  /* ---------------- 背包/道具页状态 ---------------- */
+  function bagState(rt){
+    var lay = layerOf(rt, '亚比背包静态UI');
+    if (!lay || lay.visible === false || lay.visible === 0) return { open: false };
+    var t = findType(rt, '信息面板'), p = null;
+    if (t && t.instances){
+      for (var i = 0; i < t.instances.length; i++){
+        var o = t.instances[i];
+        if (isVis(o) && o.layer === lay){ p = o; break; }
+      }
+    }
+    if (!p) return { open: false };
+    var anim = (p.cur_animation && p.cur_animation.name) || '';
+    var v = rt.varsByName && rt.varsByName['亚比背包道具页数'];
+    var page = v ? String(v.data) : '';
+    return { open: true, anim: anim, page: page, panel: p, layer: lay };
+  }
+
+  function infoCardOpen(rt){
+    var lay = layerOf(rt, '信息卡');
+    return !!(lay && lay.visible !== false && lay.visible !== 0);
+  }
+  function clearSel(rt){
+    var v = rt.varsByName || {};
+    if (v[SEL]) v[SEL].data = '';
+    if (v[SHOWN]) v[SHOWN].data = 0;
+    if (v[HIDDEN]) v[HIDDEN].data = 1;
+    for (var i = 0; i < CLEAN_TYPES.length; i++){
+      var list = aliveList(rt, CLEAN_TYPES[i]);
+      for (var j = 0; j < list.length; j++) destroyInst(rt, list[j]);
+    }
+  }
+  function selId(rt){
+    var v = rt.varsByName && rt.varsByName[SEL];
+    return v && v.data !== null && v.data !== undefined ? String(v.data) : '';
+  }
+  /* 非道具页（综合/装备/特性/究极）：点击特性/装备图标时游戏会创建
+     「使用道具小面板 / 佩戴装备小面板 + 卸下按钮（_特性）」弹窗。
+     这些弹窗本身是正常的，不能每帧销毁（否则刚创建就被清掉，看起来一闪而过），
+     只在切换页签 / 换亚比 / 关背包时清理；重复点击同一种只保留最新一个。 */
+  var POPUP_TYPES = ['使用道具小面板', '佩戴装备小面板', '卸下按钮', '卸下按钮_特性'];
+  function clearPopups(rt){
+    for (var i = 0; i < POPUP_TYPES.length; i++){
+      var list = aliveList(rt, POPUP_TYPES[i]);
+      for (var j = 0; j < list.length; j++) destroyInst(rt, list[j]);
+    }
+  }
+  function dedupePopups(rt){
+    for (var i = 0; i < POPUP_TYPES.length; i++){
+      var list = aliveList(rt, POPUP_TYPES[i]);
+      for (var j = 0; j < list.length - 1; j++) destroyInst(rt, list[j]);
+    }
+  }
+  function aibiKey(rt){
+    var v = rt.varsByName || {};
+    var k = v['背包界面选中亚比'];
+    return k ? String(k.data) : '';
+  }
+  window.__TQ_BAG_ITEM_ACTIVE__ = function(rt){
+    try {
+      var st = bagState(rt);
+      return !!(st.open && st.anim === '道具界面');
+    } catch (e) { return false; }
+  };
+
+  /* ---------------- 批量使用弹窗 ---------------- */
+  function batchBBox(rt){
+    var list = visList(rt, '批量使用界面');
+    if (!list.length) return null;
+    return bboxOf(list[0]);
+  }
+  /* 批量弹窗内部真正可交互的控件：输入框、使用按钮、关闭按钮。
+     弹窗内其它区域（底图/文字/空白）不参与命中，统一拦掉，避免穿透到
+     底层道具网格把“已选中的道具”清空或切换道具。 */
+  var BATCH_CTRL = ['批量使用输入框', '使用果实按钮', '关闭批量使用'];
+  function batchControlAt(rt, x, y){
+    for (var i = 0; i < BATCH_CTRL.length; i++){
+      var list = visList(rt, BATCH_CTRL[i]);
+      for (var j = 0; j < list.length; j++){
+        var b = bboxOf(list[j]);
+        if (inside(b, x, y)) return true;
+      }
+    }
+    return false;
+  }
+  function dedupeBatch(rt){
+    /* 叠层时每种批量控件只保留一份（保留最早一层） */
+    for (var i = 0; i < BATCH_TYPES.length; i++){
+      var list = visList(rt, BATCH_TYPES[i]);
+      for (var j = 1; j < list.length; j++) destroyInst(rt, list[j]);
+    }
+    /* 不足提示文本重复时去重 */
+    var hs = visList(rt, '不足提示文本');
+    if (hs.length > 1){
+      for (var k = 1; k < hs.length; k++) destroyInst(rt, hs[k]);
+    }
+  }
+  function resetBatchInput(rt){
+    var list = aliveList(rt, '批量使用输入框');
+    for (var i = 0; i < list.length; i++){
+      var o = list[i];
+      var el = o && o.inputProxy && o.inputProxy.text;
+      if (el){
+        try { el.value = ''; } catch (e) {}
+        try { el.setSelectionRange(0, 0); } catch (e2) {}
+      }
+      try {
+        if (o && (typeof o.value === 'string' || typeof o.value === 'number')) o.value = '';
+      } catch (e3) {}
+    }
+  }
+
+  /* ---------------- 模态弹窗拦截 ---------------- */
+  /* 屏幕坐标 <-> 布局(1200×700)坐标：必须按引擎的 dpr / aspect_scale / 黑边换算。
+     真机上画布有缩放，直接用 clientX/Y 比对布局 bbox 会把弹窗内点击判成弹窗外，
+     导致批量使用弹窗的关闭按钮、输入框、按钮全部被拦掉。 */
+  function viewGeom(rt){
+    var c = rt.canvas, vr = rt.running_layout.calculateViewRect();
+    var k = (rt.devicePixelRatio || 1) / (rt.aspect_scale || 1);
+    if (!k || !isFinite(k)) k = 1;
+    return { c: c, vr: vr, k: k };
+  }
+  function toGlobal(rt, px, py){
+    try {
+      if (window.xf && typeof window.xf.pageToGlobal === 'function'){
+        var g = window.xf.pageToGlobal(px, py);
+        if (g && isFinite(g.x) && isFinite(g.y)) return g;
+      }
+    } catch (e) {}
+    var gm = viewGeom(rt);
+    return { x: (px - (gm.c.offsetLeft || 0)) * gm.k + gm.vr.left,
+             y: (py - (gm.c.offsetTop || 0)) * gm.k + gm.vr.top };
+  }
+  function toClient(rt, gx, gy){
+    var gm = viewGeom(rt);
+    var px = (gx - gm.vr.left) / gm.k + (gm.c.offsetLeft || 0);
+    var py = (gy - gm.vr.top) / gm.k + (gm.c.offsetTop || 0);
+    return { x: px - (window.pageXOffset || 0), y: py - (window.pageYOffset || 0) };
+  }
+  var synthetic = false;
+  function synthClick(gx, gy){
+    if (synthetic) return;
+    synthetic = true;
+    try {
+      var rt = R();
+      var c = (rt && rt.canvas) || document.querySelector('canvas') || document.body;
+      var pt = rt ? toClient(rt, gx, gy) : { x: gx, y: gy };
+      /* 引擎在真机(isMobile)上只监听 touchstart/touchend，桌面才监听 mouse；
+         坚决不能只派发合成 MouseEvent，否则真机弹窗按钮完全不会响应。
+         这里按运行平台派发对应事件；主命中区已改为直接放行原生事件，合成仅作边缘兜底。 */
+      if (rt && rt.isMobile && typeof Touch === 'function' && typeof TouchEvent === 'function'){
+        try {
+          var touch = new Touch({
+            identifier: (Date.now() % 100000) + 1,
+            target: c,
+            clientX: pt.x, clientY: pt.y,
+            pageX: pt.x + (window.pageXOffset || 0),
+            pageY: pt.y + (window.pageYOffset || 0),
+            screenX: pt.x, screenY: pt.y
+          });
+          var mkT = function(type, list){
+            return new TouchEvent(type, { bubbles: true, cancelable: true, view: window, touches: list, targetTouches: list, changedTouches: [touch] });
+          };
+          c.dispatchEvent(mkT('touchstart', [touch]));
+          c.dispatchEvent(mkT('touchend', []));
+          synthetic = false;
+          return;
+        } catch (eT) {}
+      }
+      var mk = function(type, buttons){
+        return new MouseEvent(type, { bubbles: true, cancelable: true, view: window, button: 0, buttons: buttons, clientX: pt.x, clientY: pt.y });
+      };
+      c.dispatchEvent(mk('mousedown', 1));
+      c.dispatchEvent(mk('mouseup', 0));
+    } catch (e) {}
+    synthetic = false;
+  }
+  function activeDialog(rt){
+    for (var i = 0; i < DIALOG_BG.length; i++){
+      var list = visList(rt, DIALOG_BG[i]);
+      if (list.length) return { bg: list[0], bbox: bboxOf(list[0]) };
+    }
+    return null;
+  }
+  function dialogButtonAt(rt, x, y, pad){
+    for (var i = 0; i < DIALOG_BTN.length; i++){
+      var list = visList(rt, DIALOG_BTN[i]);
+      for (var j = 0; j < list.length; j++){
+        var b = bboxOf(list[j]);
+        if (!b) continue;
+        if (x >= b.left - pad && x <= b.right + pad && y >= b.top - pad && y <= b.bottom + pad){
+          return { inst: list[j], bbox: b };
+        }
+      }
+    }
+    return null;
+  }
+  function pointOf(ev, rt){
+    var t = ev.changedTouches && ev.changedTouches[0];
+    var cx, cy;
+    if (t && typeof t.clientX === 'number'){ cx = t.clientX; cy = t.clientY; }
+    else if (typeof ev.clientX === 'number'){ cx = ev.clientX; cy = ev.clientY; }
+    else return null;
+    var px = cx + (window.pageXOffset || 0), py = cy + (window.pageYOffset || 0);
+    return toGlobal(rt, px, py);
+  }
+  function block(ev){
+    if (ev.cancelable) ev.preventDefault();
+    ev.stopImmediatePropagation();
+  }
+  function onDown(ev){
+    if (synthetic) return;
+    var rt = R();
+    if (!rt || !rt.running_layout) return;
+    /* 真机触摸后的兼容 mousedown 不再重复走拦截/命中判定，触摸端只认 touchstart */
+    if (ev.type === 'mousedown' && ((ev.sourceCapabilities && ev.sourceCapabilities.firesTouchEvents) || rt.isMobile)) return;
+    var p = pointOf(ev, rt);
+    if (!p || !isFinite(p.x) || !isFinite(p.y)) return;
+    /* 1) 通知/成功失败弹窗优先：模态拦截 + 按钮命中区外扩。
+          按钮真实区域内不拦截、不合成事件，直接放行原生事件给引擎：
+          真机引擎只监听 touchstart/touchend，之前拦截后用合成 MouseEvent 触发，
+          在移动端完全不生效，导致弹窗确定/关闭按钮怎么点都没反应。 */
+    var dlg = activeDialog(rt);
+    if (dlg){
+      var btn = dialogButtonAt(rt, p.x, p.y, 0);
+      if (btn) return;
+      var padBtn = dialogButtonAt(rt, p.x, p.y, 4);
+      if (padBtn){
+        block(ev);
+        var cx = (padBtn.bbox.left + padBtn.bbox.right) / 2, cy = (padBtn.bbox.top + padBtn.bbox.bottom) / 2;
+        synthClick(cx, cy);
+        return;
+      }
+      block(ev);
+      return;
+    }
+    /* 2) 批量使用弹窗：弹窗外点击全部拦截；输入框允许原生聚焦但底层纠偏已在 apply 中停用 */
+    var bb = batchBBox(rt);
+    if (bb){
+      if (!inside(bb, p.x, p.y)){ block(ev); return; }
+      if (!batchControlAt(rt, p.x, p.y)){ block(ev); return; }
+    }
+  }
+  window.addEventListener('mousedown', onDown, true);
+  window.addEventListener('touchstart', onDown, true);
+
+  /* ---------------- 道具详情叠放顺序 ---------------- */
+  /* 引擎按 layer.instances 的顺序绘制。关闭批量弹窗后游戏会重建整页道具/数量/页码
+     实例并追加到图层末尾，而说明/面板/按钮仍在前面，于是页码「◀1/2▶」、数量数字
+     会盖在道具名称描述上、按钮也被图标压住。这里把说明五件套移回网格之上
+     （批量弹窗打开期间跳过，让弹窗保持在它们上面）。 */
+  var DETAIL_TYPES = ['使用道具小面板', '背包道具使用', '亚比道具物品说明', '亚比道具物品名', '亚比道具物品描述'];
+  function isOverlayName(n){
+    return /批量|通知UI|成功失败通告|界面确定|界面取消|取消事件|获得物品|获得装备|获得特性|获得亚比/.test(String(n || ''));
+  }
+  function fixDetailOrder(rt){
+    var layer = layerOf(rt, '亚比背包动态UI');
+    if (!layer || !layer.instances) return;
+    var group = [], i, j;
+    for (i = 0; i < DETAIL_TYPES.length; i++){
+      var t = findType(rt, DETAIL_TYPES[i]);
+      if (!t || !t.instances) continue;
+      for (j = 0; j < t.instances.length; j++){
+        var o = t.instances[j];
+        if (isInst(o) && o.layer === layer && o.visible !== false && o.visible !== 0) group.push(o);
+      }
+    }
+    if (!group.length) return;
+    var list = layer.instances, minGroup = list.length, maxOther = -1;
+    for (i = 0; i < list.length; i++){
+      var inst = list[i];
+      if (!isInst(inst)) continue;
+      if (group.indexOf(inst) >= 0){ if (i < minGroup) minGroup = i; continue; }
+      if (inst.layer !== layer || inst.visible === false || inst.visible === 0) continue;
+      var tn = inst.type && inst.type.name;
+      if (isOverlayName(tn)) continue;
+      if (i > maxOther) maxOther = i;
+    }
+    if (minGroup > maxOther) return;
+    for (i = 0; i < group.length; i++){ try { layer.removeFromInstanceList(group[i], true); } catch (e) {} }
+    for (i = 0; i < group.length; i++){ try { layer.appendToInstanceList(group[i], true); } catch (e) {} }
+    try { layer.setZIndicesStaleFrom(0); layer.render_list_stale = true; } catch (e2) {}
+  }
+
+  /* ---------------- 每帧维护 ---------------- */
+  var lastPage = null, lastBatchOpen = false, lastAnim = null, lastAibi = null;
+  function tick(rt){
+    try {
+      var st = bagState(rt);
+      /* 批量弹窗维护（放在最前，避免被背包关闭清掉） */
+      var blist = visList(rt, '批量使用界面');
+      if (blist.length >= 1) dedupeBatch(rt);
+      var batchOpen = (visList(rt, '批量使用界面').length > 0);
+      var batchJustClosed = lastBatchOpen && !batchOpen;
+      if (batchOpen && !lastBatchOpen) resetBatchInput(rt);
+      if (batchJustClosed) resetBatchInput(rt);
+      lastBatchOpen = batchOpen;
+
+      if (!st.open){
+        /* 信息卡「背包物品」页(图层 信息卡 可见)：说明/面板/按钮/选中全部由该页自己的 data 事件维护，
+           这里整页让路，避免误清共用的 使用道具小面板(934) 与 已选中的道具 */
+        if (infoCardOpen(rt)){
+          lastPage = null; lastAnim = null; lastAibi = null;
+          return;
+        }
+        clearSel(rt);
+        clearPopups(rt);
+        lastPage = null; lastAnim = null; lastAibi = null;
+        return;
+      }
+      var aibi = aibiKey(rt);
+      if (st.anim !== '道具界面'){
+        /* 从道具页切走 / 在综合、装备、特性、究极页之间切换 / 换亚比：
+           只清一次上一页遗留的道具选中或特性、装备弹窗。
+           平时不要每帧清掉「使用道具小面板」等，否则点特性图标时
+           游戏刚创建的卸下弹窗会被立刻销毁，看起来一闪而过。 */
+        if (lastAnim === '道具界面') clearSel(rt);
+        if (lastAnim !== null && lastAnim !== st.anim) clearPopups(rt);
+        if (lastAibi !== null && lastAibi !== aibi) clearPopups(rt);
+        lastAnim = st.anim;
+        lastAibi = aibi;
+        lastPage = null;
+        dedupePopups(rt);
+        return;
+      }
+      /* 进入道具页时清掉特性/装备弹窗残留 */
+      if (lastAnim !== null && lastAnim !== '道具界面'){
+        clearPopups(rt);
+        clearSel(rt);
+      }
+      lastAnim = st.anim;
+      lastAibi = aibi;
+      /* 道具页：翻页清空选中态；空选中时清掉残留面板 */
+      if (lastPage !== null && st.page !== lastPage) clearSel(rt);
+      lastPage = st.page;
+      if (!selId(rt)) clearSel(rt);
+      if (!batchOpen && !activeDialog(rt) && selId(rt)) fixDetailOrder(rt);
+    } catch (e) {}
+  }
+
+  window.__TQ_READY__(function(rt){
+    if (!rt || rt.__tqBagFix || typeof rt.tick !== 'function') return false;
+    rt.__tqBagFix = true;
+    var orig = rt.tick;
+    rt.tick = function(){
+      var out = orig.apply(this, arguments);
+      tick(this);
+      return out;
+    };
+    return true;
+  });
+  if (window.__TQ_BAG_FIX_TICK__ === undefined) window.__TQ_BAG_FIX_TICK__ = tick;
+})();
+
+/* ---------- 「特性背包」按名称排序（同名相邻） ----------
+   特性背包数组（1534）按获得顺序追加行：第 0 行是占位行，1..cy-1 行每行是
+   [名称, 品质, 佩戴者唯一性序号]。用户希望同名特性排在一起。
+   这里不改 data.json 的事件结构，而是在动作组「特性背包实例刷新」被触发的瞬间、
+   事件真正跑之前，对数组做一次稳定排序（同名保持原先后顺序），并把
+   「亚比数据」（1494）第 9 列里记录的已佩戴特性行号按 旧行号→新行号 同步重映射，
+   避免排序后已佩戴特性指向错误行。排序前若已经有序则什么都不做（幂等）。
+   注意：本模块只影响运行时内存中的数组，随游戏原有存档逻辑落盘。 */
+(function(){
+  if (window.__TQ_TRAIT_SORT__) return;
+  window.__TQ_TRAIT_SORT__ = true;
+
+  var FUNC_NAME = '特性背包实例刷新';
+  var BAG_TYPE = '特性背包数组';
+  var ABI_TYPE = '亚比数据';
+  var WORN_COL = 9;
+  var warn = window.__TQ_WARN__ || function(){};
+
+  function typeOf(rt, name){
+    if (!rt || !Array.isArray(rt.types_by_index)) return null;
+    for (var i = 0; i < rt.types_by_index.length; i++){
+      var t = rt.types_by_index[i];
+      if (t && t.name === name) return t;
+    }
+    return null;
+  }
+  function firstInstance(rt, name){
+    var t = typeOf(rt, name);
+    if (!t || !Array.isArray(t.instances) || !t.instances.length) return null;
+    var o = t.instances[0];
+    return o && Array.isArray(o.arr) ? o : null;
+  }
+
+  function sortBag(rt){
+    var bag = firstInstance(rt, BAG_TYPE);
+    if (!bag) return;
+    var cx = bag.cx | 0, cy = bag.cy | 0;
+    if (cx < 1 || cy < 2) return;
+    var arr = bag.arr;
+    /* 结构校验：Array 插件内部为 arr[x][y][z] */
+    if (!Array.isArray(arr[0]) || !Array.isArray(arr[0][1])) return;
+
+    var rows = [];
+    for (var y = 1; y < cy; y++){
+      var cells = [];
+      for (var x = 0; x < cx; x++){
+        var col = arr[x];
+        var cell = col && col[y];
+        cells.push(cell ? cell[0] : 0);
+      }
+      rows.push({ oldY: y, name: String(cells[0]), cells: cells });
+    }
+    var sorted = rows.slice().sort(function(a, b){
+      if (a.name < b.name) return -1;
+      if (a.name > b.name) return 1;
+      return a.oldY - b.oldY;   /* 同名保持原顺序（稳定） */
+    });
+    var changed = false;
+    for (var i = 0; i < rows.length; i++){
+      if (rows[i].oldY !== sorted[i].oldY){ changed = true; break; }
+    }
+    if (!changed) return;
+
+    var remap = {};
+    for (var k = 0; k < sorted.length; k++){
+      var r = sorted[k], newY = k + 1;
+      remap[r.oldY] = newY;
+      for (var x2 = 0; x2 < cx; x2++){
+        arr[x2][newY][0] = r.cells[x2];
+      }
+    }
+
+    /* 同步重映射已佩戴特性行号（亚比数据第 9 列） */
+    var abi = firstInstance(rt, ABI_TYPE);
+    if (abi && Array.isArray(abi.arr[WORN_COL])){
+      var colWorn = abi.arr[WORN_COL];
+      for (var ay = 0; ay < colWorn.length; ay++){
+        var cellW = colWorn[ay];
+        if (!cellW) continue;
+        var v = cellW[0];
+        if (typeof v === 'number'){
+          if (remap[v] !== undefined) cellW[0] = remap[v];
+        } else if (typeof v === 'string' && /^[0-9]+$/.test(v)){
+          var nv = +v;
+          if (remap[nv] !== undefined) cellW[0] = remap[nv];
+        }
+      }
+    }
+  }
+
+  window.__TQ_SORT_TRAIT_BAG__ = sortBag;
+
+  function install(rt){
+    if (!rt || rt.__tqTraitSortWrapped || typeof rt.trigger !== 'function') return true;
+    rt.__tqTraitSortWrapped = true;
+    var orig = rt.trigger;
+    rt.trigger = function(c, inst, param){
+      try {
+        if (String(param) === FUNC_NAME) sortBag(rt);
+      } catch (e) { warn('trait-sort', e); }
+      return orig.apply(this, arguments);
+    };
+    return true;
+  }
+  window.__TQ_READY__(install);
+})();
+
