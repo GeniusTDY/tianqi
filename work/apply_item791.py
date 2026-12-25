@@ -59,6 +59,9 @@ TIP = '亚比背包道具描述'
 def img_pt(obj_id, axis_expr_id, idx):
     return [20, obj_id, axis_expr_id, False, None, [[0, idx]]]
 
+def on_layer(obj_id, layer_name):
+    return mk_cond(obj_id, 122, [[5, [2, layer_name]]])
+
 def create_obj(obj_id, x_expr, y_expr, layer):
     return mk_action(-1, 54, [[4, obj_id], [5, [2, layer]], [0, x_expr], [0, y_expr]])
 
@@ -139,18 +142,25 @@ hi_acts = [destroy(1275), destroy(1269), destroy(1271), set_var('道具悬停UID
 hi = mk_event(hi_conds, hi_acts)
 
 # Z_i：关背包（静态UI层隐藏）-> 全清理
+# 注意：使用道具小面板 934 与信息卡「背包物品」页共用，必须限定只销毁本页图层上的实例
 zi_conds = [mk_cond(-1, 162, [[5, [2, '亚比背包静态UI']]], inverted=True), mk_cond(-1, 89)]
-zi_acts = [destroy(1275), destroy(1269), destroy(1271), destroy(934), destroy(1509), set_var('道具悬停UID', [3, [0, 1]])]
-zi = mk_event(zi_conds, zi_acts)
+zi_acts = [destroy(1275), destroy(1269), destroy(1271), destroy(1509), set_var('道具悬停UID', [3, [0, 1]])]
+zi = mk_event(zi_conds, zi_acts, [mk_event([on_layer(934, DYN)], [destroy(934)])])
 
 # X_i：离开图标且不在小面板/按钮矩形内 -> 全清理
 P1X = img_pt(934, 119, 1)
 P1Y = img_pt(934, 120, 1)
 btn_rect = rect_test(P1X, P1Y, 20, 12)
+# 仅在亚比背包道具页生效：避免在信息卡「背包物品」/主界面误销毁共用的 使用道具小面板 934
+xi_tab = copy.deepcopy(tab_cond)
+xi_tab[7] = sid()
 xi_conds = [
+    on_layer(934, DYN),
     mk_cond(2, 88, [[4, 2347]], inverted=True),
     mk_cond(2, 88, [[4, 934]], inverted=True),
     compare(btn_rect, 3, [0, 0]),
+    mk_cond(-1, 162, [[5, [2, '亚比背包静态UI']]]),
+    xi_tab,
     mk_cond(-1, 89),
 ]
 xi_acts = [destroy(1275), destroy(1269), destroy(1271), destroy(934), destroy(1509), set_var('道具悬停UID', [3, [0, 1]])]
@@ -164,13 +174,14 @@ EV3[7] = [A, H, Z, X, I, hi, zi, xi] + tail
 # ---------- 3. sheet104 EV0（面板设置）清理道具侧悬停对象 ----------
 EV0_104 = sheet104[0]
 EV0_104[6] = EV0_104[6] + [
-    destroy(934),
     destroy(1509),
     destroy(1275),
     destroy(1269),
     destroy(1271),
     set_var('道具悬停UID', [3, [0, 1]]),
 ]
+# 934 与信息卡背包物品页共用：只销毁亚比背包动态UI图层上的实例
+EV0_104[7] = EV0_104[7] + [mk_event([on_layer(934, DYN)], [destroy(934)])]
 
 # ---------- 4. sheet105 EV0：点击道具只同步选中 + 置失效，不再重复创建 ----------
 sheet105 = p[6][105][1]

@@ -5003,14 +5003,27 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     return { open: true, anim: anim, page: page, panel: p, layer: lay };
   }
 
-  function clearSel(rt){
+  function infoCardOpen(rt){
+    var lay = layerOf(rt, '信息卡');
+    return !!(lay && lay.visible !== false && lay.visible !== 0);
+  }
+  /* keepShared=true：信息卡「背包物品」页正在显示时调用。
+     该页与亚比背包道具页共用 使用道具小面板(934) 和 已选中的道具/物品详情变量，
+     不能把该页点选出来的面板与选中态清掉。 */
+  function clearSel(rt, keepShared){
     var v = rt.varsByName || {};
-    if (v[SEL]) v[SEL].data = '';
-    if (v[SHOWN]) v[SHOWN].data = 0;
-    if (v[HIDDEN]) v[HIDDEN].data = 1;
+    if (!keepShared){
+      if (v[SEL]) v[SEL].data = '';
+      if (v[SHOWN]) v[SHOWN].data = 0;
+      if (v[HIDDEN]) v[HIDDEN].data = 1;
+    }
     for (var i = 0; i < CLEAN_TYPES.length; i++){
       var list = aliveList(rt, CLEAN_TYPES[i]);
-      for (var j = 0; j < list.length; j++) destroyInst(rt, list[j]);
+      for (var j = 0; j < list.length; j++){
+        var o = list[j];
+        if (keepShared && o && o.type && o.type.name === '使用道具小面板') continue;
+        destroyInst(rt, o);
+      }
     }
   }
   function selId(rt){
@@ -5022,10 +5035,14 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
      这些弹窗本身是正常的，不能每帧销毁（否则刚创建就被清掉，看起来一闪而过），
      只在切换页签 / 换亚比 / 关背包时清理；重复点击同一种只保留最新一个。 */
   var POPUP_TYPES = ['使用道具小面板', '佩戴装备小面板', '卸下按钮', '卸下按钮_特性'];
-  function clearPopups(rt){
+  function clearPopups(rt, keepShared){
     for (var i = 0; i < POPUP_TYPES.length; i++){
       var list = aliveList(rt, POPUP_TYPES[i]);
-      for (var j = 0; j < list.length; j++) destroyInst(rt, list[j]);
+      for (var j = 0; j < list.length; j++){
+        var o = list[j];
+        if (keepShared && o && o.type && o.type.name === '使用道具小面板') continue;
+        destroyInst(rt, o);
+      }
     }
   }
   function dedupePopups(rt){
@@ -5280,8 +5297,10 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       lastBatchOpen = batchOpen;
 
       if (!st.open){
-        clearSel(rt);
-        clearPopups(rt);
+        /* 我的家园等界面：信息卡「背包物品」页打开时，934/已选中的道具归该页所有，不能清 */
+        var infoOpen = infoCardOpen(rt);
+        clearSel(rt, infoOpen);
+        clearPopups(rt, infoOpen);
         lastPage = null; lastAnim = null; lastAibi = null;
         return;
       }

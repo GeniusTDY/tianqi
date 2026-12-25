@@ -10,7 +10,7 @@
 """
 import hashlib
 
-SRC = '/workspace/work/full/assets/www/autoRuntime.js'
+SRC = '/workspace/work/pkg789/assets/www/autoRuntime.js'
 OUT = '/workspace/work/new791_autoRuntime.js'
 
 s = open(SRC, encoding='utf-8').read()
@@ -47,6 +47,85 @@ new2 = """  /* 亚比背包道具页的点选/说明/使用按钮已由 data 事
 """
 assert s.count(old2) == 1, s.count(old2)
 s = s.replace(old2, new2)
+
+# 3) clearSel / clearPopups：支持 keepShared，信息卡「背包物品」页打开时保留其共用的 使用道具小面板(934) 与选中态
+old3 = '''  function clearSel(rt){
+    var v = rt.varsByName || {};
+    if (v[SEL]) v[SEL].data = '';
+    if (v[SHOWN]) v[SHOWN].data = 0;
+    if (v[HIDDEN]) v[HIDDEN].data = 1;
+    for (var i = 0; i < CLEAN_TYPES.length; i++){
+      var list = aliveList(rt, CLEAN_TYPES[i]);
+      for (var j = 0; j < list.length; j++) destroyInst(rt, list[j]);
+    }
+  }
+'''
+new3 = '''  function infoCardOpen(rt){
+    var lay = layerOf(rt, '信息卡');
+    return !!(lay && lay.visible !== false && lay.visible !== 0);
+  }
+  /* keepShared=true：信息卡「背包物品」页正在显示时调用。
+     该页与亚比背包道具页共用 使用道具小面板(934) 和 已选中的道具/物品详情变量，
+     不能把该页点选出来的面板与选中态清掉。 */
+  function clearSel(rt, keepShared){
+    var v = rt.varsByName || {};
+    if (!keepShared){
+      if (v[SEL]) v[SEL].data = '';
+      if (v[SHOWN]) v[SHOWN].data = 0;
+      if (v[HIDDEN]) v[HIDDEN].data = 1;
+    }
+    for (var i = 0; i < CLEAN_TYPES.length; i++){
+      var list = aliveList(rt, CLEAN_TYPES[i]);
+      for (var j = 0; j < list.length; j++){
+        var o = list[j];
+        if (keepShared && o && o.type && o.type.name === '使用道具小面板') continue;
+        destroyInst(rt, o);
+      }
+    }
+  }
+'''
+assert s.count(old3) == 1, ('old3', s.count(old3))
+s = s.replace(old3, new3)
+
+old4 = '''  function clearPopups(rt){
+    for (var i = 0; i < POPUP_TYPES.length; i++){
+      var list = aliveList(rt, POPUP_TYPES[i]);
+      for (var j = 0; j < list.length; j++) destroyInst(rt, list[j]);
+    }
+  }
+'''
+new4 = '''  function clearPopups(rt, keepShared){
+    for (var i = 0; i < POPUP_TYPES.length; i++){
+      var list = aliveList(rt, POPUP_TYPES[i]);
+      for (var j = 0; j < list.length; j++){
+        var o = list[j];
+        if (keepShared && o && o.type && o.type.name === '使用道具小面板') continue;
+        destroyInst(rt, o);
+      }
+    }
+  }
+'''
+assert s.count(old4) == 1, ('old4', s.count(old4))
+s = s.replace(old4, new4)
+
+old5 = '''      if (!st.open){
+        clearSel(rt);
+        clearPopups(rt);
+        lastPage = null; lastAnim = null; lastAibi = null;
+        return;
+      }
+'''
+new5 = '''      if (!st.open){
+        /* 我的家园等界面：信息卡「背包物品」页打开时，934/已选中的道具归该页所有，不能清 */
+        var infoOpen = infoCardOpen(rt);
+        clearSel(rt, infoOpen);
+        clearPopups(rt, infoOpen);
+        lastPage = null; lastAnim = null; lastAibi = null;
+        return;
+      }
+'''
+assert s.count(old5) == 1, ('old5', s.count(old5))
+s = s.replace(old5, new5)
 
 open(OUT, 'w', encoding='utf-8').write(s)
 print('written', OUT, len(s), 'md5', hashlib.md5(s.encode('utf-8')).hexdigest())

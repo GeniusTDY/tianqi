@@ -1,1 +1,1 @@
-{"seq": 4, "expr": "(function(){var rt=window.xfruntime;var t=rt.types_by_index.find(x=>x&&x.name==='亚比背包面板');var o=t.instances[0];var fr=o.cur_animation.frames[0];return JSON.stringify({tf:fr.texture_file,tfs:fr.texture_filesize,img:fr.texture_img&&{c:fr.texture_img.complete,w:fr.texture_img.naturalWidth,h:fr.texture_img.naturalHeight,src:(fr.texture_img.src||'').slice(-60)},ims:rt.images&&rt.images.count?rt.images.count():null});})()"}
+{"seq":0,"expr":"1+1"}
