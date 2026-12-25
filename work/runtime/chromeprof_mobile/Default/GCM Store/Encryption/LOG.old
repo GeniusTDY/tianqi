@@ -1,2 +1,3 @@
-2026/12/25-12:18:49.346 3eb3 Creating DB /workspace/work/runtime/chromeprof_mobile/Default/GCM Store/Encryption since it was missing.
-2026/12/25-12:18:49.349 3eb3 Reusing MANIFEST /workspace/work/runtime/chromeprof_mobile/Default/GCM Store/Encryption/MANIFEST-000001
+2026/12/25-13:55:55.582 7b92 Reusing MANIFEST /workspace/work/runtime/chromeprof_mobile/Default/GCM Store/Encryption/MANIFEST-000001
+2026/12/25-13:55:55.582 7b92 Recovering log #3
+2026/12/25-13:55:55.582 7b92 Reusing old log /workspace/work/runtime/chromeprof_mobile/Default/GCM Store/Encryption/000003.log 

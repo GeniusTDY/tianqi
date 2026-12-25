@@ -16,7 +16,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   };
   // 还原干净状态：隐藏所有背包/信息卡层，通过界面按钮正常打开背包
   await c.ev(`(function(){var rt=window.xfruntime;var L=rt.running_layout;
-    ['信息卡','亚比背包静态UI','亚比背包动态UI','亚比背包亚比素材','亚比球信息'].forEach(n=>{var l=L.layers.find(l=>l.name===n);if(l)l.visible=false;});
+    ['信息卡','亚比背包静态UI','亚比背包动态UI','亚比背包亚比素材','亚比球信息','获得物品','通知UI','成功失败通告'].forEach(n=>{var l=L.layers.find(l=>l.name===n);if(l)l.visible=false;});
     return 'ok';})()`);
   await sleep(900);
   await clickL(1079, 638, 2000);
