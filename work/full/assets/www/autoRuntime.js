@@ -3903,10 +3903,9 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
 
       for (var i = 0; i < c.pages.length; i++){
         var page = c.pages[i];
-        /* 亚比背包道具页只在“道具界面”生效，切到信息页或关背包时不再补建说明 */
-        if (page.cfg.layer === '亚比背包动态UI' &&
-            typeof window.__TQ_BAG_ITEM_ACTIVE__ === 'function' &&
-            !window.__TQ_BAG_ITEM_ACTIVE__(rt)) continue;
+        /* 亚比背包道具页的说明/名字/描述与使用按钮已由 data 事件（e104 EV3 悬停道具）
+           统一维护；这里不再补建、摆位或改写文本，只保留 cache() 中的 touch_pass 穿透设置。 */
+        if (page.cfg.layer === '亚比背包动态UI') continue;
         var p = live(c.panel, page.cfg.layer);
         if (!p || !(p.opacity > 0)) continue;
         if (!p.layer || !p.layer.visible) continue;
@@ -4167,9 +4166,10 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   var BTN_DX = 30, BTN_DY = -4;      /* 游戏里使用按钮相对面板的偏移 */
   var HOLD = 1500, MOVE = 144;       /* 一次按下后纠偏的有效时长 / 拖动判定阈值(px²) */
 
+  /* 亚比背包道具页的点选/说明/使用按钮已由 data 事件统一维护（与装备页同构），
+     这里只保留信息卡「背包物品」页原有逻辑。 */
   var PAGES = [
-    { layer:'信息卡',         fam:'背包道具',         btn:'使用按钮',     arr:'物品信息数组', useCol:2 },
-    { layer:'亚比背包动态UI', fam:'亚比背包道具实例', btn:'背包道具使用', arr:'亚比道具列表', useCol:-1 }
+    { layer:'信息卡',         fam:'背包道具',         btn:'使用按钮',     arr:'物品信息数组', useCol:2 }
   ];
 
   var tap = { x: 0, y: 0, sx: 0, sy: 0, t: 0 };

@@ -1,0 +1,118 @@
+
+########## sheet105 EV4
+  EVENT sid=1766308968645000 flag=None
+    C obj=1508(使用果实按钮) cid=29 inv=False params=-
+    A obj=1508(使用果实按钮) aid=58 params=-
+    A obj=1507(确定分配) aid=58 params=-
+    A obj=1506(关闭批量使用) aid=58 params=-
+    A obj=1505(批量使用界面) aid=57 params=-
+    A obj=1510(批量使用输入框) aid=59 params=-
+    A obj=1511(批量使用道具名) aid=60 params=-
+    A obj=1512(批量使用已拥有数量) aid=60 params=-
+    A obj=1514(批量使用总量) aid=60 params=-
+    A obj=-1(Sys) aid=31 params=[[3, 1], [11, "亚比背包使用总量"], [7, [6, [23, "单量"], [19, 113, [[20, 1510, 47, true, null]]]]]]
+    A obj=-1(Sys) aid=31 params=[[3, 1], [11, "亚比背包使用数量"], [7, [19, 113, [[20, 1510, 47, true, null]]]]]
+    EVENT sid=1766310741161000 flag=None
+      C obj=33(分支选择) cid=51 inv=False params=[[7, [23, "已选中的道具"]]]
+      EVENT sid=1766310750517000 flag=None
+        C obj=33(分支选择) cid=188 inv=False params=[[1, [2, "摇摇果实"]]]
+        EVENT sid=1766310781480000 flag=None
+          A obj=30(动作组) aid=30 params=[[1, [2, "获得经验"]], [13, [7, [23, "亚比背包使用总量"]]]]
+      EVENT sid=1766310767273000 flag=None
+        C obj=33(分支选择) cid=188 inv=False params=[[1, [2, "学习力果实"]]]
+        EVENT sid=1766310936410000 flag=None
+          C obj=33(分支选择) cid=188 inv=False params=[[1, [2, "攻击"]]]
+          A obj=30(动作组) aid=30 params=[[1, [2, "增加学习力"]], [13, [7, [0, 14]], [7, [23, "亚比背包使用总量"]]]]
+        EVENT sid=1766318968105000 flag=None
+          C obj=33(分支选择) cid=188 inv=False params=[[1, [2, "特攻"]]]
+          A obj=30(动作组) aid=30 params=[[1, [2, "增加学习力"]], [13, [7, [0, 15]], [7, [23, "亚比背包使用总量"]]]]
+        EVENT sid=1766318968549000 flag=None
+          C obj=33(分支选择) cid=188 inv=False params=[[1, [2, "防御"]]]
+          A obj=30(动作组) aid=30 params=[[1, [2, "增加学习力"]], [13, [7, [0, 16]], [7, [23, "亚比背包使用总量"]]]]
+        EVENT sid=1766318969965000 flag=None
+          C obj=33(分支选择) cid=188 inv=False params=[[1, [2, "特防"]]]
+          A obj=30(动作组) aid=30 params=[[1, [2, "增加学习力"]], [13, [7, [0, 17]], [7, [23, "亚比背包使用总量"]]]]
+        EVENT sid=1766318969340000 flag=None
+          C obj=33(分支选择) cid=188 inv=False params=[[1, [2, "速度"]]]
+          A obj=30(动作组) aid=30 params=[[1, [2, "增加学习力"]], [13, [7, [0, 18]], [7, [23, "亚比背包使用总量"]]]]
+        EVENT sid=1766318969796000 flag=None
+          C obj=33(分支选择) cid=188 inv=False params=[[1, [2, "体力"]]]
+          A obj=30(动作组) aid=30 params=[[1, [2, "增加学习力"]], [13, [7, [0, 19]], [7, [23, "亚比背包使用总量"]]]]
+    EVENT sid=1766325615987000 flag=None
+      C obj=-1(Sys) cid=56 inv=False params=[[4, 2347]]
+      A obj=2347(亚比背包道具实例) aid=57 params=-
+
+########## sheet105 EV5
+  EVENT sid=1766310323816000 flag=None
+    C obj=-1(Sys) cid=71 inv=False params=-
+    C obj=33(分支选择) cid=51 inv=False params=[[7, [23, "已选中的道具"]]]
+    EVENT sid=1766310337327000 flag=None
+      C obj=33(分支选择) cid=80 inv=False params=[[8, 0], [7, [2, "摇摇果实"]]]
+      A obj=-1(Sys) aid=31 params=[[3, 1], [11, "单量"], [7, [0, 1000]]]
+    EVENT sid=1766310344205000 flag=None
+      C obj=33(分支选择) cid=80 inv=False params=[[8, 0], [7, [2, "高级摇摇果实"]]]
+      A obj=-1(Sys) aid=31 params=[[3, 1], [11, "单量"], [7, [0, 5000]]]
+    EVENT sid=1766310344584000 flag=None
+      C obj=33(分支选择) cid=80 inv=False params=[[8, 0], [7, [2, "超级摇摇果实"]]]
+      A obj=-1(Sys) aid=31 params=[[3, 1], [11, "单量"], [7, [0, 400000]]]
+    EVENT sid=1766310370253000 flag=None
+      C obj=33(分支选择) cid=188 inv=False params=[[1, [2, "学习力果实"]]]
+      A obj=-1(Sys) aid=31 params=[[3, 1], [11, "单量"], [7, [0, 1]]]
+    EVENT sid=1779297351264000 flag=None
+      C obj=33(分支选择) cid=188 inv=False params=[[1, [2, "性格改造卡"]]]
+      A obj=-1(Sys) aid=31 params=[[3, 1], [11, "单量"], [7, [0, 1]]]
+    EVENT sid=1779297400427000 flag=None
+      C obj=33(分支选择) cid=188 inv=False params=[[1, [2, "形态固化剂"]]]
+      A obj=-1(Sys) aid=31 params=[[3, 1], [11, "单量"], [7, [0, 1]]]
+    EVENT sid=1782883152245000 flag=None
+      C obj=33(分支选择) cid=188 inv=False params=[[1, [2, "战斗药剂"]]]
+      A obj=-1(Sys) aid=31 params=[[3, 1], [11, "单量"], [7, [0, 1]]]
+
+########## sheet105 EV6
+  EVENT sid=1766306179135000 flag=None
+    C obj=-1(Sys) cid=71 inv=False params=-
+    A obj=1511(批量使用道具名) aid=44 params=[[7, [23, "已选中的道具"]]]
+    A obj=1514(批量使用总量) aid=44 params=[[7, [6, [19, 113, [[20, 1510, 47, true, null]]], [23, "单量"]]]]
+    A obj=1517(批量使用总量_1) aid=44 params=[[7, [23, "亚比背包使用总量"]]]
+    EVENT sid=1766307943857000 flag=None
+      C obj=1267(亚比道具数组) cid=75 inv=False params=[[3, 1]]
+      C obj=1267(亚比道具数组) cid=76 inv=False params=[[8, 0], [7, [23, "已选中的道具"]]]
+      A obj=1512(批量使用已拥有数量) aid=44 params=[[7, [20, 1267, 42, false, null, [[0, 1], [20, 1267, 77, false, null]]]]]
+    EVENT sid=1766322680576000 flag=None
+      A obj=1518(升级后等级) aid=44 params=[[7, [20, 1494, 42, false, null, [[0, 2], [23, "玩家背包亚比唯一性序号"]]]]]
+      A obj=1519(学习力种类) aid=44 params=[[7, [23, "学习力种类"]]]
+    EVENT sid=1766322991191000 flag=None
+      C obj=1267(亚比道具数组) cid=75 inv=False params=[[3, 1]]
+      C obj=1267(亚比道具数组) cid=76 inv=False params=[[8, 0], [7, [23, "已选中的道具"]]]
+      C obj=-1(Sys) cid=41 inv=False params=[[7, [19, 113, [[20, 1510, 47, true, null]]]], [8, 4], [7, [20, 1267, 42, false, null, [[0, 1], [20, 1267, 77, false, null]]]]]
+      C obj=1505(批量使用界面) cid=121 inv=True params=[[1, [2, "分配经验"]]]
+      A obj=1513(不足提示文本) aid=44 params=[[7, [2, "你的道具数量不足，请重新设置数字！"]]]
+      A obj=1508(使用果实按钮) aid=83 params=[[3, 0]]
+    EVENT sid=1766323869142000 flag=None
+      C obj=1267(亚比道具数组) cid=75 inv=False params=[[3, 1]]
+      C obj=1267(亚比道具数组) cid=76 inv=False params=[[8, 0], [7, [23, "已选中的道具"]]]
+      C obj=-1(Sys) cid=41 inv=False params=[[7, [19, 113, [[20, 1510, 47, true, null]]]], [8, 3], [7, [20, 1267, 42, false, null, [[0, 1], [20, 1267, 77, false, null]]]]]
+      C obj=1505(批量使用界面) cid=121 inv=True params=[[1, [2, "分配经验"]]]
+      A obj=1513(不足提示文本) aid=44 params=[[7, [2, ""]]]
+      A obj=1508(使用果实按钮) aid=83 params=[[3, 1]]
+
+########## sheet105 EV7
+  EVENT sid=1766316019912000 flag=None
+    C obj=1506(关闭批量使用) cid=29 inv=False params=-
+    A obj=1505(批量使用界面) aid=57 params=-
+    A obj=1507(确定分配) aid=58 params=-
+    A obj=1508(使用果实按钮) aid=58 params=-
+    A obj=1506(关闭批量使用) aid=58 params=-
+    A obj=1510(批量使用输入框) aid=59 params=-
+    A obj=1511(批量使用道具名) aid=60 params=-
+    A obj=1512(批量使用已拥有数量) aid=60 params=-
+    A obj=1514(批量使用总量) aid=60 params=-
+    A obj=1503(增量按钮_1) aid=58 params=-
+    A obj=1504(减量按钮_1) aid=58 params=-
+    A obj=1515(已拥有经验值文本) aid=60 params=-
+    A obj=1516(分配经验目标) aid=60 params=-
+    A obj=1513(不足提示文本) aid=60 params=-
+    EVENT sid=1766325584229000 flag=None
+      C obj=-1(Sys) cid=56 inv=False params=[[4, 2347]]
+      A obj=2347(亚比背包道具实例) aid=57 params=-
+      A obj=30(动作组) aid=30 params=[[1, [2, "亚比背包面板设置"]], [13, [7, [2, "道具界面"]]]]

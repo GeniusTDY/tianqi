@@ -1,0 +1,212 @@
+
+########## sheet115 EV0
+  EVENT sid=1792241510530047 flag=None
+    C obj=30(动作组) cid=32 inv=False params=[[1, [2, "背包选中亚比同步"]]]
+    A obj=-1(Sys) aid=31 params=[[3, 1], [11, "选中亚比球序号"], [7, [19, 150, [[19, 112, [[0, 1], [19, 96, [[23, "选中亚比球序号"]]]]], [19, 112, [[0, 1], [5, [20, 1496, 93, false, null], [0, 1]]]]]]]]
+    A obj=-1(Sys) aid=31 params=[[3, 1], [11, "玩家背包亚比唯一性序号"], [7, [20, 1496, 42, false, null, [[0, 1], [23, "选中亚比球序号"]]]]]
+    A obj=-1(Sys) aid=31 params=[[3, 0], [11, "背包界面选中亚比"], [7, [18, [16, [23, "玩家背包亚比唯一性序号"], [0, 0]], [20, 1494, 42, false, null, [[0, 0], [23, "玩家背包亚比唯一性序号"]]], [2, ""]]]]
+    A obj=1258(亚比球已选中光效) aid=82 params=[[3, 0]]
+    EVENT sid=1792241510530036 flag=None
+      C obj=-1(Sys) cid=231 inv=False params=[[4, 1266]]
+      A obj=1266(亚比背包亚比球) aid=86 params=[[1, [2, "未选中"]], [3, 1]]
+      EVENT sid=1792241510530039 flag=None
+        C obj=-1(Sys) cid=41 inv=False params=[[7, [23, "玩家背包亚比唯一性序号"]], [8, 4], [7, [0, 0]]]
+        C obj=-1(Sys) cid=159 inv=False params=[[4, 1266], [7, [21, 1266, false, null, 0]], [8, 0], [7, [23, "选中亚比球序号"]]]
+        A obj=1266(亚比背包亚比球) aid=86 params=[[1, [2, "已选中"]], [3, 1]]
+        A obj=1258(亚比球已选中光效) aid=107 params=[[0, [0, 1]], [0, [4, [0, 173], [6, [5, [23, "选中亚比球序号"], [0, 1]], [0, 170]]]], [0, [0, 1]], [0, [0, 580]]]
+        A obj=1258(亚比球已选中光效) aid=82 params=[[3, 1]]
+
+########## sheet115 EV1
+  EVENT sid=1766630143299000 flag=None
+    C obj=-1(Sys) cid=162 inv=False params=[[5, [2, "亚比背包静态UI"]]]
+    C obj=-1(Sys) cid=89 inv=False params=-
+    EVENT sid=1766630594968000 flag=None
+      C obj=-1(Sys) cid=97 inv=False params=[[1, [2, "亚比球信息加载"]], [0, [0, 1]], [0, [5, [20, 1496, 93, false, null], [0, 1]]]]
+      EVENT sid=1766630688364000 flag=None
+        A obj=-1(Sys) aid=54 params=[[4, 1201], [5, [2, "亚比球信息"]], [0, [4, [0, 175], [6, [0, 170], [5, [19, 99, [[2, "亚比球信息加载"]]], [0, 1]]]]], [0, [0, 517]]]
+        A obj=-1(Sys) aid=54 params=[[4, 1199], [5, [2, "亚比球信息"]], [0, [4, [0, 167], [6, [0, 170], [5, [19, 99, [[2, "亚比球信息加载"]]], [0, 1]]]]], [0, [0, 616]]]
+        A obj=-1(Sys) aid=54 params=[[4, 1200], [5, [2, "亚比球信息"]], [0, [4, [0, 191], [6, [0, 170], [5, [19, 99, [[2, "亚比球信息加载"]]], [0, 1]]]]], [0, [0, 616]]]
+        EVENT sid=1766630802186000 flag=None
+          C obj=-1(Sys) cid=56 inv=False params=[[4, 1201]]
+          A obj=1201(亚比球亚比名) aid=172 params=[[3, 1], [10, 0], [7, [19, 99, [[2, "亚比球信息加载"]]]]]
+        EVENT sid=1766631463737000 flag=None
+          C obj=-1(Sys) cid=56 inv=False params=[[4, 1200]]
+          A obj=1200(亚比背包亚比等级文本) aid=172 params=[[3, 1], [10, 0], [7, [19, 99, [[2, "亚比球信息加载"]]]]]
+
+########## sheet115 EV2
+  EVENT sid=1776868676497000 flag=None
+    C obj=30(动作组) cid=32 inv=False params=[[1, [2, "亚比背包元素刷新"]]]
+    A obj=30(动作组) aid=30 params=[[1, [2, "背包选中亚比同步"]], [13]]
+    EVENT sid=1776868755726000 flag=None
+      A obj=2344(背包亚比小图类) aid=57 params=-
+      A obj=1201(亚比球亚比名) aid=60 params=-
+      A obj=1200(亚比背包亚比等级文本) aid=60 params=-
+      A obj=-1(Sys) aid=25 params=[[0, [1, 0.05]]]
+      A obj=30(动作组) aid=30 params=[[1, [2, "切换背包展示"]], [13]]
+      A obj=2327(系别图标) aid=57 params=-
+      A obj=1259(系别背景板) aid=57 params=-
+      A obj=30(动作组) aid=30 params=[[1, [2, "亚比背包系别图标创建"]], [13]]
+      A obj=2343(背包亚比大图类) aid=57 params=-
+      EVENT sid=1776868755760000 flag=None
+        C obj=1257(信息面板) cid=121 inv=False params=[[1, [2, "信息界面"]]]
+        A obj=30(动作组) aid=30 params=[[1, [2, "技能展示信息刷新"]], [13]]
+    EVENT sid=1776868684557000 flag=None
+      A obj=30(动作组) aid=30 params=[[1, [2, "亚比素材刷新"]], [13]]
+    EVENT sid=1776868897068000 flag=None
+      C obj=-1(Sys) cid=97 inv=False params=[[1, [2, "亚比球信息加载"]], [0, [0, 1]], [0, [5, [20, 1496, 93, false, null], [0, 1]]]]
+      EVENT sid=1776868897103000 flag=None
+        A obj=-1(Sys) aid=54 params=[[4, 1201], [5, [2, "亚比球信息"]], [0, [4, [0, 175], [6, [0, 170], [5, [19, 99, [[2, "亚比球信息加载"]]], [0, 1]]]]], [0, [0, 517]]]
+        A obj=-1(Sys) aid=54 params=[[4, 1199], [5, [2, "亚比球信息"]], [0, [4, [0, 167], [6, [0, 170], [5, [19, 99, [[2, "亚比球信息加载"]]], [0, 1]]]]], [0, [0, 616]]]
+        A obj=-1(Sys) aid=54 params=[[4, 1200], [5, [2, "亚比球信息"]], [0, [4, [0, 191], [6, [0, 170], [5, [19, 99, [[2, "亚比球信息加载"]]], [0, 1]]]]], [0, [0, 616]]]
+        EVENT sid=1776868897331000 flag=None
+          C obj=-1(Sys) cid=56 inv=False params=[[4, 1201]]
+          A obj=1201(亚比球亚比名) aid=172 params=[[3, 1], [10, 0], [7, [19, 99, [[2, "亚比球信息加载"]]]]]
+        EVENT sid=1776868897365000 flag=None
+          C obj=-1(Sys) cid=56 inv=False params=[[4, 1200]]
+          A obj=1200(亚比背包亚比等级文本) aid=172 params=[[3, 1], [10, 0], [7, [19, 99, [[2, "亚比球信息加载"]]]]]
+
+########## sheet115 EV3
+  EVENT sid=1766633182052000 flag=None
+    C obj=-1(Sys) cid=71 inv=False params=-
+    EVENT sid=1766638362287000 flag=None
+      C obj=-1(Sys) cid=97 inv=False params=[[1, [2, "全体信息刷新"]], [0, [0, 1]], [0, [0, 6]]]
+      EVENT sid=1766638827442000 flag=None
+        C obj=-1(Sys) cid=159 inv=False params=[[4, 1200], [7, [21, 1200, false, null, 0]], [8, 0], [7, [19, 99, [[2, "全体信息刷新"]]]]]
+        A obj=1200(亚比背包亚比等级文本) aid=44 params=[[7, [20, 1494, 42, false, null, [[0, 2], [20, 1496, 42, false, null, [[0, 1], [19, 99, [[2, "全体信息刷新"]]]]]]]]]
+      EVENT sid=1766639435267000 flag=None
+        C obj=-1(Sys) cid=159 inv=False params=[[4, 1201], [7, [21, 1201, false, null, 0]], [8, 0], [7, [19, 99, [[2, "全体信息刷新"]]]]]
+        A obj=1201(亚比球亚比名) aid=44 params=[[7, [20, 1494, 42, false, null, [[0, 0], [20, 1496, 42, false, null, [[0, 1], [19, 99, [[2, "全体信息刷新"]]]]]]]]]
+    EVENT sid=1766739303521000 flag=None
+      A obj=-1(Sys) aid=31 params=[[3, 0], [11, "背包界面选中亚比"], [7, [20, 1496, 42, false, null, [[0, 0], [23, "选中亚比球序号"]]]]]
+
+########## sheet115 EV4
+  EVENT sid=1766642632952000 flag=None
+    C obj=2(鼠标操作) cid=88 inv=False params=[[4, 1266]]
+    C obj=-1(Sys) cid=89 inv=False params=-
+    A obj=2(鼠标操作) aid=90 params=[[3, 1]]
+
+########## sheet115 EV5
+  EVENT sid=1775619700441000 flag=None
+    C obj=30(动作组) cid=32 inv=False params=[[1, [2, "背包序号变动"]]]
+    EVENT sid=1775619770492000 flag=None
+      C obj=-1(Sys) cid=97 inv=False params=[[1, [2, "背包序号变动"]], [0, [0, 1]], [0, [5, [20, 1496, 93, false, null], [0, 1]]]]
+      EVENT sid=1775619786377000 flag=None
+        A obj=1496(亚比背包携带亚比) aid=78 params=[[0, [0, 0]], [0, [19, 99, [[2, "背包序号变动"]]]], [7, [20, 1494, 42, false, null, [[0, 0], [20, 1496, 42, false, null, [[0, 1], [19, 99, [[2, "背包序号变动"]]]]]]]]]
+
+########## sheet115 EV6
+  EVENT sid=1766642651727000 flag=None
+    C obj=2(鼠标操作) cid=88 inv=True params=[[4, 1266]]
+    C obj=-1(Sys) cid=89 inv=False params=-
+    A obj=2(鼠标操作) aid=90 params=[[3, 0]]
+
+########## sheet115 EV7
+  EVENT sid=1766640512838000 flag=None
+    C obj=2(鼠标操作) cid=91 inv=False params=[[3, 0], [3, 0], [4, 1266]]
+    C obj=-1(Sys) cid=162 inv=True params=[[5, [2, "技能替换"]]]
+    EVENT sid=1766811425116000 flag=None
+      C obj=-1(Sys) cid=41 inv=False params=[[7, [21, 1266, false, null, 0]], [8, 3], [7, [5, [20, 1496, 93, false, null], [0, 1]]]]
+      A obj=-1(Sys) aid=31 params=[[3, 1], [11, "选中亚比球序号"], [7, [21, 1266, false, null, 0]]]
+      A obj=30(动作组) aid=30 params=[[1, [2, "背包选中亚比同步"]], [13]]
+    EVENT sid=1766812243378000 flag=None
+      A obj=-1(Sys) aid=25 params=[[0, [1, 0.05]]]
+      A obj=30(动作组) aid=30 params=[[1, [2, "切换背包展示"]], [13]]
+      A obj=2327(系别图标) aid=57 params=-
+      A obj=1259(系别背景板) aid=57 params=-
+      A obj=30(动作组) aid=30 params=[[1, [2, "亚比背包系别图标创建"]], [13]]
+      A obj=2343(背包亚比大图类) aid=57 params=-
+      EVENT sid=1767351556503000 flag=None
+        C obj=1257(信息面板) cid=121 inv=False params=[[1, [2, "信息界面"]]]
+        A obj=30(动作组) aid=30 params=[[1, [2, "技能展示信息刷新"]], [13]]
+      EVENT sid=1779737860904000 flag=None
+        C obj=1228(圣域数据) cid=75 inv=False params=[[3, 1]]
+        C obj=1228(圣域数据) cid=76 inv=False params=[[8, 0], [7, [20, 1494, 42, false, null, [[0, 0], [23, "玩家背包亚比唯一性序号"]]]]]
+        EVENT sid=1779737860953000 flag=None
+          C obj=-1(Sys) cid=56 inv=False params=[[4, 1222]]
+          A obj=1222(圣域背包图标) aid=86 params=[[1, [20, 1228, 42, false, null, [[0, 1], [20, 1228, 77, false, null]]]], [3, 1]]
+        EVENT sid=1779737860964000 flag=None
+          C obj=-1(Sys) cid=56 inv=False params=[[4, 1224]]
+          A obj=1224(圣域名) aid=44 params=[[7, [20, 1228, 42, false, null, [[0, 1], [20, 1228, 77, false, null]]]]]
+        EVENT sid=1779737860972000 flag=None
+          C obj=-1(Sys) cid=56 inv=False params=[[4, 1226]]
+          A obj=1226(圣域描述) aid=44 params=[[7, [20, 1228, 42, false, null, [[0, 2], [20, 1228, 77, false, null]]]]]
+        EVENT sid=1779737860979000 flag=None
+          C obj=-1(Sys) cid=56 inv=False params=[[4, 1225]]
+          A obj=1225(圣域技能名) aid=44 params=[[7, [20, 1228, 42, false, null, [[0, 3], [20, 1228, 77, false, null]]]]]
+        EVENT sid=1779737860987000 flag=None
+          C obj=-1(Sys) cid=56 inv=False params=[[4, 1223]]
+          A obj=1223(圣域技能背包图标) aid=86 params=[[1, [20, 1228, 42, false, null, [[0, 3], [20, 1228, 77, false, null]]]], [3, 0]]
+        EVENT sid=1779737860998000 flag=None
+          C obj=-1(Sys) cid=56 inv=False params=[[4, 1227]]
+          A obj=1227(圣域技能描述) aid=44 params=[[7, [20, 1228, 42, false, null, [[0, 4], [20, 1228, 77, false, null]]]]]
+        EVENT sid=1779737860006000 flag=None
+          C obj=1494(亚比数据) cid=50 inv=False params=[[0, [0, 2]], [0, [23, "玩家背包亚比唯一性序号"]], [8, 2], [7, [0, 60]]]
+          A obj=1229(圣域技能未解锁UI) aid=57 params=-
+          A obj=-1(Sys) aid=54 params=[[4, 1229], [5, [2, "亚比背包动态UI"]], [0, [0, 735]], [0, [0, 300]]]
+    EVENT sid=1775271212702000 flag=None
+      A obj=1520(亚比背包特性) aid=57 params=-
+      A obj=30(动作组) aid=30 params=[[1, [2, "特性图标创建组"]], [13]]
+    EVENT sid=1795000000000500 flag=None
+      C obj=1257(信息面板) cid=121 inv=False params=[[1, [2, "综合界面"]]]
+      A obj=30(动作组) aid=30 params=[[1, [2, "背包能力选项卡刷新"]], [13]]
+    EVENT sid=1795000000000510 flag=None
+      C obj=1257(信息面板) cid=121 inv=False params=[[1, [2, "装备界面"]]]
+      A obj=30(动作组) aid=30 params=[[1, [2, "背包能力选项卡刷新"]], [13]]
+    EVENT sid=1795000000000520 flag=None
+      C obj=1257(信息面板) cid=121 inv=False params=[[1, [2, "特性界面"]]]
+      A obj=30(动作组) aid=30 params=[[1, [2, "背包能力选项卡刷新"]], [13]]
+    EVENT sid=1795000000000530 flag=None
+      C obj=1257(信息面板) cid=121 inv=False params=[[1, [2, "圣域界面"]]]
+      A obj=30(动作组) aid=30 params=[[1, [2, "背包能力选项卡刷新"]], [13]]
+    EVENT sid=1795000000000540 flag=None
+      C obj=1257(信息面板) cid=121 inv=False params=[[1, [2, "究极界面"]]]
+      A obj=30(动作组) aid=30 params=[[1, [2, "背包能力选项卡刷新"]], [13]]
+
+########## sheet115 EV8
+  EVENT sid=1766757125180000 flag=None
+    C obj=30(动作组) cid=32 inv=False params=[[1, [2, "亚比素材刷新"]]]
+    EVENT sid=1766757496632000 flag=None
+      A obj=-1(Sys) aid=118 params=[[14, [10, [20, 1494, 42, false, null, [[4, [20, 1494, 42, false, null, [[0, 7], [23, "玩家背包亚比唯一性序号"]]], [0, 3]], [23, "玩家背包亚比唯一性序号"]]], [2, "背包展示"]]], [5, [2, "亚比背包动态UI"]], [0, [0, 320]], [0, [0, 240]]]
+      EVENT sid=1766757496700000 flag=None
+        C obj=-1(Sys) cid=56 inv=False params=[[4, 2343]]
+        A obj=2343(背包亚比大图类) aid=123 params=[[3, 0], [10, 0], [7, [23, "背包界面选中亚比"]]]
+        A obj=2343(背包亚比大图类) aid=86 params=[[1, [20, 1494, 42, false, null, [[0, 0], [23, "玩家背包亚比唯一性序号"]]]], [3, 1]]
+        A obj=2343(背包亚比大图类) aid=123 params=[[3, 1], [10, 1], [7, [23, "玩家背包亚比唯一性序号"]]]
+    EVENT sid=1766757137309000 flag=None
+      C obj=-1(Sys) cid=97 inv=False params=[[1, [2, "亚比球展示刷新"]], [0, [0, 1]], [0, [0, 6]]]
+      EVENT sid=1766757137340000 flag=None
+        C obj=-1(Sys) cid=41 inv=False params=[[7, [19, 99, [[2, "亚比球展示刷新"]]]], [8, 3], [7, [5, [20, 1496, 93, false, null], [0, 1]]]]
+        A obj=-1(Sys) aid=118 params=[[14, [10, [20, 1494, 42, false, null, [[4, [20, 1494, 42, false, null, [[0, 7], [20, 1496, 42, false, null, [[0, 1], [19, 99, [[2, "亚比球展示刷新"]]]]]]], [0, 3]], [20, 1496, 42, false, null, [[0, 1], [19, 99, [[2, "亚比球展示刷新"]]]]]]], [2, "亚比球展示"]]], [5, [2, "亚比背包动态UI"]], [0, [4, [0, 175], [6, [5, [19, 99, [[2, "亚比球展示刷新"]]], [0, 1]], [0, 170]]]], [0, [0, 569]]]
+        EVENT sid=1766757137388000 flag=None
+          C obj=-1(Sys) cid=56 inv=False params=[[4, 2344]]
+          A obj=2344(背包亚比小图类) aid=86 params=[[1, [20, 1494, 42, false, null, [[4, [20, 1494, 42, false, null, [[0, 7], [23, "玩家背包亚比唯一性序号"]]], [0, 3]], [20, 1496, 42, false, null, [[0, 1], [19, 99, [[2, "亚比球展示刷新"]]]]]]]], [3, 1]]
+          A obj=2344(背包亚比小图类) aid=123 params=[[3, 0], [10, 0], [7, [20, 1496, 42, false, null, [[0, 0], [19, 99, [[2, "亚比球展示刷新"]]]]]]]
+          A obj=2344(背包亚比小图类) aid=123 params=[[3, 1], [10, 2], [7, [20, 1496, 42, false, null, [[0, 1], [19, 99, [[2, "亚比球展示刷新"]]]]]]]
+
+########## sheet115 EV9
+  EVENT sid=1766812386791000 flag=None
+    C obj=30(动作组) cid=32 inv=False params=[[1, [2, "切换背包展示"]]]
+    EVENT sid=1766812386797000 flag=None
+      A obj=-1(Sys) aid=118 params=[[14, [10, [20, 1494, 42, false, null, [[4, [20, 1494, 42, false, null, [[0, 7], [23, "玩家背包亚比唯一性序号"]]], [0, 3]], [23, "玩家背包亚比唯一性序号"]]], [2, "背包展示"]]], [5, [2, "亚比背包动态UI"]], [0, [0, 320]], [0, [0, 240]]]
+      EVENT sid=1766812386834000 flag=None
+        C obj=-1(Sys) cid=56 inv=False params=[[4, 2343]]
+        A obj=2343(背包亚比大图类) aid=123 params=[[3, 0], [10, 0], [7, [23, "背包界面选中亚比"]]]
+        A obj=2343(背包亚比大图类) aid=86 params=[[1, [20, 1494, 42, false, null, [[0, 0], [23, "玩家背包亚比唯一性序号"]]]], [3, 1]]
+    EVENT sid=1774887514448000 flag=None
+      C obj=1257(信息面板) cid=121 inv=False params=[[1, [2, "装备界面"]]]
+      A obj=2348(亚比装备同类组) aid=57 params=-
+      A obj=30(动作组) aid=30 params=[[1, [2, "佩戴装备显示"]], [13]]
+      A obj=30(动作组) aid=30 params=[[1, [2, "仓库装备刷新"]], [13]]
+    EVENT sid=1776876690384000 flag=None
+      C obj=-1(Sys) cid=49 inv=False params=-
+      C obj=1234(亚比背包面板) cid=121 inv=False params=[[1, [2, "能力"]]]
+      C obj=1257(信息面板) cid=121 inv=True params=[[1, [2, "装备界面"]]]
+      A obj=2348(亚比装备同类组) aid=57 params=-
+      A obj=30(动作组) aid=30 params=[[1, [2, "佩戴装备显示"]], [13]]
+    EVENT sid=1776877054966000 flag=None
+      C obj=-1(Sys) cid=49 inv=False params=-
+      C obj=1234(亚比背包面板) cid=121 inv=True params=[[1, [2, "能力"]]]
+      A obj=2348(亚比装备同类组) aid=57 params=-
+    EVENT sid=1782608667696000 flag=None
+      C obj=1257(信息面板) cid=121 inv=False params=[[1, [2, "圣域界面"]]]
+      C obj=1257(信息面板) cid=121 inv=False params=[[1, [2, "究极界面"]]]
+      A obj=30(动作组) aid=30 params=[[1, [2, "亚比背包面板设置"]], [13, [7, [2, "综合界面"]]]]
