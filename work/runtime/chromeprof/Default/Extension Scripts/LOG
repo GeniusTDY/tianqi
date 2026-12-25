@@ -1,2 +1,3 @@
-2026/12/21-18:36:41.331 eab0 Creating DB /workspace/work/runtime/chromeprof/Default/Extension Scripts since it was missing.
-2026/12/21-18:36:41.334 eab0 Reusing MANIFEST /workspace/work/runtime/chromeprof/Default/Extension Scripts/MANIFEST-000001
+2026/12/25-21:16:46.160 73c8 Reusing MANIFEST /workspace/work/runtime/chromeprof/Default/Extension Scripts/MANIFEST-000001
+2026/12/25-21:16:46.161 73c8 Recovering log #3
+2026/12/25-21:16:46.161 73c8 Reusing old log /workspace/work/runtime/chromeprof/Default/Extension Scripts/000003.log 
