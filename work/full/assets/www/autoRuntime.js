@@ -3548,9 +3548,9 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
    这里在每帧事件跑完后，把显示中的底框 / 名字 / 详细说明按当前指针位置重摆：
    底框与名字在 (Mouse.X, Mouse.Y)，说明文本在 (Mouse.X, Mouse.Y + 28)，
    与 ev8 里 SetPos2 的参数完全一致。显示 / 隐藏仍由原事件（ev8 / ev9）负责。
-   已装备特性（1520 实例变量 来源='小'，即综合/装备/特性页底部那排小特性槽）
-   的详情改为从右往左展开：整体右边缘对齐指针，向左增长；
-   大图标（来源='大'）与特性背包条目（来源='背包'）保持原来的向右展开。
+   已装备特性（来源='小'，综合/装备/特性页底部那排小特性槽）与
+   特性背包条目（来源='背包'，特性背包弹窗里的特性网格）的详情改为从右往左展开：
+   整体右边缘对齐指针，向左增长；大图标（来源='大'，当前特性大图标）保持向右展开。
    ------------------------------------------------------------------ */
 (function(){
   if (window.__TQ_TRAIT_DESC_FOLLOW__) return;
@@ -3602,8 +3602,9 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     else o.bbox_changed = true;
   }
 
-  /* 指针是否停在某个「已装备特性」图标上（1520 实例变量：[特性名, 来源, 编号]，来源='小'） */
-  function overEquipped(C, mx, my){
+  /* 指针是否停在需要从右往左展开的「亚比背包特性」图标上
+     （1520 实例变量：[特性名, 来源, 编号]，来源='小'=已装备槽，'背包'=特性背包条目） */
+  function overRightToLeft(C, mx, my){
     var t = C.trait;
     if (!t || !t.instances) return false;
     for (var i = 0; i < t.instances.length; i++){
@@ -3611,7 +3612,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       if (!it || it.isDestroyed || it.visible === false || it.visible === 0) continue;
       if (it.layer && (it.layer.visible === false || it.layer.visible === 0)) continue;
       var iv = it.instance_vars;
-      if (!iv || String(iv[1]) !== '小') continue;
+      if (!iv || (String(iv[1]) !== '小' && String(iv[1]) !== '背包')) continue;
       try { if (typeof it.update_bbox === 'function') it.update_bbox(); } catch (e) {}
       var b = it.bbox;
       if (!b || !(b.right > b.left)){
@@ -3655,8 +3656,8 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
         l0.scale = s; l0.zoomRate = z; l0.parallaxX = px; l0.parallaxY = py; l0.angle = a;
       }
       if (!isFinite(mx) || !isFinite(my)) return;
-      /* 已装备特性从右往左展开：整体右缘对齐指针，其余保持从左往右 */
-      var x = overEquipped(C, mx, my) ? (mx - bw) : mx;
+      /* 已装备槽与特性背包条目从右往左展开：整体右缘对齐指针；大图标保持从左往右 */
+      var x = overRightToLeft(C, mx, my) ? (mx - bw) : mx;
       place(bg, x, my);
       place(liveOn(C.nm, L), x, my);
       place(liveOn(C.ds, L), x, my + DY_DESC);
