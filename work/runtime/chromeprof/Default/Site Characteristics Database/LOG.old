@@ -1,2 +1,3 @@
-2026/12/27-07:18:33.423 14db Creating DB /workspace/work/runtime/chromeprof/Default/Site Characteristics Database since it was missing.
-2026/12/27-07:18:33.430 14db Reusing MANIFEST /workspace/work/runtime/chromeprof/Default/Site Characteristics Database/MANIFEST-000001
+2026/12/27-07:21:10.914 37c9 Reusing MANIFEST /workspace/work/runtime/chromeprof/Default/Site Characteristics Database/MANIFEST-000001
+2026/12/27-07:21:10.915 37c9 Recovering log #3
+2026/12/27-07:21:10.915 37c9 Reusing old log /workspace/work/runtime/chromeprof/Default/Site Characteristics Database/000003.log 
