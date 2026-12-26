@@ -1,3 +1,3 @@
-2026/12/26-08:50:44.982 b49 Reusing MANIFEST /workspace/work/runtime/chromeprof_mobile/Default/Sync Data/LevelDB/MANIFEST-000001
-2026/12/26-08:50:44.983 b49 Recovering log #3
-2026/12/26-08:50:44.983 b49 Reusing old log /workspace/work/runtime/chromeprof_mobile/Default/Sync Data/LevelDB/000003.log 
+2026/12/26-09:24:25.635 588 Reusing MANIFEST /workspace/work/runtime/chromeprof_mobile/Default/Sync Data/LevelDB/MANIFEST-000001
+2026/12/26-09:24:25.636 588 Recovering log #3
+2026/12/26-09:24:25.636 588 Reusing old log /workspace/work/runtime/chromeprof_mobile/Default/Sync Data/LevelDB/000003.log 
