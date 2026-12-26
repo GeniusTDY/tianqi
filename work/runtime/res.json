@@ -1,1 +1,1 @@
-{"seq":5,"result":"{\"k\":[\"runtime\",\"triggers\",\"fasttriggers\",\"hasRun\",\"includes\",\"deep_includes\",\"already_included_sheets\",\"name\",\"events\"],\"name\":\"战斗流程\"}"}
+{"seq":5,"result":"{\"keys\":[\"animations\",\"isAnimations\",\"collectAnimationsImg\",\"loadAnimationsImg\"],\"methods\":[\"collectAnimationsImg\",\"loadAnimationsImg\"]}"}
