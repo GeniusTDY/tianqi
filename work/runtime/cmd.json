@@ -1,1 +1,1 @@
-{"seq": 5, "expr": "(()=>{const inp=document.querySelector('input.xfplugin');inp.value='123456';inp.dispatchEvent(new Event('input',{bubbles:true}));return inp.value;})()", "shot": "/workspace/work/v855/input_after.png", "wait": 300}
+{"seq": 6, "expr": "(()=>{const inp=document.querySelector('input.xfplugin');inp.value='123456';inp.dispatchEvent(new Event('input',{bubbles:true}));return inp.value;})()", "shot": "/workspace/work/v855/input_after7.png", "wait": 250}
