@@ -1,1 +1,1 @@
-{"seq": 127, "expr": "(function(){var r=xfruntime; var gl=r.gl; if(!gl.__origClear) {gl.__origClear=gl.clearColor.bind(gl);} gl.clearColor=function(){gl.__origClear(4/255,6/255,14/255,1);}; r.redraw=true; return 'ok';})()", "shot": "/workspace/work/preview_popup_ingame_764_final.png"}
+{"seq": 5, "expr": "(()=>{const es=window.xfruntime.eventsheets_by_index[56]; const k=Object.keys(es); return JSON.stringify({k, name:es.name});})()"}
