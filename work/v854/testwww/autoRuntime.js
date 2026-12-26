@@ -5073,3 +5073,72 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   window.__TQ_BATTLE_STATUS_TIP_SYNC__ = sync;
   window.__TQ_READY__(function(rt){ return install(rt); });
 })();
+
+/* 星际兑换机输入框：文字层定位修正（运行时强制，不依赖 data.json 是否已更新）
+   【代码事实】
+   - 弹窗底图 1866691886.webp（762×641，锚点居中于 600,350）里烘焙着白色输入框，
+     在 1200×700 画布上的真实位置是 x 517..730、y 345.5..373.5（214×28，中心 y=359.5）。
+   - 对象 1900「星际兑换机输入框」的实例框是 (510,332,203,62)，xfInput 插件用
+     inst[5][13] 的 [bg, input] rect 算 margin：
+       marginLeft = floor(input.x-bg.x+lineWidth/2) 等，
+     再用 margin 摆放透明 <input>（文字/光标）和 2px 白描边。
+   - 旧数据 rect=(11,16,202,23) 算出的文字层是 (521,348)-(723,371)：距白框左仅 4px、
+     贴左上；这里在实例创建后把属性强制改成目标值，保证文字层落在
+     (548,352)-(701,370)：字形垂直中心 359.5 = 白框中心 359.5，左留白 ≈31px、右 ≈29px。
+   - 幂等：值已正确时直接返回；对全部 49 个输入框实例都生效。 */
+(function(){
+  var ML = 38, MT = 20, MR = 12, MB = 24;   /* 目标文字层内边距 */
+  var IW = 153, IH = 18;                    /* 目标文字区宽高（白描边按它画） */
+
+  function apply(inst){
+    if (!inst || !inst.type || inst.type.name !== '星际兑换机输入框') return;
+    var p = inst.prop;
+    if (!p) return;
+    if (p.marginLeft === ML && p.marginTop === MT && p.marginRight === MR && p.marginBottom === MB) return;
+    p.marginLeft = ML; p.marginTop = MT; p.marginRight = MR; p.marginBottom = MB;
+    try{
+      p.border.width = IW;
+      p.border.height = IH;
+    }catch(e){}
+    try{
+      if (inst.text){
+        inst.text.x = ML;
+        inst.text.y = MT + 1;
+        inst.text.width = inst.width - (ML + MR);
+        inst.text.height = inst.height - (MT + MB);
+        if (inst.text.updateTextLayout) inst.text.updateTextLayout();
+      }
+    }catch(e){}
+    try{
+      if (inst.borderImg){
+        var lw = (p.lineWidth ? p.lineWidth : 1);
+        var t = 2 * lw;
+        inst.borderImg.width = IW + t / 2;
+        inst.borderImg.height = IH + t / 2;
+        inst.borderImg.x = Math.floor(ML - t / 2);
+        inst.borderImg.y = Math.floor(MT - t / 2);
+      }
+    }catch(e){}
+    try{ if (inst.setText) inst.setText(); }catch(e){}
+    try{ if (inst.inputProxy) inst.inputProxy.resize(true); }catch(e){}
+    try{ if (window.xfruntime) window.xfruntime.redraw = true; }catch(e){}
+  }
+
+  function sweep(){
+    try{
+      var rt = window.xfruntime;
+      if (!rt || !rt.layouts) return;
+      for (var k in rt.layouts){
+        var lay = rt.layouts[k];
+        var layers = (lay && lay.layers) || [];
+        for (var i = 0; i < layers.length; i++){
+          var arr = layers[i].instances || [];
+          for (var j = 0; j < arr.length; j++) apply(arr[j]);
+        }
+      }
+    }catch(e){}
+  }
+
+  window.__TQ_READY__(function(){ sweep(); return true; });
+  if (window.__TQ_ON_CREATE__) window.__TQ_ON_CREATE__(function(inst){ try{ apply(inst); }catch(e){} });
+})();
