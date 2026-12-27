@@ -258,6 +258,7 @@ drama.getObjectRefTable = function() {
 		drama.system_object.prototype.exps.right,
 		drama.plugins_.LocalStorage.prototype.acts.GetAllKeyNames,
 		drama.plugins_.LocalStorage.prototype.cnds.OnAllKeyNamesLoaded,
-		drama.plugins_.xfAvgDialogue.prototype.acts.JumpDialogue
+		drama.plugins_.xfAvgDialogue.prototype.acts.JumpDialogue,
+		drama.plugins_.LocalStorage.prototype.acts.RemoveItem
 	]
 }
