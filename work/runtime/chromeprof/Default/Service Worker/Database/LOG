@@ -1,1 +1,2 @@
-2026/12/27-15:58:08.319 1268 Reusing MANIFEST /workspace/work/runtime/chromeprof/Default/Service Worker/Database/MANIFEST-000001
+2026/12/27-16:23:25.031 abe7 Creating DB /workspace/work/runtime/chromeprof/Default/Service Worker/Database since it was missing.
+2026/12/27-16:23:25.035 abe7 Reusing MANIFEST /workspace/work/runtime/chromeprof/Default/Service Worker/Database/MANIFEST-000001

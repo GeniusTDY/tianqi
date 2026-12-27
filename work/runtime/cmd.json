@@ -1,1 +1,1 @@
-{"seq": 22, "expr": "(function(){var rt=window.xfruntime;var vis={};rt.running_layout.layers.forEach(function(l){if([\"\u4e9a\u6bd4\u80cc\u5305\u9759\u6001UI\",\"\u4e9a\u6bd4\u4ed3\u5e93\u754c\u9762\",\"\u6311\u6218\u754c\u9762\"].indexOf(l.name)>=0)vis[l.name]=l.visible;});return JSON.stringify({vis:vis,errs:(window.__errs||[]).slice(0,5)});})()"}
+{"seq":0,"expr":"1+1"}
