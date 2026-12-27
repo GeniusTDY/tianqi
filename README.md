@@ -26,3 +26,8 @@ cat TianQi.part1 TianQi.part2 > 天启.apk
 ```
 4663ca0de0e3d097c0b3703ba01154db62466be5a86b21c217e19fc414031c46
 ```
+
+## 开发文档
+
+- [移植技术笔记（闹元宵 / 龙魂挑战）](PORTING_NOTES.md)：移植流程、战斗系统适配坑、数组遍历性能问题与检查清单
+- [本地运行时调试环境](LOCAL_RUNTIME.md)
