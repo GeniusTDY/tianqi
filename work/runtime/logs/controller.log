@@ -1,5 +1,5 @@
 wait 0 TypeError: fetch failed
-wsUrl ws://127.0.0.1:9224/devtools/browser/40b528d9-5620-4441-9794-53df8531b73d
+wsUrl ws://127.0.0.1:9224/devtools/browser/be7e5ae7-30f8-44ef-8bff-704e4bd8e55f
 DIALOG ""
 DIALOG "[]"
 DIALOG "[]"
@@ -11,8 +11,9 @@ DIALOG "[12,\"landscape\"]"
 DIALOG "[12,\"landscape\"]"
 DIALOG "[12,\"landscape\"]"
 boot 0 {"layout":null,"splash":true,"loading":true,"prog":0}
-boot 10 {"layout":null,"splash":true,"loading":true,"prog":30}
-boot 20 {"layout":null,"splash":true,"loading":true,"prog":62}
-boot 30 {"layout":null,"splash":true,"loading":true,"prog":93}
+boot 10 {"layout":null,"splash":true,"loading":true,"prog":25}
+boot 20 {"layout":null,"splash":true,"loading":true,"prog":50}
+boot 30 {"layout":null,"splash":true,"loading":true,"prog":77}
 DIALOG "[]"
+boot 40 {"layout":"登录界面","splash":false,"loading":false,"prog":100}
 READY {"layout":"登录界面","splash":false,"loading":false,"prog":100}
