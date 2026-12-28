@@ -1,9 +1,0 @@
-ES ERR TypeError: Cannot read properties of undefined (reading 'eventsheets')
-    at <anonymous>:1:49
-    at <anonymous>:1:322
-LAY48 ERR TypeError: Cannot read properties of undefined (reading 'layouts_by_index')
-    at <anonymous>:1:56
-    at <anonymous>:1:94
-AFTER ERR TypeError: Cannot read properties of undefined (reading 'running_layout')
-    at <anonymous>:1:48
-    at <anonymous>:1:276

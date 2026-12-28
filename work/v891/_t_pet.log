@@ -1,6 +1,0 @@
-WAIT_READY 0 undefined
-[con] log [TQ] loading baseline fix v464
-[con] log deviceready has not fired after 5 seconds.
-[con] log Channel not fired: onPluginsReady
-[con] log Channel not fired: onCordovaReady
-[con] log Channel not fired: onDOMContentLoaded
