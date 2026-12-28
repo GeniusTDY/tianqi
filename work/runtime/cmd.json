@@ -1,1 +1,1 @@
-{"seq":0,"expr":"1+1"}
+{"seq": 11, "expr": "JSON.stringify({layout:xfruntime.running_layout.name})"}
