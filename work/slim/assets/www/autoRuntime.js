@@ -5082,3 +5082,232 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   window.__TQ_BATTLE_STATUS_TIP_SYNC__ = sync;
   window.__TQ_READY__(function(rt){ return install(rt); });
 })();
+
+/* ------------------------------------------------------------------
+   技能替换界面「蓝框/文字未刷新」自愈看护（v3.11.925）
+   事件表 114「亚比技能系统」函数「技能替换界面设置」每次打开界面都会销毁并重建：
+     · 已学习技能按钮(1550)      → xfButton，蓝框 = 动画帧图片 normal
+     · 替换界面技能名_1/威力_1/PP_1(1556/1558/1560) → Text
+     · 系别图标(对象族 2327，本轮 4 左 + N 右，数据层已改为每次打开先清本层旧图标)
+   已知的两个脆弱点：
+   1) xfButton 插件 onCreate 只在创建瞬间取一次动画帧图片：
+        buttonImgMap[name] = xf.getAnimationByName(type, name).frames[0].texture_img
+      帧图片是异步预加载的（xf.formatAnimation 的 xfPreloadGroup 回调才写 texture_img）。
+      创建时若图片还没就绪，buttonImgMap 全是 undefined → updateFrame 永远不会给
+      按钮 xfImage 设 source → drawGL 直接 return（蓝框空白），且图片之后加载完也
+      不会自愈，只有关界面重开重建按钮才会恢复。
+   2) 界面刷新依赖“销毁旧实例 + 同帧重建新实例”，偶发个别条目（按钮/文字）缺失、
+      或实例被挤出图层绘制列表，界面看起来就是“个别技能只剩图标没有蓝框和文字”。
+   看护策略（仅「技能替换」层可见时运行，每帧只做少量判断）：
+     A. 按钮缺 texture 映射或 m_source → 用当前已加载的 frames[0].texture_img 补回
+        buttonImgMap 并 updateFrame 重设 source，立即恢复蓝框；
+     B. 按钮被挤出 layer.instances → 重新挂回绘制列表；visible 被误关 → 恢复；
+     C. 每轮刷新（按钮代变化）后对 3 种技能文本强制重绘一次，避免文本纹理空帧；
+     D. 槽位/数量不一致（按钮与 名/威力/PP 文本数量对不上、序号0 槽位不连续、
+        右侧系别图标比按钮多出残留）→ 自动重跑一次「技能替换界面设置」自愈
+        （每次打开最多补跑 2 次，防止异常状态反复触发）。
+   ------------------------------------------------------------------ */
+(function(){
+  var BTN = '已学习技能按钮';
+  var TEXT_TYPES = { '替换界面技能名_1': 1, '替换界面技能威力_1': 1, '替换界面技能PP_1': 1 };
+  var ANIMS = ['normal', 'hover', 'pressed', 'disabled'];
+  var LAYER_NAME = '技能替换';
+  var FUNC_NAME = '技能替换界面设置';
+
+  var S = {
+    wasVisible: false,
+    gen: null,
+    settleUntil: 0,
+    textUntil: 0,
+    retries: 0,
+    retryCooldown: 0
+  };
+
+  function iv0(inst){
+    try {
+      var a = inst && inst.instance_vars;
+      if (!a || !a.length) return -1;
+      return (typeof a[0] === 'number') ? a[0] : -1;
+    } catch (e) { return -1; }
+  }
+
+  function isIcon(inst){
+    try {
+      var fs = inst && inst.type && inst.type.families;
+      if (!fs) return false;
+      for (var i = 0; i < fs.length; i++) if (fs[i] && fs[i].name === '系别图标') return true;
+    } catch (e) {}
+    return false;
+  }
+
+  function animFrames(type){
+    var ext = null;
+    try {
+      var anims = type && type.animations;
+      if (!anims) return null;
+      for (var i = 0; i < anims.length; i++){
+        var a = anims[i];
+        if (!a || !a.name || !a.frames || !a.frames.length) continue;
+        var img = a.frames[0].texture_img;
+        if (!img) continue;
+        if (!ext) ext = {};
+        if (!ext[a.name]) ext[a.name] = img;
+      }
+    } catch (e) {}
+    return ext;
+  }
+
+  function healButton(rt, layer, inst){
+    var dirty = false;
+    try {
+      if (layer.instances && layer.instances.indexOf(inst) < 0){
+        layer.appendToInstanceList(inst, false);
+        dirty = true;
+      }
+    } catch (e) {}
+    try {
+      if (inst.visible === false){ inst.visible = true; dirty = true; }
+    } catch (e) {}
+    try {
+      var img = inst.btnImg;
+      if (img){
+        var map = inst.buttonImgMap || (inst.buttonImgMap = {});
+        var need = false;
+        for (var i = 0; i < ANIMS.length; i++) if (!map[ANIMS[i]]) need = true;
+        if (need){
+          var ext = animFrames(inst.type);
+          if (ext){
+            for (var j = 0; j < ANIMS.length; j++){
+              var k = ANIMS[j];
+              if (!map[k] && ext[k]){ map[k] = ext[k]; dirty = true; }
+            }
+          }
+        }
+        if (!img.m_source){
+          var want = inst.disabled ? 'disabled' : (inst.hoverFlag ? 'hover' : 'normal');
+          var target = map[want] || map.normal;
+          if (target){
+            try { if (typeof inst.updateFrame === 'function') inst.updateFrame(want); } catch (e) {}
+            if (!img.m_source){ try { img.source = target; } catch (e) {} }
+            if (img.m_source) dirty = true;
+          }
+        }
+      }
+    } catch (e) {}
+    if (dirty) rt.redraw = true;
+    return dirty;
+  }
+
+  function healTexts(rt, texts){
+    for (var i = 0; i < texts.length; i++){
+      try {
+        var t = texts[i];
+        if ('need_text_redraw' in t) t.need_text_redraw = true;
+        else if (t.mytex === null && t.text_changed === false) t.need_text_redraw = true;
+      } catch (e) {}
+    }
+    rt.redraw = true;
+  }
+
+  function sync(){
+    try {
+      var rt = window.xfruntime;
+      if (!rt || !rt.running_layout || !rt.running_layout.layers || !rt.types) return;
+      var layer = null, ls = rt.running_layout.layers;
+      for (var i = 0; i < ls.length; i++){ if (ls[i] && ls[i].name === LAYER_NAME){ layer = ls[i]; break; } }
+      if (!layer || !layer.visible || !layer.instances){
+        S.wasVisible = false; S.gen = null;
+        return;
+      }
+      var tick = (typeof rt.tickcount === 'number') ? rt.tickcount : 0;
+      if (!S.wasVisible){
+        S.wasVisible = true; S.gen = null;
+        S.settleUntil = tick + 3;
+        S.textUntil = tick + 4;
+        S.retries = 0;
+        S.retryCooldown = tick + 20;
+      }
+
+      var btns = [], names = [], powers = [], pps = [], rightIcons = {};
+      var arr = layer.instances;
+      for (var n = 0; n < arr.length; n++){
+        var ins = arr[n];
+        if (!ins || ins.isDestroyed || !ins.type) continue;
+        var nm = ins.type.name;
+        if (nm === BTN) btns.push(ins);
+        else if (TEXT_TYPES[nm]){
+          if (nm === '替换界面技能名_1') names.push(ins);
+          else if (nm === '替换界面技能威力_1') powers.push(ins);
+          else pps.push(ins);
+        } else if (isIcon(ins) && ins.x > 500){
+          rightIcons[ins.uid] = 1;
+        }
+      }
+
+      // A/B. 按钮逐帧自愈（蓝框纹理 / 绘制列表 / 可见性）
+      var gen = [];
+      for (var b = 0; b < btns.length; b++){
+        healButton(rt, layer, btns[b]);
+        gen.push(btns[b].uid);
+      }
+      gen.sort();
+      var genKey = gen.join(',');
+
+      // C. 新一轮刷新：文本强制重绘一次
+      if (genKey !== S.gen){
+        S.gen = genKey;
+        S.settleUntil = Math.max(S.settleUntil, tick + 3);
+        S.textUntil = Math.max(S.textUntil, tick + 4);
+      }
+      if (tick <= S.textUntil && (names.length || powers.length || pps.length)){
+        healTexts(rt, names.concat(powers, pps));
+      }
+
+      // D. 数量/槽位/残留图标一致性检查 → 自动补跑一次设置函数自愈
+      if (tick < S.settleUntil) return;
+      var cnt = btns.length;
+      var ok = (names.length === cnt && powers.length === cnt && pps.length === cnt);
+      if (ok && cnt > 0){
+        var seenB = {}, seenN = {};
+        for (var x = 0; x < btns.length && ok; x++){
+          var sb = iv0(btns[x]);
+          if (sb < 0 || sb >= cnt || seenB[sb]) ok = false; else seenB[sb] = 1;
+        }
+        for (var y = 0; y < names.length && ok; y++){
+          var sn = iv0(names[y]);
+          if (sn < 0 || sn >= cnt || seenN[sn]) ok = false; else seenN[sn] = 1;
+        }
+        if (ok){
+          for (var s = 0; s < cnt; s++) if (!seenB[s] || !seenN[s]){ ok = false; break; }
+        }
+      }
+      var iconCnt = 0;
+      for (var key in rightIcons) if (rightIcons.hasOwnProperty(key)) iconCnt++;
+      if (ok){
+        if (iconCnt > cnt) ok = false;                 // 旧轮次系别图标残留
+        else if (cnt > 0 && iconCnt === 0) ok = false; // 本轮图标全没建出来
+      }
+      if (!ok && S.retries < 2 && tick >= S.retryCooldown && typeof window.c2_callFunction === 'function'){
+        S.retries++;
+        S.retryCooldown = tick + 30;
+        S.settleUntil = tick + 3;
+        S.textUntil = tick + 4;
+        try { window.c2_callFunction(FUNC_NAME, []); } catch (e) {}
+      }
+    } catch (e) {}
+  }
+
+  function install(rt){
+    if (!rt || rt.__tqSkillBoxHeal || typeof rt.tick !== 'function') return false;
+    rt.__tqSkillBoxHeal = true;
+    var orig = rt.tick;
+    rt.tick = function(){
+      var out = orig.apply(this, arguments);
+      try { sync(); } catch (e) {}
+      return out;
+    };
+    return true;
+  }
+  window.__TQ_SKILLBOX_SYNC__ = sync;
+  window.__TQ_READY__(function(rt){ return install(rt); });
+})();
