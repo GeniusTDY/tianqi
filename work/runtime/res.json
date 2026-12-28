@@ -1,1 +1,1 @@
-{"seq":62,"result":"{\"curAnim\":\"道具界面\",\"memPage\":\"道具界面\",\"dialog\":0,\"okBtn\":0,\"errBtn\":0,\"pageObjs\":[\"背包治疗按钮\",\"背包经验分配按钮\"]}"}
+{"seq":132,"result":"{\"clean\":{\"btns\":9,\"names\":9,\"src\":9,\"icons\":9,\"total\":85},\"broken\":{\"btns\":7,\"names\":7,\"src\":7,\"icons\":9,\"total\":81},\"fixed\":{\"btns\":9,\"names\":9,\"src\":9,\"icons\":9,\"total\":85},\"slots\":[0,1,2,3,4,5,6,7,8]}"}
