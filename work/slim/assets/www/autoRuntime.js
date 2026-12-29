@@ -5157,6 +5157,15 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
           （注意 refTable.js 加载时缓存了原 CallFunction 函数引用，包 CallFunction 不生效，
            必须拦在 runtime.trigger 这一层）
        3) 技能层隐藏时该检查直接返回，无任何周期性开销。
+     · v3.11.955 深度检查修复（v954 遗留设备兼容隐患 + 零星收尾）：
+       1) 去掉 v954 图标恢复钩子里对 cond === window.drama...OnFunction 的引用比较。
+          v932 已证实部分真机引擎构建拿不到同一个 drama/插件对象引用，若 fnCond 非空但 cond
+          不相等，恢复钩子会永远不执行（真机图标又会被清掉）。现改为只看 CallFunction 固定
+          传入的第三参数函数名（typeof param === 'string'），原函数返回后一律同步检查技能层图标；
+          目标函数「技能替换界面设置」仍在前面的分支拦截，不会重复刷新。
+       2) ensureSkillIconsAlive 检测热路径优化：先只做 O(1) 的 isDestroyed/visible 检查，
+          确认有异常后再遍历层实例做 aliveInLayer 复核，正常无异常时不再反复 indexOf 扫层。
+       3) 保持零定时器、零每帧扫描、与原版一致的数据规则与显示顺序不变。
    ------------------------------------------------------------------ */
 (function(){
   var LAYER_NAME = '技能替换';
@@ -5725,7 +5734,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       var dead = false;
       for (var i = 0; i < used.length; i++){
         var ic = used[i];
-        if (!ic || ic.isDestroyed || ic.visible === false || !aliveInLayer(layer, ic)){
+        if (!ic || ic.isDestroyed || ic.visible === false || (ic.layer ? ic.layer !== layer : !aliveInLayer(layer, ic))){
           dead = true; break;
         }
       }
@@ -5898,11 +5907,6 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     rt.__tqSkillUITriggerHook = true;
     var origTrigger = rt.trigger;
     var target = String(FUNC_NAME).toLowerCase();
-    var fnCond = null;
-    try {
-      fnCond = window.drama && window.drama.plugins_ && window.drama.plugins_.Function &&
-               window.drama.plugins_.Function.prototype.cnds.OnFunction;
-    } catch (e) {}
     rt.trigger = function(cond, inst, param){
       /* 引擎 Function.CallFunction 调函数时第三个参数就是函数名（转小写）；
          refTable 在加载时缓存了原 CallFunction 函数引用，所以必须拦在 runtime.trigger 这一层 */
@@ -5914,8 +5918,10 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       var out = origTrigger.apply(this, arguments);
       /* 根因同步修复：游戏 Wait 0.05s 后 Destroy 全部「系别图标」族实例、紧接着调用
          「亚比背包系别图标创建」重建背包图标，这里在该函数执行返回后同一帧检查技能层图标，
-         若被毁/被隐藏就当场补建摆回——纯事件驱动，不用任何定时器 */
-      if ((fnCond && cond === fnCond) || (!fnCond && typeof param === 'string')){
+         若被毁/被隐藏就当场补建摆回——纯事件驱动，不用任何定时器。
+         不再比较 cond 对象引用（v932 已证实部分真机引擎构建拿不到同一个 drama 引用）：
+         CallFunction 固定传第三参数函数名，所以 any 函数调用返回后都检查一次（技能层隐藏时 O(1) 返回）。 */
+      if (typeof param === 'string'){
         try { ensureSkillIconsAlive(this); } catch (e) {}
       }
       return out;
