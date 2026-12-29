@@ -628,6 +628,13 @@ v3.11.956 技能替换界面图标从根上隔离，去掉运行期恢复检查�
 - 核对：对象库默认实例、纹理预载、布局切换重建均正常；本地模拟 Destroy「系别图标」族时只销毁原族图标，技能层 260 个克隆图标/13 个可见图标完全不受影响；6 只宠物打开技能界面均 332 总实例、13 可见图标、9 张技能卡无空白；切走布局再切回仍稳定 332/260/13。
 - 补丁包（921 起始 data.json + 本版改动）：`patch-3.11.956.zip` 含 `assets/www/data.json` + `assets/www/autoRuntime.js`（4 条目，时间 2026-12-29 00:44:00），MD5 `0d7741082d5f4f7abc77369f6a768f8b`，约 2.9MB；包内 `data.json` MD5 `2568ee8d3036ed3ff9b48004a7d50424`，`autoRuntime.js` MD5 `74dbc8dd1f73c0d8e12366fefc965c81`。
 
+v3.11.957 技能替换图标真机不显示根因修复（只改 autoRuntime.js；data.json 同 v956）：
+- 真机现象：v3.11.956 后技能卡文字正常，但所有属性图标都不画出来（实例存在、visible=true、纹理已加载）。
+- 真正根因：技能图标池预建在屏幕外 (-2000,-2000)，之后 resetIcons 隐藏到屏幕外、showIcon 通过 `place()` 把 `x/y` 直接赋回槽位坐标；但引擎 `update_bbox()` 只有在 `bbox_changed` 为真时才重算包围盒，直接改 `x/y` 不会置位，所以 `ic.bbox` 一直停留在 (-2000,-2000)。渲染剔除按 bbox 判断，图标永远被当成屏幕外对象剔除（文本不走这套剔除所以文字正常）。
+- 修复：`place()` 在 `x/y` 变化后调用引擎的 `set_bbox_changed()`（同时更新渲染单元/回调并置位），再调用 `update_bbox()` 立即刷新包围盒。零定时器、零扫描设计不变，只在界面刷新摆放控件时多两次引擎原生调用。
+- 校验：本地用真实尺寸彩色测试图替换占位图后，修复前 13 个可见图标 bbox 全在 (-2000,-2000)、截图中一个不画；修复后 13 个可见图标 bbox 全部与槽位坐标一致（如 x=353.5/y=304 → bbox left=353.5/top=304），截图中左右两列全部元素图标正常显示；模拟 Destroy 原「系别图标」族仍只影响背包图标，技能层 260 个专用图标不受影响。
+- 补丁包（921 起始 data.json + 本版改动）：`patch-3.11.957.zip` 含 `assets/www/data.json` + `assets/www/autoRuntime.js`（4 条目，时间 2026-12-29 00:45:00），MD5 `4fcebcb5ce77f4028895201e4ce14247`，约 2.9MB；包内 `data.json` MD5 `2568ee8d3036ed3ff9b48004a7d50424`（同 956），`autoRuntime.js` MD5 `b369048a71c42312037ea0e2fbc527d6`。
+
 ### 10. 龙魂挑战弹窗底部按钮与出战亚比
 
 - 弹窗底部使用旧版 `副本背包按钮` / `副本仓库按钮` / `副本治疗按钮`，标准顺序从左到右为 **治疗、背包、远程仓库**（对应新 APK 的 治疗、背包、选择亚比 三个槽位，选择亚比槽在移植版改放远程仓库）；
@@ -652,6 +659,7 @@ v3.11.956 技能替换界面图标从根上隔离，去掉运行期恢复检查�
 - v3.11.935：元宵节界面（布局 62）字段改到红线处时，文本可见左缘由「盒左缘 + 对齐偏移」决定：左对齐(0) 直接贴盒左缘；居中对齐(1) 偏移 `(盒宽-文字宽)/2`（例如刷新卡文本 8 个汉字宽 160、盒宽 228.201）。移动这类字段要把标签/数值/图标按同一组相对偏移搬，只改标签 x 不改数值/图标会错位；对齐两行时也应把居中标签改为左对齐或反算文字左缘（如居中时文字左缘 = 盒中心 - 文字宽/2 = 931-80=851）。
 - 看护模块只在「技能替换」层可见时工作，依赖 `window.c2_callFunction('技能替换界面设置', [])` 重跑函数；修改函数名/层名时要同步改模块里的 `FUNC_NAME`/`LAYER_NAME`。
 - 本地 headless 注意：控制页面长时间空闲时 RAF 会停（`tickcount` 不涨），测 tick 相关逻辑时需在测试脚本里定时 `r.tickFunc(performance.now())` 泵帧。
+- 移动/摆放实例必须走 `place()`（或引擎动作），它会调用 `set_bbox_changed() + update_bbox()`；直接改 `inst.x/y` 不置 `bbox_changed`，引擎 `update_bbox()` 不会重算，bbox 停在屏幕外会导致 Sprite 被渲染剔除（v3.11.957 真机图标不显示的根因，外观看起来像实例不存在但 `visible`/纹理都正常）。验收 UI 图标不能只看 `visible` 计数，还要看 `bbox` 是否与 `x/y` 一致或真实截图。
 
 ---
 
@@ -811,6 +819,7 @@ v3.11.956 技能替换界面图标从根上隔离，去掉运行期恢复检查�
   - v3.11.954：技能替换界面图标事件驱动根治，去掉全部定时器（游戏 Wait0.05s 后 Destroy 系别图标族再 CallFunction「亚比背包系别图标创建」，改为 runtime.trigger 返回后同步 ensureSkillIconsAlive 补建摆回）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:42:00），data.json MD5 `fb4d860fe07c56490bc2bb992b4ef8e5`（同 951），autoRuntime.js MD5 `3abaf70328750643210c5de0646f2689`，补丁包 MD5 `049e796005f70b5516e652785231188a`
   - v3.11.955：技能替换界面深度审计修复（去掉恢复钩子 cond 对象引用比较，改为认第三参函数名，解决真机引用不一致导致图标恢复不触发的隐患；ensureSkillIconsAlive 热路径 O(1) 化；数据规则/顺序/池/零定时器核对无回归）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:43:00），data.json MD5 `fb4d860fe07c56490bc2bb992b4ef8e5`（同 951），autoRuntime.js MD5 `af521af18e5042dc92c40f152b496b31`，补丁包 MD5 `edb4f2bb1d2e720263a46c331bdb1243`
   - v3.11.956：技能替换界面图标从根上隔离（data.json 追加 20 个不入「系别图标」族的专用克隆类型「技能替换系别_*」+ 对象库默认实例；autoRuntime 只用专用类型，去掉新数据下的运行期恢复检查，旧 data 回退兜底）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:44:00），data.json MD5 `2568ee8d3036ed3ff9b48004a7d50424`，autoRuntime.js MD5 `74dbc8dd1f73c0d8e12366fefc965c81`，补丁包 MD5 `0d7741082d5f4f7abc77369f6a768f8b`
+  - v3.11.957：技能替换图标真机不显示根因修复（place 改 x/y 后未置 bbox_changed，引擎 update_bbox 不重算，bbox 停在屏幕外被剔除；改为 set_bbox_changed + update_bbox）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:45:00），data.json MD5 `2568ee8d3036ed3ff9b48004a7d50424`（同 956），autoRuntime.js MD5 `b369048a71c42312037ea0e2fbc527d6`，补丁包 MD5 `4fcebcb5ce77f4028895201e4ce14247`
 
 ---
 

@@ -5174,6 +5174,11 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
           不需要任何恢复钩子/检查，连背包刷新那 0.05s 之后也不再补建。
        3) 旧 data.json 兼容兜底：找不到专用类型时自动退回原族图标并启用 v955 恢复逻辑，
           新数据下该分支恒为 false，函数调用返回后只多一次布尔判断。
+     · v3.11.957 真机无图标根因修复（布局/包围盒）：
+       图标池预建时放在屏幕外 (-2000,-2000)，showIcon/resetIcons 用 place() 只直接改 x/y，
+       而引擎 update_bbox() 仅在 bbox_changed 为真时重算包围盒；bbox 一直停在屏幕外被剔除，
+       所以图标实例明明存在、visible=true 却完全画不出来。place() 改为先调用引擎的
+       set_bbox_changed()（同时更新渲染单元）再 update_bbox()，刷新界面时即可正常显示。
    ------------------------------------------------------------------ */
 (function(){
   var LAYER_NAME = '技能替换';
@@ -5292,8 +5297,13 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   function place(inst, x, y){
     if (!inst) return;
     try {
-      if (inst.x !== x) inst.x = x;
-      if (inst.y !== y) inst.y = y;
+      var moved = false;
+      if (inst.x !== x){ inst.x = x; moved = true; }
+      if (inst.y !== y){ inst.y = y; moved = true; }
+      /* 引擎 update_bbox 只在 bbox_changed 为真时才重算；直接改 x/y 不会置位，
+         图标从屏幕外 (-2000,-2000) 搬回槽位后包围盒仍停在屏幕外会被渲染剔除（真机看不到图标）。
+         必须走引擎的 set_bbox_changed（同时更新渲染单元/通知回调），再立即刷新 bbox。 */
+      if (moved && typeof inst.set_bbox_changed === 'function') inst.set_bbox_changed();
       if (typeof inst.update_bbox === 'function') inst.update_bbox();
     } catch (e) {}
   }
