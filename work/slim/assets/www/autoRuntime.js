@@ -5142,6 +5142,11 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
           并在 __TQ_READY__ 之后每 200ms 轮询补装（装上即停，最多 20s），
           确保旧 WebView 上 __TQ_READY__ 回调时机异常时也能接管；
        5) 技能数据推算、槽位布局、文字/图标/按钮池与 v934 保持一致，不改 data.json。
+     · v3.11.953 属性（系别）图标修复：
+       游戏在打开/切换背包、选中亚比时会全局 Destroy「系别图标」族实例（包含技能替换层的
+       图标），v952 打开时摆好的图标可能随后被清掉。本版打开技能界面后启动 150ms 轻量守护
+       （startIconGuard，仅技能层可见时检查）：发现本轮应有图标数量不符/实例被毁/被隐藏
+       就立即 ensurePool 补建并用 assignIcons 重新摆回；技能层隐藏后不做任何事。
    ------------------------------------------------------------------ */
 (function(){
   var LAYER_NAME = '技能替换';
@@ -5722,6 +5727,76 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       p.usedIcons.push(ic);
     } catch (e) {}
   }
+  function assignIcons(p, st){
+    resetIcons(p);
+    var right = (st && st.right) || [];
+    var cnt = Math.min(right.length, MAX_RIGHT);
+    for (var s = 0; s < cnt; s++){
+      if (right[s]) showIcon(p, right[s].element, RIGHT_POS[s].ix, RIGHT_POS[s].iy);
+    }
+    var left = (st && st.left) || [];
+    for (var li = 0; li < LEFT_N; li++){
+      var itemL = left[li];
+      if (itemL && itemL.name) showIcon(p, itemL.element, LEFT_POS[li].ix, LEFT_POS[li].iy);
+    }
+  }
+  function expectedIconKeys(p, st){
+    var out = [];
+    var right = (st && st.right) || [];
+    var cnt = Math.min(right.length, MAX_RIGHT);
+    for (var s = 0; s < cnt; s++){
+      var rk = String((right[s] && right[s].element) || '').toLowerCase();
+      if (rk && p.iconByName && p.iconByName[rk]) out.push(rk);
+    }
+    var left = (st && st.left) || [];
+    for (var li = 0; li < LEFT_N; li++){
+      var itemL = left[li];
+      if (!itemL || !itemL.name) continue;
+      var lk = String(itemL.element || '').toLowerCase();
+      if (lk && p.iconByName && p.iconByName[lk]) out.push(lk);
+    }
+    return out;
+  }
+  /* 游戏在打开/切换背包、选中亚比时会全局清掉「系别图标」族实例（含本层图标）。
+     打开技能界面后每 150ms 轻量检查一次：图标被清/被隐藏/丢失就立刻补建并摆回；
+     技能层隐藏后不做任何事。 */
+  function startIconGuard(rt){
+    try {
+      if (rt.__tqSkillUIIconGuard) return;
+      rt.__tqSkillUIIconGuard = window.setInterval(function(){
+        try {
+          var layer = findSkillLayer(rt);
+          if (!layer || !layer.visible) return;
+          var st = computeState(rt);
+          if (!st) return;
+          var p = findPool(layer);
+          if (p){
+            var keys = expectedIconKeys(p, st);
+            var ok = p.usedIcons.length === keys.length;
+            if (ok){
+              for (var i = 0; i < keys.length; i++){
+                var ic = p.usedIcons[i];
+                if (!ic || ic.isDestroyed || ic.visible === false || !aliveInLayer(layer, ic)){
+                  ok = false; break;
+                }
+                var nm = String((ic.type && ic.type.name) || '').toLowerCase();
+                if (nm !== keys[i]){ ok = false; break; }
+              }
+            }
+            if (!ok){
+              p = ensurePool(rt, layer);
+              assignIcons(p, st);
+              try { rt.redraw = true; } catch (e) {}
+            }
+          } else {
+            p = ensurePool(rt, layer);
+            assignIcons(p, st);
+            try { rt.redraw = true; } catch (e) {}
+          }
+        } catch (e) {}
+      }, 150);
+    } catch (e) {}
+  }
   function showRightButton(btn, s, pos){
     if (!btn) return;
     try {
@@ -5846,6 +5921,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     neutralizeOrphans(rt, layer, p);
     try { rt.redraw = true; } catch (e) {}
     scheduleRedrawCheck(rt);
+    startIconGuard(rt);
   }
 
   function prebuildRunning(rt){

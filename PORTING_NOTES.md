@@ -598,6 +598,13 @@ v3.11.952 技能替换界面真机回归修复（只改 autoRuntime.js；data.js
 - 校验：本地模拟 龙·帝卡（100 级，携带破次元斩/龙流破碎/数据爆发/闪灵充能）经拦截路径打开，顺序与真机原版一致且技能名/威力/PP 全部显示；模拟 极·灵狼（79 级，仅携带宇宙力量）9 张已学习卡全部正常。
 - 补丁包（921 起始 data.json + 本版改动）：`patch-3.11.952.zip` 含 `assets/www/data.json` + `assets/www/autoRuntime.js`（4 条目，时间 2026-12-29 00:40:00），MD5 `1fbb98e08684f41624b2baeef75be8e0`，约 2.9MB；包内 `data.json` MD5 `fb4d860fe07c56490bc2bb992b4ef8e5`（同 951），`autoRuntime.js` MD5 `a840d70eb9d6b55f8e5e3c4c1c9b136e`。
 
+v3.11.953 技能替换界面属性（系别）图标修复（只改 autoRuntime.js；data.json 仍同 v3.11.951/952）：
+- 现象：v952 后技能名/威力/PP 和顺序恢复正常，但卡片左侧属性图标全没了。
+- 原因：游戏在打开/切换背包、选中亚比时会全局 Destroy「系别图标」族实例（含技能替换层图标，事件表 104/115 的 [2327,57]），v952 打开时摆好的图标随后被清掉。
+- 修复：打开技能界面后启动 150ms 轻量守护 startIconGuard（仅技能层可见时检查，隐藏后不干活）：发现本轮应有图标数量不符/实例被毁/被隐藏，就 ensurePool 补建并用 assignIcons 重新摆回；图标池全量隐藏重置逻辑保留，空槽位不残留旧图标。
+- 校验：本地模拟 龙·帝卡（100 级）打开技能界面，正常 13 个图标可见（左 4 + 右 9）；手动模拟游戏 Destroy 掉本层全部 260 个系别图标后，守护在 0.8s 内自动补建并恢复 13 个可见图标。
+- 补丁包（921 起始 data.json + 本版改动）：`patch-3.11.953.zip` 含 `assets/www/data.json` + `assets/www/autoRuntime.js`（4 条目，时间 2026-12-29 00:41:00），MD5 `370effaef048edcdc1ec901c55696714`，约 2.9MB；包内 `data.json` MD5 `fb4d860fe07c56490bc2bb992b4ef8e5`（同 951），`autoRuntime.js` MD5 `38e9c11b2a4f440492f9e80b91a1a3dd`。
+
 ### 10. 龙魂挑战弹窗底部按钮与出战亚比
 
 - 弹窗底部使用旧版 `副本背包按钮` / `副本仓库按钮` / `副本治疗按钮`，标准顺序从左到右为 **治疗、背包、远程仓库**（对应新 APK 的 治疗、背包、选择亚比 三个槽位，选择亚比槽在移植版改放远程仓库）；
@@ -777,6 +784,7 @@ v3.11.952 技能替换界面真机回归修复（只改 autoRuntime.js；data.js
   - v3.11.950：「我有元宵币」值与「我有灯谜刷新卡」值文本加粗（4652/5157 粗体 true，字号/位置不变）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:38:00），data.json MD5 `9ec5b56ca01796f91076286fb97a88a5`，autoRuntime.js 同 934，补丁包 MD5 `4e8a5612884e91bfb58b153651d24b55`
   - v3.11.951：「我有元宵币」值文本字号改回 20（保留加粗，位置不变）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:39:00），data.json MD5 `fb4d860fe07c56490bc2bb992b4ef8e5`，autoRuntime.js 同 934，补丁包 MD5 `9765ab59932942a810b0b361d4ec3f7b`
   - v3.11.952：技能替换界面回归修复（已学习列表改回原版倒序、文本多次排版重绘兜底、图标重置防残留、trigger+CallFunction 双拦截并轮询补装）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:40:00），data.json MD5 `fb4d860fe07c56490bc2bb992b4ef8e5`（同 951），autoRuntime.js MD5 `a840d70eb9d6b55f8e5e3c4c1c9b136e`，补丁包 MD5 `1fbb98e08684f41624b2baeef75be8e0`
+  - v3.11.953：技能替换界面属性（系别）图标修复（打开后 150ms 轻量守护 startIconGuard，图标被游戏清掉/隐藏就补建并重新摆回）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:41:00），data.json MD5 `fb4d860fe07c56490bc2bb992b4ef8e5`（同 951），autoRuntime.js MD5 `38e9c11b2a4f440492f9e80b91a1a3dd`，补丁包 MD5 `370effaef048edcdc1ec901c55696714`
 
 ---
 
