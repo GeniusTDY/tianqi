@@ -5114,6 +5114,12 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
           与 v3.11.930 验证过的排版兜底一致；
        3) 打开后的下一帧（setTimeout 60ms，仅一次、不循环）再做一次可见文本的排版校验，
           防止个别实例首帧未完成文字块生成；不是每帧扫描。
+     · v3.11.933 真机录屏修复（切宠后卡片数变少时旧文字残留 + 空技能槽显示表头）：
+       1) 隐藏槽位不再只设 visible=false（真机上文字没消失）：同时清空文本、移到屏幕外，
+          重新显示时再放回原位重写；系别图标隐藏也一并移出屏幕；
+       2) 携带技能为「无」/空/查不到 通用技能信息 时不再退回第 0 行（表头），统一按空技能
+          处理（文字清空、无图标），与背包空槽一致；已学习技能查不到数据时也不会再显示表头；
+       3) 打开时兜底清理本层里不属于对象池的游离文本/按钮实例，防止任何旧文字盖在新界面上。
    ------------------------------------------------------------------ */
 (function(){
   var LAYER_NAME = '技能替换';
@@ -5220,7 +5226,14 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
         relayoutText(rt, inst);
         if (!layoutHasBlocks(inst)) relayoutText(rt, inst);
       } else {
+        /* 隐藏槽位不能只设 visible=false（真机录屏里出现过旧文字仍被绘制）：
+           清空文本内容 + 移出屏幕 + 隐藏，三重保险，恢复时再放回原位重写文字 */
         if (inst.visible !== false) inst.visible = false;
+        if (inst.layout && inst.layout.text !== ''){
+          setTextSoft(inst, '');
+          relayoutText(rt, inst);
+        }
+        if (inst.x !== -2000 || inst.y !== -2000) place(inst, -2000, -2000);
       }
     } catch (e) {}
   }
@@ -5323,7 +5336,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     var out = [], arr = layer.instances || [];
     for (var i = 0; i < arr.length; i++){
       var ins = arr[i];
-      if (!ins || ins.isDestroyed || !ins.type) continue;
+      if (!ins || ins.isDestroyed || !ins.type || ins.__tqOrphan) continue;
       if (ins.type.name === typeName) out.push(ins);
     }
     return out;
@@ -5474,18 +5487,29 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   }
 
   /* 与事件表 114 完全一致的技能数据推算 */
+  function isEmptySkillRaw(v){
+    if (v === undefined || v === null || v === '' || v === 0 || v === '0') return true;
+    var s = textVal(v);
+    return s === '' || s === '无';
+  }
+  function blankSkill(name){
+    return { name: name || '', power: '', pp: '', element: '' };
+  }
   function findGmRow(gm, skill){
-    /* 事件 .0：扫描 通用技能信息 全表（x 外 y 内），最后一次命中的行 */
-    var val = String(skill);
-    var row = 0, found = false;
+    /* 事件 .0：扫描 通用技能信息 全表（x 外 y 内），最后一次命中的行。
+       找不到必须返回 -1：旧版退回第 0 行会把表头「技能名/技能威力/技能最大PP」当技能显示出来 */
+    var val = textVal(skill);
+    if (val === '' || val === '无') return -1;
+    var row = -1;
     for (var x = 0; x < gm.cx; x++){
       for (var y = 0; y < gm.cy; y++){
-        if (String(arrAt(gm, x, y)) === val){ row = y; found = true; }
+        if (String(arrAt(gm, x, y)) === val){ row = y; }
       }
     }
-    return found ? row : 0;
+    return row;
   }
   function skillInfo(gm, petName, pointerRow){
+    if (!gm || pointerRow < 0 || pointerRow >= gm.cy) return blankSkill('');
     var skillName = textVal(arrAt(gm, 0, pointerRow));
     var power = arrAt(gm, 1, pointerRow);
     var elemVal = arrAt(gm, 2, pointerRow);
@@ -5522,20 +5546,22 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
         for (var y = 0; y < sk.cy; y++){
           if (String(arrAt(sk, 0, y)) !== petNameStr) continue;
           var raw = arrAt(sk, col, y);
-          if (raw === undefined || raw === null) continue;
-          var s = String(raw);
-          if (s === '' || s === '无') continue;
+          if (isEmptySkillRaw(raw)) continue;
+          var s = textVal(raw);
           if (carried[s]) continue;
           var ptr = findGmRow(gm, s);
-          var info = skillInfo(gm, petNameStr, ptr);
+          var info = ptr < 0 ? blankSkill(s) : skillInfo(gm, petNameStr, ptr);
           right.push({ name: s, power: info.power, pp: info.pp, element: info.element });
         }
       }
     }
     var left = [];
     for (var li = 1; li <= 4; li++){
-      var carryName = arrAt(car, li, petSlot);
+      var carryRaw = arrAt(car, li, petSlot);
+      if (isEmptySkillRaw(carryRaw)){ left.push(blankSkill('')); continue; }
+      var carryName = textVal(carryRaw);
       var lptr = findGmRow(gm, carryName);
+      if (lptr < 0){ left.push(blankSkill(carryName)); continue; }
       var linfo = skillInfo(gm, petNameStr, lptr);
       left.push({ name: linfo.name, power: linfo.power, pp: linfo.pp, element: linfo.element });
     }
@@ -5556,6 +5582,39 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     } catch (e) {}
   }
 
+  var UI_OWN_TYPES = {
+    '替换界面技能名_1': 1, '替换界面技能威力_1': 1, '替换界面技能PP_1': 1,
+    '替换界面技能名': 1, '替换界面技能威力': 1, '替换界面技能PP': 1,
+    '已学习技能按钮': 1, '替换界面技能按钮': 1
+  };
+  /* 兜底：把这层里不属于对象池的游离实例（万一重复创建/历史残留）清空并移出屏幕，
+     否则它们会带着旧文字留在界面上 */
+  function neutralizeOrphans(rt, layer, p){
+    try {
+      var known = {};
+      function mark(list){
+        if (!list) return;
+        for (var i = 0; i < list.length; i++){ if (list[i]) known[list[i].uid] = 1; }
+      }
+      mark(p.names); mark(p.powers); mark(p.pps);
+      mark(p.leftNames); mark(p.leftPowers); mark(p.leftPps);
+      mark(p.btns); mark(p.leftBtns);
+      var arr = layer.instances || [];
+      for (var j = 0; j < arr.length; j++){
+        var ins = arr[j];
+        if (!ins || ins.isDestroyed || !ins.type || !UI_OWN_TYPES[ins.type.name]) continue;
+        if (known[ins.uid]) continue;
+        try { ins.visible = false; } catch (e) {}
+        try {
+          if (ins.layout && ins.layout.text !== ''){ setTextSoft(ins, ''); relayoutText(rt, ins); }
+        } catch (e2) {}
+        try { place(ins, -2000, -2000); } catch (e3) {}
+        try { if (typeof ins.changeSizeOrPos === 'function') ins.changeSizeOrPos(); } catch (e4) {}
+        try { ins.__tqOrphan = true; } catch (e5) {}
+      }
+    } catch (e) {}
+  }
+
   function updateSkillUI(rt){
     if (!rt || !rt.running_layout) return;
     var layer = null, ls = rt.running_layout.layers || [];
@@ -5565,9 +5624,9 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     var st = computeState(rt);
     if (!st) return;
 
-    /* 先隐藏上一轮用过的图标，并把各类型池恢复满额 */
+    /* 先隐藏上一轮用过的图标（顺便移出屏幕），并把各类型池恢复满额 */
     for (var ui = 0; ui < p.usedIcons.length; ui++){
-      try { p.usedIcons[ui].visible = false; } catch (e) {}
+      try { p.usedIcons[ui].visible = false; place(p.usedIcons[ui], -2000, -2000); } catch (e) {}
     }
     p.usedIcons = [];
     p.iconBuckets = {};
@@ -5616,11 +5675,12 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       }
     }
 
-    /* 左侧当前技能 */
+    /* 左侧当前技能（空槽位不显示任何文字/图标，不能出现表头或上一只宠的残留） */
     var left = st.left || [];
     for (var li = 0; li < LEFT_N; li++){
       var lpos = leftPos(li);
-      var itemL = left[li] || { name: '', power: 0, pp: 0, element: '' };
+      var itemL = left[li] || blankSkill('');
+      var emptyL = !itemL.name;
       var lbtn = p.leftBtns[li];
       if (lbtn){
         try {
@@ -5631,12 +5691,20 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
         } catch (e) {}
       }
       var ln = p.leftNames[li], lp = p.leftPowers[li], lq = p.leftPps[li];
-      if (ln){ place(ln, lpos.nx, lpos.ny); setIv0(ln, li + 1); forceText(rt, ln, itemL.name, true); }
-      if (lp){ place(lp, lpos.px, lpos.py); forceText(rt, lp, itemL.power, true); }
-      if (lq){ place(lq, lpos.qx, lpos.qy); forceText(rt, lq, itemL.pp, true); }
-      setIcon(rt, p, itemL.element, lpos.ix, lpos.iy);
+      if (emptyL){
+        if (ln) setIv0(ln, li + 1);
+        forceText(rt, ln, '', false);
+        forceText(rt, lp, '', false);
+        forceText(rt, lq, '', false);
+      } else {
+        if (ln){ place(ln, lpos.nx, lpos.ny); setIv0(ln, li + 1); forceText(rt, ln, itemL.name, true); }
+        if (lp){ place(lp, lpos.px, lpos.py); forceText(rt, lp, itemL.power, true); }
+        if (lq){ place(lq, lpos.qx, lpos.qy); forceText(rt, lq, itemL.pp, true); }
+        setIcon(rt, p, itemL.element, lpos.ix, lpos.iy);
+      }
     }
 
+    neutralizeOrphans(rt, layer, p);
     try { rt.redraw = true; } catch (e) {}
     scheduleRedrawCheck(rt);
   }
