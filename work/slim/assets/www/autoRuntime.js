@@ -5100,8 +5100,8 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
           接管，只用当前宠物数据把预建实例的文字、位置、显隐、序号刷新成正确内容；
           文本/按钮/遮挡实例从加载起就固定复用，不销毁也不重复创建（若被其他事件误删，
           只按槽位幂等补齐缺失实例）；
-          （注：游戏在打开背包/同步选中亚比时会主动清掉「技能替换」层上的系别图标族实例，
-          所以图标池在打开界面时按需同步补齐，仍是一次性同步创建，不是逐帧扫描）
+          （注：v3.11.956 起使用 data.json 中独立克隆的「技能替换系别_元素」类型，不在原
+          「系别图标」族内，游戏刷新背包销毁原族不会再清掉技能层图标；旧数据兜底时才按需补齐）
        3) 完全移除每帧扫描/修复循环，不依赖帧循环补偿；
        4) 点击选卡/保存替换/关闭等交互事件（事件表 114 的 1549/1550/1551/1554 事件）
           读取的 instance_vars[0]=序号、按钮位置、文本内容、UI 变量全部按原有逻辑写回，
@@ -5166,6 +5166,14 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
        2) ensureSkillIconsAlive 检测热路径优化：先只做 O(1) 的 isDestroyed/visible 检查，
           确认有异常后再遍历层实例做 aliveInLayer 复核，正常无异常时不再反复 indexOf 扫层。
        3) 保持零定时器、零每帧扫描、与原版一致的数据规则与显示顺序不变。
+     · v3.11.956 从根上隔离图标（彻底去掉运行期恢复检查，零性能占用）：
+       1) 真正根因是技能替换界面直接复用背包的「系别图标」族（20 种元素类型），游戏每次
+          刷新背包都会 Destroy 整个族，把技能层图标一起清掉；v954/v955 的拦截检查只是补救。
+       2) 本版在 data.json 追加 20 个独立克隆类型（「技能替换系别_元素」，不加入系别图标族），
+          技能替换层只使用这些专用类型；游戏的 Destroy(系别图标族) 不再影响技能层图标，
+          不需要任何恢复钩子/检查，连背包刷新那 0.05s 之后也不再补建。
+       3) 旧 data.json 兼容兜底：找不到专用类型时自动退回原族图标并启用 v955 恢复逻辑，
+          新数据下该分支恒为 false，函数调用返回后只多一次布尔判断。
    ------------------------------------------------------------------ */
 (function(){
   var LAYER_NAME = '技能替换';
@@ -5173,7 +5181,8 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   var MAX_RIGHT = 9;        /* 右侧最多展示 9 张已学习技能卡（与布局预制的 9 个按钮一致） */
   var LEFT_N = 4;           /* 左侧当前技能 4 个 */
   var ICON_PER_TYPE = 13;   /* 同一系别图标最多同时出现：左 4 + 右 9 */
-  var ICON_FAMILY = '系别图标';
+  var ICON_FAMILY = '系别图标';       /* 仅旧 data.json 兼容兜底用 */
+  var ICON_PREFIX = '技能替换系别_';  /* data.json 中克隆的专用图标类型名前缀 */
   var OFF_X = -2000, OFF_Y = -2000;
 
   /* 槽位坐标表：加载时一次性算好，刷新时直接引用，不再每次分配坐标对象 */
@@ -5364,18 +5373,29 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   function collectIconTypes(rt){
     try {
       if (rt.__tqSkillUIIconTypes && rt.__tqSkillUIIconTypes.length) return rt.__tqSkillUIIconTypes;
-      var out = [];
+      var out = [], legacy = [];
       var arr = rt.types_by_index || [];
       for (var i = 0; i < arr.length; i++){
         var t = arr[i];
-        if (!t || t.is_family || !t.families) continue;
+        if (!t || t.is_family || !t.name) continue;
+        if (String(t.name).indexOf(ICON_PREFIX) === 0){ out.push(t); continue; }
+        if (!t.families) continue;
         for (var j = 0; j < t.families.length; j++){
           var f = t.families[j];
           var fn = (typeof f === 'string') ? f : (f && f.name);
-          if (fn === ICON_FAMILY){ out.push(t); break; }
+          if (fn === ICON_FAMILY){ legacy.push(t); break; }
         }
       }
-      if (out.length) rt.__tqSkillUIIconTypes = out;
+      if (out.length){
+        rt.__tqSkillUIIconLegacy = false;
+        rt.__tqSkillUIIconTypes = out;
+        return out;
+      }
+      if (legacy.length){
+        rt.__tqSkillUIIconLegacy = true;
+        rt.__tqSkillUIIconTypes = legacy;
+        return legacy;
+      }
       return out;
     } catch (e) { return []; }
   }
@@ -5529,15 +5549,16 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     }
   }
   function ensureIconPools(rt, layer, p, groups){
-    /* 系别图标池：全部元素各 13 个。背包面板打开时会全局 Destroy 系别图标，
-       所以每次打开按需同步补齐（一次性同步创建，不是逐帧扫描） */
+    /* 技能专用系别图标池：全部 20 种元素各 13 个。新数据使用独立克隆类型，不会被背包刷新清掉；
+       旧数据兜底（原系别图标族）时才需要在打开时按需同步补齐 */
     var itypes = collectIconTypes(rt);
     if (!itypes.length) return;
     p.iconByName = {};
     p.iconPools = {};
     for (var i = 0; i < itypes.length; i++){
       var type = itypes[i];
-      var key = String(type.name || '').toLowerCase();
+      var rawName = String(type.name || '');
+      var key = (rawName.indexOf(ICON_PREFIX) === 0 ? rawName.slice(ICON_PREFIX.length) : rawName).toLowerCase();
       if (!key) continue;
       p.iconByName[key] = type;
       preloadType(type);
@@ -5719,11 +5740,10 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       if (itemL && itemL.name) showIcon(p, itemL.element, LEFT_POS[li].ix, LEFT_POS[li].iy);
     }
   }
-  /* 根因（事件表 115「背包整体信息系统」第 7 块）：游戏点击/切换背包时会先 Wait 0.05s，
-     然后 Destroy 全家「系别图标」族实例（把技能层刚摆好的图标一起清掉），紧接着调用
-     函数「亚比背包系别图标创建」重建背包自己的图标。
-     所以在游戏每次 CallFunction 返回后同步检查技能层图标：一旦发现本轮图标实例被毁或
-     被隐藏，立刻 ensurePool 补建并用 assignIcons 摆回——事件驱动、同步完成，不用任何定时器。 */
+  /* 旧数据兜底（v3.11.956 之前没有克隆类型时才会走到这里）：
+     事件表 115「背包整体信息系统」第 7 块会在切换背包时 Destroy 整个「系别图标」族，
+     把技能层图标一起清掉。仅当 collectIconTypes 发现仍在使用原族（__tqSkillUIIconLegacy）
+     时，才在函数调用返回后同步检查补回；使用新 data.json 的克隆类型时该函数不会被调用。 */
   function ensureSkillIconsAlive(rt){
     try {
       var layer = findSkillLayer(rt);
@@ -5916,13 +5936,11 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
         return true;
       }
       var out = origTrigger.apply(this, arguments);
-      /* 根因同步修复：游戏 Wait 0.05s 后 Destroy 全部「系别图标」族实例、紧接着调用
-         「亚比背包系别图标创建」重建背包图标，这里在该函数执行返回后同一帧检查技能层图标，
-         若被毁/被隐藏就当场补建摆回——纯事件驱动，不用任何定时器。
-         不再比较 cond 对象引用（v932 已证实部分真机引擎构建拿不到同一个 drama 引用）：
-         CallFunction 固定传第三参数函数名，所以 any 函数调用返回后都检查一次（技能层隐藏时 O(1) 返回）。 */
-      if (typeof param === 'string'){
-        try { ensureSkillIconsAlive(this); } catch (e) {}
+      /* v3.11.956 起技能的系别图标使用独立克隆类型（不在「系别图标」族内），
+         背包刷新 Destroy 原族不会影响它们，新数据下 __tqSkillUIIconLegacy 恒为 false，
+         这里只做一次布尔判断，不再有任何恢复扫描。仅旧 data.json 兜底时走 v955 恢复逻辑。 */
+      if (rt.__tqSkillUIIconLegacy && typeof param === 'string'){
+        try { ensureSkillIconsAlive(rt); } catch (e) {}
       }
       return out;
     };
