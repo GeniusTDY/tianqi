@@ -550,6 +550,11 @@ v3.11.943 元宵节「我有灯谜刷新卡」图标单独再右移 4px、上移
 - 校验：本地放大截图确认间距正常，图标右缘离龙魂挑战按钮仍有余量（约 35px）。
 - 补丁包（921 起始 data.json + 本版改动）：`patch-3.11.943.zip` 含 `assets/www/data.json` + `assets/www/autoRuntime.js`（4 条目，时间 2026-12-29 00:31:00），MD5 `1e2cc7dd5f34879c5116a64cb2f0669a`，约 2.9MB；包内 `data.json` MD5 `e2f9ad9c061599e617b2039f36769d9e`，`autoRuntime.js` MD5 `bb0c6bf4e7a5d3833adac9c65dd2f53c`（未变）。
 
+v3.11.944 元宵节「我有灯谜刷新卡」图标单独再右移 2px、上移 2px（只改 data.json）：
+- 刷新卡图标 `灯谜刷新卡_1`(5159)：x 499 → 501，y 651 → 649；值文本 `刷新卡数量`(5157)、标签 `刷新卡文本`(5156) 不变。
+- 校验：本地放大截图确认间距正常，图标右缘离龙魂挑战按钮仍有余量（约 35px）。
+- 补丁包（921 起始 data.json + 本版改动）：`patch-3.11.944.zip` 含 `assets/www/data.json` + `assets/www/autoRuntime.js`（4 条目，时间 2026-12-29 00:32:00），MD5 `8f878ea9fc6f97015e73f27e7bf5d9b4`，约 2.9MB；包内 `data.json` MD5 `f86cff9a1dacc1a3ed5d1a05a0501973`，`autoRuntime.js` MD5 `bb0c6bf4e7a5d3833adac9c65dd2f53c`（未变）。
+
 ### 10. 龙魂挑战弹窗底部按钮与出战亚比
 
 - 弹窗底部使用旧版 `副本背包按钮` / `副本仓库按钮` / `副本治疗按钮`，标准顺序从左到右为 **治疗、背包、远程仓库**（对应新 APK 的 治疗、背包、选择亚比 三个槽位，选择亚比槽在移植版改放远程仓库）；
@@ -720,6 +725,7 @@ v3.11.943 元宵节「我有灯谜刷新卡」图标单独再右移 4px、上移
   - v3.11.941：「我有灯谜刷新卡」值部分再右移 4px（值文本 x 456→460、刷新卡图标 x 485→489，标签不动）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:29:00），data.json MD5 `a259c99b99f182234eb17fb55f5da31c`，autoRuntime.js 同 934，补丁包 MD5 `39db92eb2e4938dc12ba81ed9187b6cc`
   - v3.11.942：「我有灯谜刷新卡」图标单独右移 6px（x 489→495）、数值单独上移 2px（y 656→654），标签不动；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:30:00），data.json MD5 `5911df38944645836eec78efbc41ca4b`，autoRuntime.js 同 934，补丁包 MD5 `e510231386afea650c21750863268569`
   - v3.11.943：「我有灯谜刷新卡」图标单独再右移 4px、上移 4px（x 495→499、y 655→651），数值单独再上移 2px（y 654→652），标签不动；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:31:00），data.json MD5 `e2f9ad9c061599e617b2039f36769d9e`，autoRuntime.js 同 934，补丁包 MD5 `1e2cc7dd5f34879c5116a64cb2f0669a`
+  - v3.11.944：「我有灯谜刷新卡」图标单独再右移 2px、上移 2px（x 499→501、y 651→649），数值与标签不动；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:32:00），data.json MD5 `f86cff9a1dacc1a3ed5d1a05a0501973`，autoRuntime.js 同 934，补丁包 MD5 `8f878ea9fc6f97015e73f27e7bf5d9b4`
 
 ---
 
