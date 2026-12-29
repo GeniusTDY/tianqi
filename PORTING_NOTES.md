@@ -535,6 +535,11 @@ v3.11.940 元宵节「我有灯谜刷新卡」的值部分右移 4px（只改 da
 - 校验：本地放大截图确认数值“22”右移后与图标仍留明显空隙（可见间距约 5~7px），不碰撞。
 - 补丁包（921 起始 data.json + 本版改动）：`patch-3.11.940.zip` 含 `assets/www/data.json` + `assets/www/autoRuntime.js`（4 条目，时间 2026-12-29 00:28:00），MD5 `94157ab7dcc654a98a2d44f6de62dbeb`，约 2.9MB；包内 `data.json` MD5 `e7616ae3b2c5529fe6fd62485cb07bb3`，`autoRuntime.js` MD5 `bb0c6bf4e7a5d3833adac9c65dd2f53c`（未变）。
 
+v3.11.941 元宵节「我有灯谜刷新卡」的值部分再右移 4px（值文本 + 刷新卡图标整体右移，只改 data.json）：
+- 值文本 `刷新卡数量`(5157) x：456 → 460（y=656 不变）；刷新卡图标 `灯谜刷新卡_1`(5159) x：485 → 489（y=655 不变）；标签 `刷新卡文本`(5156) (394.101,654, 左对齐) 不变，数值与图标内部间距保持原样（可见约 5px）。
+- 校验：本地放大截图确认数值“22”与刷新卡图标间距正常、未贴住，图标右缘离龙魂挑战按钮仍有余量。
+- 补丁包（921 起始 data.json + 本版改动）：`patch-3.11.941.zip` 含 `assets/www/data.json` + `assets/www/autoRuntime.js`（4 条目，时间 2026-12-29 00:29:00），MD5 `39db92eb2e4938dc12ba81ed9187b6cc`，约 2.9MB；包内 `data.json` MD5 `a259c99b99f182234eb17fb55f5da31c`，`autoRuntime.js` MD5 `bb0c6bf4e7a5d3833adac9c65dd2f53c`（未变）。
+
 ### 10. 龙魂挑战弹窗底部按钮与出战亚比
 
 - 弹窗底部使用旧版 `副本背包按钮` / `副本仓库按钮` / `副本治疗按钮`，标准顺序从左到右为 **治疗、背包、远程仓库**（对应新 APK 的 治疗、背包、选择亚比 三个槽位，选择亚比槽在移植版改放远程仓库）；
@@ -702,6 +707,7 @@ v3.11.940 元宵节「我有灯谜刷新卡」的值部分右移 4px（只改 da
   - v3.11.938：元宵节两行字段再往下移一点点（下移 4 → 行中心 622/650，左缘仍 x=280）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:26:00），data.json MD5 `0716c7a3d161ea7181ea9744f3e166f0`，autoRuntime.js 同 934，补丁包 MD5 `aab31ebda673c7eb5cdc6df54df2875e`
   - v3.11.939：元宵节两行字段再往下移一点点（下移 4 → 行中心 626/654，左缘仍 x=280）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:27:00），data.json MD5 `79762817627b74ecfb84f4628c87289d`，autoRuntime.js 同 934，补丁包 MD5 `9442304e2927409b8bd47ac3a8bf25ca`
   - v3.11.940：「我有灯谜刷新卡」值文本右移 4px（x 452→456，y=656 不变；标签/图标不动）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:28:00），data.json MD5 `e7616ae3b2c5529fe6fd62485cb07bb3`，autoRuntime.js 同 934，补丁包 MD5 `94157ab7dcc654a98a2d44f6de62dbeb`
+  - v3.11.941：「我有灯谜刷新卡」值部分再右移 4px（值文本 x 456→460、刷新卡图标 x 485→489，标签不动）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:29:00），data.json MD5 `a259c99b99f182234eb17fb55f5da31c`，autoRuntime.js 同 934，补丁包 MD5 `39db92eb2e4938dc12ba81ed9187b6cc`
 
 ---
 
