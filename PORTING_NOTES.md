@@ -588,6 +588,10 @@ v3.11.950 元宵节界面两个数值文本加粗（只改 data.json）：
 - 校验：本地放大截图确认两个数值变粗更清晰，其余不变。
 - 补丁包（921 起始 data.json + 本版改动）：`patch-3.11.950.zip` 含 `assets/www/data.json` + `assets/www/autoRuntime.js`（4 条目，时间 2026-12-29 00:38:00），MD5 `4e8a5612884e91bfb58b153651d24b55`，约 2.9MB；包内 `data.json` MD5 `9ec5b56ca01796f91076286fb97a88a5`，`autoRuntime.js` MD5 `bb0c6bf4e7a5d3833adac9c65dd2f53c`（同 934）。
 
+v3.11.951 元宵节界面「我有元宵币」值文本字号改回 20（保留加粗，只改 data.json）：
+- `元宵币数量文本`(4652) Text 插件字号 22 → 20（simsun.ttf、粗体 true、位置 702,517 不变）；`刷新卡数量`(5157) 保持加粗不变。
+- 补丁包（921 起始 data.json + 本版改动）：`patch-3.11.951.zip` 含 `assets/www/data.json` + `assets/www/autoRuntime.js`（4 条目，时间 2026-12-29 00:39:00），MD5 `9765ab59932942a810b0b361d4ec3f7b`，约 2.9MB；包内 `data.json` MD5 `fb4d860fe07c56490bc2bb992b4ef8e5`，`autoRuntime.js` MD5 `bb0c6bf4e7a5d3833adac9c65dd2f53c`（同 934）。
+
 ### 10. 龙魂挑战弹窗底部按钮与出战亚比
 
 - 弹窗底部使用旧版 `副本背包按钮` / `副本仓库按钮` / `副本治疗按钮`，标准顺序从左到右为 **治疗、背包、远程仓库**（对应新 APK 的 治疗、背包、选择亚比 三个槽位，选择亚比槽在移植版改放远程仓库）；
@@ -765,6 +769,7 @@ v3.11.950 元宵节界面两个数值文本加粗（只改 data.json）：
   - v3.11.948：「我有元宵币」值文本上移 4px（y 521→517，x=702 不变，图标/标签不动）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:36:00），data.json MD5 `ccd522ec37e288db69a597dad267e171`，autoRuntime.js 同 934，补丁包 MD5 `36846624b068e65109889662f9b24c3e`
   - v3.11.949：「我有元宵币」值文本字号 20→22（稍微大一点点，位置不变）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:37:00），data.json MD5 `7eb27d1004b6c6be8695ef002b67c401`，autoRuntime.js 同 934，补丁包 MD5 `ee87337423814ebfe7bbaa84a42fead5`
   - v3.11.950：「我有元宵币」值与「我有灯谜刷新卡」值文本加粗（4652/5157 粗体 true，字号/位置不变）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:38:00），data.json MD5 `9ec5b56ca01796f91076286fb97a88a5`，autoRuntime.js 同 934，补丁包 MD5 `4e8a5612884e91bfb58b153651d24b55`
+  - v3.11.951：「我有元宵币」值文本字号改回 20（保留加粗，位置不变）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:39:00），data.json MD5 `fb4d860fe07c56490bc2bb992b4ef8e5`，autoRuntime.js 同 934，补丁包 MD5 `9765ab59932942a810b0b361d4ec3f7b`
 
 ---
 
