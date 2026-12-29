@@ -5131,6 +5131,17 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
           与 showText/hideText/showIcon，去掉重复分支与无用字段/参数；SetText 动作函数缓存复用；
        5) 兜底清理游离实例改用对象恒等判断（不依赖 uid），携带集合与技能索引使用无原型对象，
           规避 name 命中 __proto__ 之类的边界问题；槽位序号非法（NaN/负数）统一归 0。
+     · v3.11.952 真机回归修复（技能名单/威力/PP 又出现空白、已学习列表顺序与原版不一致）：
+       1) 已学习技能遍历改回“列号从大到小”（与事件表 114 原版一致，越新学会的越靠前），
+          最多显示前 9 个，修复 v934 重构时写成从小到大导致列表顺序错误/最强技能被挤掉；
+       2) 显示文本时若首轮没有生成文字块立刻再补一次排版；打开后改为 60/200/500/1000ms
+          多次校验，凡可见文本缺文字块就补排版、有文字块也强制画布重绘，兼容真机慢加载；
+       3) 每次刷新先把本层所有系别图标（含布局预制残留）隐藏并移出屏幕，再按本轮技能摆回，
+          避免空槽位残留旧图标；
+       4) 拦截加双保险：除 runtime.trigger 外再包一层 Function 插件 CallFunction 动作，
+          并在 __TQ_READY__ 之后每 200ms 轮询补装（装上即停，最多 20s），
+          确保旧 WebView 上 __TQ_READY__ 回调时机异常时也能接管；
+       5) 技能数据推算、槽位布局、文字/图标/按钮池与 v934 保持一致，不改 data.json。
    ------------------------------------------------------------------ */
 (function(){
   var LAYER_NAME = '技能替换';
@@ -5140,7 +5151,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   var ICON_PER_TYPE = 13;   /* 同一系别图标最多同时出现：左 4 + 右 9 */
   var ICON_FAMILY = '系别图标';
   var OFF_X = -2000, OFF_Y = -2000;
-  var REDRAW_CHECK_MS = 60;
+  var REDRAW_CHECK_MS = [60, 200, 500, 1000];
 
   /* 槽位坐标表：加载时一次性算好，刷新时直接引用，不再每次分配坐标对象 */
   var RIGHT_POS = [];
@@ -5311,6 +5322,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       var s = textVal(val);
       if (!inst.layout || inst.layout.text !== s) setTextSoft(inst, s);
       relayoutText(rt, inst);
+      if (!layoutHasBlocks(inst)) relayoutText(rt, inst);
     } catch (e) {}
   }
   /* 隐藏文本：真机上只设 visible=false 会残留旧文字，所以清空内容 + 移出屏幕 + 隐藏 */
@@ -5325,7 +5337,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       place(inst, OFF_X, OFF_Y);
     } catch (e) {}
   }
-  /* 打开后下一帧只做一次排版校验（不是每帧扫描）：个别文本还没生成文字块就补排版 */
+  /* 打开后的多次排版/重绘校验：真机上偶发个别文本没生成文字块或画布没重绘，发现就补 */
   function refreshVisibleTexts(rt){
     try {
       var layer = findSkillLayer(rt);
@@ -5334,20 +5346,33 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       for (var i = 0; i < arr.length; i++){
         var ins = arr[i];
         if (!ins || ins.isDestroyed || ins.visible === false || !ins.layout) continue;
-        if (layoutHasBlocks(ins)) continue;
-        relayoutText(rt, ins);
+        var txt = ins.layout.text;
+        if (txt === undefined || txt === null || txt === '') continue;
+        if (!layoutHasBlocks(ins)){
+          relayoutText(rt, ins);
+        } else {
+          ins.need_text_redraw = true;
+        }
       }
       rt.redraw = true;
     } catch (e) {}
   }
   function scheduleRedrawCheck(rt){
     try {
-      if (rt.__tqSkillUIRedrawPending) return;
-      rt.__tqSkillUIRedrawPending = true;
-      window.setTimeout(function(){
-        rt.__tqSkillUIRedrawPending = false;
-        refreshVisibleTexts(rt);
-      }, REDRAW_CHECK_MS);
+      if (rt.__tqSkillUIRedrawTimers){
+        for (var i = 0; i < rt.__tqSkillUIRedrawTimers.length; i++){
+          try { window.clearTimeout(rt.__tqSkillUIRedrawTimers[i]); } catch (e) {}
+        }
+      }
+      rt.__tqSkillUIRedrawTimers = [];
+      for (var k = 0; k < REDRAW_CHECK_MS.length; k++){
+        (function(ms){
+          var id = window.setTimeout(function(){
+            try { refreshVisibleTexts(rt); } catch (e) {}
+          }, ms);
+          rt.__tqSkillUIRedrawTimers.push(id);
+        })(REDRAW_CHECK_MS[k]);
+      }
     } catch (e) {}
   }
 
@@ -5643,7 +5668,8 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       }
       if (petRows.length){
         var maxCol = Math.min(13, sk.cx - 1);
-        for (var col = 1; col <= maxCol; col++){
+        /* 与原版事件表一致：列号从大到小（越晚学会的技能越靠前），最多显示前 9 个 */
+        for (var col = maxCol; col >= 1; col--){
           var needRaw = cellAt(sk, col, 0);
           if (needRaw === undefined || needRaw === null) continue;
           if (!(petLevel >= Number(needRaw))) continue;
@@ -5664,6 +5690,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
 
   /* ---------------- 图标与槽位渲染 ---------------- */
   function resetIcons(p){
+    /* 全部图标先隐藏并移出屏幕（含布局预制残留的图标），本轮用到的再摆回来，避免空槽位残留旧图标 */
     for (var i = 0; i < p.usedIcons.length; i++){
       var ic = p.usedIcons[i];
       try { ic.visible = false; } catch (e) {}
@@ -5673,7 +5700,13 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     p.iconBuckets = {};
     for (var key in p.iconPools){
       if (Object.prototype.hasOwnProperty.call(p.iconPools, key)){
-        p.iconBuckets[key] = p.iconPools[key].slice(0);
+        var pool = p.iconPools[key];
+        for (var j = 0; j < pool.length; j++){
+          var old = pool[j];
+          try { if (old.visible !== false) old.visible = false; } catch (e) {}
+          place(old, OFF_X, OFF_Y);
+        }
+        p.iconBuckets[key] = pool.slice(0);
       }
     }
   }
@@ -5863,18 +5896,55 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     };
   }
 
+  /* 双保险：除了拦截 runtime.trigger，再把 Function 插件的 CallFunction 动作本身包一层，
+     就算 trigger 被别的脚本重新赋值/绕过，游戏里的「技能替换界面设置」也仍会进入这里 */
+  function wrapCallAction(){
+    try {
+      var P = window.drama && window.drama.plugins_ && window.drama.plugins_.Function;
+      var acts = P && P.prototype && P.prototype.acts;
+      var orig = acts && acts.CallFunction;
+      if (!orig || acts.__tqSkillUICallWrapped) return;
+      acts.__tqSkillUICallWrapped = true;
+      var target = String(FUNC_NAME).toLowerCase();
+      acts.CallFunction = function(name){
+        try {
+          if (typeof name === 'string' && name.toLowerCase() === target){
+            updateSkillUI((this && this.runtime) || window.xfruntime);
+            return 0;
+          }
+        } catch (e) { warn('skillui-callact', e); }
+        return orig.apply(this, arguments);
+      };
+    } catch (e) {}
+  }
+
   function install(rt){
     if (!rt || typeof rt.trigger !== 'function') return false;
     if (!rt.__tqSkillUIPreload){
       rt.__tqSkillUIPreload = true;
       wrapLayoutHooks(rt);
-      wrapTrigger(rt);
     }
+    if (!rt.__tqSkillUITriggerHook) wrapTrigger(rt);
+    wrapCallAction();
     if (!rt.__tqSkillUITriggerHook) return false;
     prebuildRunning(rt);
     return true;
   }
   window.__TQ_SKILLUI_PREBUILD__ = prebuildRunning;
   window.__TQ_SKILLUI_UPDATE__ = updateSkillUI;
-  window.__TQ_READY__(function(rt){ return install(rt); });
+  var readyOk = false;
+  try {
+    window.__TQ_READY__(function(rt){
+      try { readyOk = install(rt); } catch (e) { readyOk = false; }
+      return readyOk;
+    });
+  } catch (e) {}
+  /* __TQ_READY__ 万一在 trigger 还没挂上时只回调一次，就再轮询补装（装上即停） */
+  var retryN = 0;
+  var retryTimer = window.setInterval(function(){
+    try {
+      if (readyOk || install(window.xfruntime)) readyOk = true;
+    } catch (e) {}
+    if (readyOk || ++retryN >= 100) window.clearInterval(retryTimer);
+  }, 200);
 })();
