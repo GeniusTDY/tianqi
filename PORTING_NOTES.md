@@ -488,6 +488,17 @@ v3.11.933 技能替换界面真机残留修复（只改 autoRuntime.js，data.js
   * 注：龙·炎王 24 级时右侧只显示 1 张卡是游戏原规则（等级只解锁 1~5 列，前 4 列已携带，只剩第 5 列「圣光照耀」），不是丢卡。
 - 补丁包（921 起始 data.json + 本版改动）：`patch-3.11.933.zip` 含 `assets/www/data.json` + `assets/www/autoRuntime.js`（4 条目，时间 2026-12-29 00:21:00），MD5 `da3ee65d6ecee42495c08e7195d9c9c3`，约 2.9MB；包内 `data.json` MD5 `5af83c4e5ec57c20ecab03eca711aca0`（未改数据），`autoRuntime.js` MD5 `0e15bf63a97a1b6dfcdc0f8c930ddffd`。
 
+v3.11.934 技能替换界面代码整理与深度优化（只改 autoRuntime.js 内部实现，行为与 933 一致，data.json 未变）：
+- 整理/优化内容：
+  * 槽位坐标表 `RIGHT_POS` / `LEFT_POS` 启动时预计算，刷新直接引用，不再每次分配坐标对象；
+  * `通用技能信息` 建立「名称 -> 行」缓存索引 `gmRowMap`（按原 ArrForEach 的 x 外 y 内、后者覆盖前者顺序，缓存在数组实例上），查找 O(1)，取代每次打开十几次全表逐格扫描；`技能学习` 先一次扫出同名宠物行号再按列取值，不再每列重复扫全表；
+  * 每次打开只遍历一次本层实例按类型分组（`groupInstancesByType`），按钮/遮挡/20 种系别图标池共用；系别图标类型集合按运行时缓存；
+  * 右/左槽位显隐收拢为 `showRightSlot/hideRightSlot/showLeftSlot/hideLeftSlot` + `showText/hideText/showIcon/showRightButton/hideRightButton/showLeftButton`；删掉重复分支、无用字段（iconTypeList/iconPools）与无用参数；`Text.SetText` 动作函数解析一次后缓存复用；
+  * `neutralizeOrphans` 改用对象恒等判断（不依赖 uid）；携带集合与技能索引用无原型对象避免 `__proto__` 键边界；背包亚比序号非法（NaN/负数）统一归 0。
+- 保留 931~933 全部修复行为（加载预建整套实例、按函数名拦截 CallFunction、强制 SetText+排版校验、隐藏槽清空移屏、空/「无」/查不到技能按空技能、清理游离实例）。
+- 验证（本地 headless，同 933 录屏数据序列）：帝卡 100 级 9 卡（39 文本全可见、图标 13 可见）；灵狼 73 级 7 卡（18 文本可见 + 6 右/3 左隐藏清零移屏，左 4 空槽隐藏，图标 10 可见）；炎王 24 级 1 卡（15 文本可见 + 24 隐藏清零移屏，图标 5 可见）；切回帝卡 9 卡完整恢复（39 可见 0 隐藏）；直接调用 `rt.trigger(null,null,'技能替换界面设置')` 返回 true 且正确刷新为 7 卡 2 隐藏。
+- 补丁包（921 起始 data.json + 本版改动）：`patch-3.11.934.zip` 含 `assets/www/data.json` + `assets/www/autoRuntime.js`（4 条目，时间 2026-12-29 00:22:00），MD5 `fedf4091fcf49b11764890b34fe11050`，约 2.9MB；包内 `data.json` MD5 `5af83c4e5ec57c20ecab03eca711aca0`（未改数据），`autoRuntime.js` MD5 `bb0c6bf4e7a5d3833adac9c65dd2f53c`。
+
 ### 10. 龙魂挑战弹窗底部按钮与出战亚比
 
 - 弹窗底部使用旧版 `副本背包按钮` / `副本仓库按钮` / `副本治疗按钮`，标准顺序从左到右为 **治疗、背包、远程仓库**（对应新 APK 的 治疗、背包、选择亚比 三个槽位，选择亚比槽在移植版改放远程仓库）；
@@ -508,6 +519,7 @@ v3.11.933 技能替换界面真机残留修复（只改 autoRuntime.js，data.js
 - 事件表 114 函数 `技能替换界面设置`（sid `1767281990081000`）在 v3.11.931 起不再执行：`autoRuntime.js` 的「技能替换界面加载时预生成」模块（`__TQ_SKILLUI_PREBUILD__` / `__TQ_SKILLUI_UPDATE__`）在布局加载时就在「技能替换」层预建整套实例，并包装 `rt.trigger` 接管 `CallFunction("技能替换界面设置")`（**按第三参数函数名匹配，不要再用 `window.drama.plugins_.Function` 引用比较，真机引擎构建里不可靠，v3.11.932 已修**），打开时只同步刷新文本/坐标/显隐/序号；**不要再恢复该函数里的 Destroy+重建流程**。注意游戏在打开背包/「背包选中亚比同步」时会主动销毁本层 2327 系别图标族实例，模块会在打开时按池同步补回（别再改回每帧扫描）。
 - `xfButton` 的 `buttonImgMap` 只在 `onCreate` 取一次 `frames[0].texture_img`；图片异步预加载没赶上就会永久空白。v3.11.931 模块在加载/打开时补齐 `buttonImgMap` 并重设 source；以后遇到其它「删旧同帧重建」的 xfButton 界面偶发空白，优先怀疑同一机制（或让界面避免销毁-重建）。
 - v3.11.933：隐藏槽位**不能只设 `visible=false`**（真机上 Text 实例照样画出旧文字），必须同时清空文本、移到屏幕外 (-2000,-2000)；恢复显示时先 `place` 回原位再写文字。空/「无」/查不到 `通用技能信息` 的技能一律按空技能（`blankSkill`）处理，绝不能退回第 0 行表头；打开时还调用 `neutralizeOrphans` 清掉本层里不在对象池的游离文本/按钮实例。
+- v3.11.934：技能替换模块已整理为「常量/坐标表 → 取值工具 → 文本刷新 → 实例池 → 数据推算 → 槽位渲染 → 触发挂载」分层；`gmRowMap` 缓存依赖 `通用技能信息` 的 cx/cy 形状，若以后该表改由存档动态改写（同尺寸内容变化）需清掉 `gm.__tqRowMap`；槽位显示/隐藏统一走 `showRightSlot/hideRightSlot/showLeftSlot/hideLeftSlot`，新增字段/槽位只改这一处。
 - 看护模块只在「技能替换」层可见时工作，依赖 `window.c2_callFunction('技能替换界面设置', [])` 重跑函数；修改函数名/层名时要同步改模块里的 `FUNC_NAME`/`LAYER_NAME`。
 - 本地 headless 注意：控制页面长时间空闲时 RAF 会停（`tickcount` 不涨），测 tick 相关逻辑时需在测试脚本里定时 `r.tickFunc(performance.now())` 泵帧。
 
@@ -646,6 +658,7 @@ v3.11.933 技能替换界面真机残留修复（只改 autoRuntime.js，data.js
   - v3.11.931：技能替换界面改为「加载时预生成」（布局加载即在技能替换层一次性建齐 9 组右侧按钮+技能名/威力/PP、4 组左侧文本、1565 遮挡与 20×13 系别图标池；接管「技能替换界面设置」打开时只同步刷新不销毁重建；彻底移除每帧扫描治愈）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:19:00），data.json 未改，MD5 `14029c732cf4a991b4d0021c3e3d2e76`
   - v3.11.932：技能替换界面预生成设备兼容修复（拦截 CallFunction 改为按函数名参数匹配、不依赖 window.drama；文本刷新强制补排版并校验 layout.lines/blocks；打开后下一帧仅一次排版校验）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:20:00），data.json 未改，MD5 `15617cec4217a76f8054f8703f2b82a9`
   - v3.11.933：技能替换界面真机残留修复（隐藏槽位同时清空文本+移出屏幕+隐藏；空/「无」/查不到技能按空技能不显示表头；打开时清理游离文本实例）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:21:00），data.json 未改，MD5 `da3ee65d6ecee42495c08e7195d9c9c3`
+  - v3.11.934：技能替换界面代码整理与深度优化（槽位坐标预计算、通用技能信息名称->行缓存索引、技能学习单次扫行、单次遍历分组实例、显隐逻辑收拢去重、收紧边界处理；行为同 933）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:22:00），data.json 未改，MD5 `fedf4091fcf49b11764890b34fe11050`
 
 ---
 
