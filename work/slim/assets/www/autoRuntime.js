@@ -5083,7 +5083,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   window.__TQ_READY__(function(rt){ return install(rt); });
 })();
 /* ------------------------------------------------------------------
-   技能替换界面「加载时预生成」改造（v3.11.931，彻底替代 v925/v930 的每帧扫描看护）
+   技能替换界面「加载时预生成」改造（v3.11.931 首版；v3.11.932 修设备端兼容，彻底替代 v925/v930 的每帧扫描看护）
    根因与思路：
      · 事件表 114 的「技能替换界面设置」每次打开都会先 Destroy 掉 9 个预制卡片按钮
        (1550) 及全部文本，再在同一帧用嵌套 ArrForEach + PickLastCreated 动态重建
@@ -5106,6 +5106,14 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
        4) 点击选卡/保存替换/关闭等交互事件（事件表 114 的 1549/1550/1551/1554 事件）
           读取的 instance_vars[0]=序号、按钮位置、文本内容、UI 变量全部按原有逻辑写回，
           行为与原版一致。
+     · v3.11.932 设备兼容修复（v3.11.931 在部分真机仍出现个别卡片文字空白）：
+       1) 拦截 CallFunction 不再依赖 window.drama / 插件对象引用，直接按第三参数（函数名）
+          匹配，任何引擎构建都能拦住原「技能替换界面设置」的销毁重建；
+       2) 文本刷新强制走 SetText + updateTextLayout，并校验 layout.lines/blocks 是否真的
+          生成了文字块（空白就补一次排版，必要时直接写 layout.text / doLayout）——
+          与 v3.11.930 验证过的排版兜底一致；
+       3) 打开后的下一帧（setTimeout 60ms，仅一次、不循环）再做一次可见文本的排版校验，
+          防止个别实例首帧未完成文字块生成；不是每帧扫描。
    ------------------------------------------------------------------ */
 (function(){
   var LAYER_NAME = '技能替换';
@@ -5123,9 +5131,22 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   }
 
 
+  function typeByName(rt, name){
+    try {
+      var t = rt.types && rt.types[name];
+      if (t) return t;
+    } catch (e) {}
+    try {
+      var arr = rt.types_by_index || [];
+      for (var i = 0; i < arr.length; i++){
+        if (arr[i] && arr[i].name === name) return arr[i];
+      }
+    } catch (e2) {}
+    return null;
+  }
   function arrInst(rt, name){
     try {
-      var t = rt.types[name];
+      var t = typeByName(rt, name);
       if (t && t.instances && t.instances.length) return t.instances[0];
     } catch (e) {}
     return null;
@@ -5139,10 +5160,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     } catch (e) { return 0; }
   }
   function textVal(v){
-    try {
-      var d = window.drama;
-      if (d && d.is_number && d.is_number(v) && v < 1e9) v = Math.round(1e10 * v) / 1e10;
-    } catch (e) {}
+    if (typeof v === 'number' && isFinite(v) && v < 1e9) v = Math.round(1e10 * v) / 1e10;
     if (v === undefined || v === null) return '';
     return String(v);
   }
@@ -5153,6 +5171,44 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       inst.instance_vars[0] = v;
     } catch (e) {}
   }
+  function layoutHasBlocks(inst){
+    try {
+      var lines = inst && inst.layout && inst.layout.lines;
+      if (!lines || !lines.length) return false;
+      for (var i = 0; i < lines.length; i++){
+        var ln = lines[i];
+        if (!ln || !ln.blocks || !ln.blocks.length) return false;
+      }
+      return true;
+    } catch (e) { return false; }
+  }
+  function setTextSoft(inst, s){
+    try {
+      var P = window.drama && window.drama.plugins_ && window.drama.plugins_.Text;
+      var acts = P && P.prototype && P.prototype.acts;
+      if (acts && typeof acts.SetText === 'function') acts.SetText.call(inst, s);
+      if (inst.layout && inst.layout.text !== s) inst.layout.text = s;
+    } catch (e) {
+      try { if (inst.layout) inst.layout.text = s; } catch (e2) {}
+    }
+  }
+  function relayoutText(rt, inst){
+    try {
+      if (!inst) return;
+      var lay = inst.layout;
+      if (lay && (!(lay.width > 0) || !(lay.height > 0))){
+        if (inst.width > 0) lay.width = inst.width;
+        if (inst.height > 0) lay.height = inst.height;
+      }
+      if (typeof inst.updateTextLayout === 'function') inst.updateTextLayout();
+      if (!layoutHasBlocks(inst) && lay && typeof lay.doLayout === 'function'){
+        try { lay.doLayout(); } catch (e) {}
+      }
+      inst.text_changed = true;
+      inst.need_text_redraw = true;
+      try { if (rt) rt.redraw = true; } catch (e2) {}
+    } catch (e) {}
+  }
   function forceText(rt, inst, val, visible){
     if (!inst) return;
     try {
@@ -5160,24 +5216,40 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
         if (inst.visible === false) inst.visible = true;
         var s = textVal(val);
         var cur = inst.layout ? inst.layout.text : undefined;
-        if (cur !== s){
-          var P = window.drama && window.drama.plugins_ && window.drama.plugins_.Text;
-          var acts = P && P.prototype && P.prototype.acts;
-          try {
-            if (acts && typeof acts.SetText === 'function') acts.SetText.call(inst, s);
-            else if (inst.layout) inst.layout.text = s;
-          } catch (e) { try { if (inst.layout) inst.layout.text = s; } catch (e2) {} }
-          inst.text_changed = true;
-          if (typeof inst.updateTextLayout === 'function') inst.updateTextLayout();
-          inst.need_text_redraw = true;
-        } else if (inst.layout && (!inst.layout.lines || !inst.layout.lines.length)){
-          if (typeof inst.updateTextLayout === 'function') inst.updateTextLayout();
-          inst.text_changed = true;
-          inst.need_text_redraw = true;
-        }
+        if (cur !== s) setTextSoft(inst, s);
+        relayoutText(rt, inst);
+        if (!layoutHasBlocks(inst)) relayoutText(rt, inst);
       } else {
         if (inst.visible !== false) inst.visible = false;
       }
+    } catch (e) {}
+  }
+  /* 打开后的下一帧只做一次重绘校验（不是每帧扫描）：若某些文本布局块还没生成，补一次排版 */
+  function refreshVisibleTexts(rt){
+    try {
+      if (!rt || !rt.running_layout || !rt.running_layout.layers) return;
+      var layer = null, ls = rt.running_layout.layers || [];
+      for (var i = 0; i < ls.length; i++){ if (ls[i] && ls[i].name === LAYER_NAME){ layer = ls[i]; break; } }
+      if (!layer || !layer.visible) return;
+      var arr = layer.instances || [];
+      for (var j = 0; j < arr.length; j++){
+        var ins = arr[j];
+        if (!ins || ins.isDestroyed || ins.visible === false) continue;
+        if (!ins.layout) continue;
+        if (Array.isArray(ins.layout.lines) && layoutHasBlocks(ins)) continue;
+        relayoutText(rt, ins);
+      }
+      rt.redraw = true;
+    } catch (e) {}
+  }
+  function scheduleRedrawCheck(rt){
+    try {
+      if (rt.__tqSkillUIRedrawPending) return;
+      rt.__tqSkillUIRedrawPending = true;
+      window.setTimeout(function(){
+        rt.__tqSkillUIRedrawPending = false;
+        refreshVisibleTexts(rt);
+      }, 60);
     } catch (e) {}
   }
   function place(inst, x, y){
@@ -5262,7 +5334,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   }
   function make(rt, layer, typeName, x, y){
     try {
-      var t = rt.types && rt.types[typeName];
+      var t = typeByName(rt, typeName);
       if (!t || typeof rt.createInstance !== 'function') return null;
       preloadType(rt, t);
       return rt.createInstance(t, layer, x, y, false, true);
@@ -5423,6 +5495,10 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     return { name: skillName, power: power, pp: pp, element: elem };
   }
   function computeState(rt){
+    try { return computeStateUnsafe(rt); }
+    catch (e) { try { if (window.__TQ_WARN__) window.__TQ_WARN__('skillui-state', e); } catch (e2) {} return null; }
+  }
+  function computeStateUnsafe(rt){
     var ab = arrInst(rt, '亚比数据'), sk = arrInst(rt, '技能学习');
     var gm = arrInst(rt, '通用技能信息'), car = arrInst(rt, '亚比携带技能数组');
     if (!ab || !sk || !gm || !car) return null;
@@ -5562,6 +5638,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     }
 
     try { rt.redraw = true; } catch (e) {}
+    scheduleRedrawCheck(rt);
   }
 
   function prebuildRunning(rt){
@@ -5598,28 +5675,30 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
 
   function wrapTrigger(rt){
     if (rt.__tqSkillUITriggerHook) return;
+    if (typeof rt.trigger !== 'function') return;
     rt.__tqSkillUITriggerHook = true;
     var origTrigger = rt.trigger;
-    if (typeof origTrigger !== 'function') return;
     var target = String(FUNC_NAME).toLowerCase();
     rt.trigger = function(cond, inst, param){
-      try {
-        var FunctionP = window.drama && window.drama.plugins_ && window.drama.plugins_.Function;
-        if (cond && FunctionP && cond === FunctionP.prototype.cnds.OnFunction &&
-            typeof param === 'string' && param.toLowerCase() === target){
-          updateSkillUI(this);
-          return true;
-        }
-      } catch (e) {}
+      /* 引擎 SYS.CallFunction 调函数时第三个参数就是函数名（转小写），
+         不依赖 window.drama / 插件对象引用，保证各版本引擎都能拦住原「技能替换界面设置」重建函数 */
+      if (typeof param === 'string' && param.toLowerCase() === target){
+        try { updateSkillUI(this); }
+        catch (e) { try { if (window.__TQ_WARN__) window.__TQ_WARN__('skillui-update', e); } catch (e2) {} }
+        return true;
+      }
       return origTrigger.apply(this, arguments);
     };
   }
 
   function install(rt){
-    if (!rt || rt.__tqSkillUIPreload) return false;
-    rt.__tqSkillUIPreload = true;
-    wrapLayoutHooks(rt);
-    wrapTrigger(rt);
+    if (!rt || typeof rt.trigger !== 'function') return false;
+    if (!rt.__tqSkillUIPreload){
+      rt.__tqSkillUIPreload = true;
+      wrapLayoutHooks(rt);
+      wrapTrigger(rt);
+    }
+    if (!rt.__tqSkillUITriggerHook) return false;
     prebuildRunning(rt);
     return true;
   }

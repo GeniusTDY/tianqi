@@ -460,6 +460,20 @@ v3.11.931 技能替换界面「加载时预生成」（彻底取消每帧扫描�
   * 打开背包（销毁系别图标）后再开技能替换：同步补回 13×20 图标并正确显示 11 个可见图标，文本/按钮仍为同一批实例。
 - 补丁包（921 起始 data.json + 本版改动）：`patch-3.11.931.zip` 含 `assets/www/data.json` + `assets/www/autoRuntime.js`（4 条目，时间 2026-12-29 00:19:00），MD5 `14029c732cf4a991b4d0021c3e3d2e76`，约 2.9MB；包内 `data.json` MD5 `5af83c4e5ec57c20ecab03eca711aca0`（未改数据），`autoRuntime.js` MD5 `a1962e63e7fae7ff0bc659530e09696d`。
 
+v3.11.932 技能替换界面「加载时预生成」设备兼容修复（只改 autoRuntime.js，data.json 未变）：
+- 现象：v3.11.931 本地无头验证全对，但真机装包后仍出现部分卡片文字空白（如左侧第 3/4 槽、右侧最后一张卡只有底图/系别图标没文字）。
+- 原因：v931 在 `rt.trigger` 里用 `cond === window.drama.plugins_.Function.prototype.cnds.OnFunction` 判断是不是「技能替换界面设置」的 CallFunction；部分真机引擎构建拿不到同一个 `window.drama` 对象，判断永远不成立 → 没拦住原事件函数 → 原函数照常销毁重建（附带文字丢失老 bug）。
+- 修法：
+  * 拦截 `CallFunction("技能替换界面设置")` 改为只看 `rt.trigger(cond, inst, param)` 的第三参数（函数名，转小写匹配），完全不依赖 `window.drama` / 插件对象引用；命中后无论如何都 `return true`，绝不回落到原销毁重建函数；`__TQ_READY__` 在 `rt.trigger` 未就绪时返回 false 自动重试；
+  * 文本刷新统一 `SetText + updateTextLayout`，并校验 `layout.lines` / `lines[].blocks` 是否真的生成了文字块；空白时强制补排版（兜底直接写 `layout.text`、必要时补 `layout.width/height` 再 `layout.doLayout()`）——沿用 v3.11.930 在真机验证过的排版兜底；
+  * 打开后的下一帧用 `setTimeout(60ms)` 只做一次可见文本排版校验（不循环、不算每帧扫描），防止个别实例首帧没完成文字块生成；
+  * `typeByName` 增加 `types_by_index` 回退；`textVal` 不再依赖 `window.drama`。
+- 验证（本地 headless，模拟用户 6 只宠物存档：龙皇辉斗在 6 号位、携带 [斗者精神,极限斗志,武阳升龙,灼曜上勾拳]，斗罗明王 5 号位）：
+  * 右侧 7 卡（龙爪/圣灵迅袭/苍茫光华/平沙落雁/傲风/龙吟/圣灵噬魂）与左侧 4 卡文字/威力/PP/图标全对，空槽隐藏；层内实例固定 332（文本 9/4），图标可见 11；
+  * 模拟 `window.drama.plugins_.Text` 缺失的兜底路径：改携带技能后重新刷新，左侧文字/威力与右侧列表仍正确更新且 `lines/blocks=1`；
+  * 点击右卡「极限斗志」+ 左卡 2 号位 → 保存：携带数组按序更新、界面关闭；重开后左右文本同步更新，实例数/文本数不变（9/4）。
+- 补丁包（921 起始 data.json + 本版改动）：`patch-3.11.932.zip` 含 `assets/www/data.json` + `assets/www/autoRuntime.js`（4 条目，时间 2026-12-29 00:20:00），MD5 `15617cec4217a76f8054f8703f2b82a9`，约 2.9MB；包内 `data.json` MD5 `5af83c4e5ec57c20ecab03eca711aca0`（未改数据），`autoRuntime.js` MD5 `d48ca25510f1cd5717879f762b767e84`。
+
 ### 10. 龙魂挑战弹窗底部按钮与出战亚比
 
 - 弹窗底部使用旧版 `副本背包按钮` / `副本仓库按钮` / `副本治疗按钮`，标准顺序从左到右为 **治疗、背包、远程仓库**（对应新 APK 的 治疗、背包、选择亚比 三个槽位，选择亚比槽在移植版改放远程仓库）；
@@ -477,7 +491,7 @@ v3.11.931 技能替换界面「加载时预生成」（彻底取消每帧扫描�
 
 ### 12. 技能替换界面刷新（系别图标别漏销毁、按钮纹理要能自愈）
 
-- 事件表 114 函数 `技能替换界面设置`（sid `1767281990081000`）在 v3.11.931 起不再执行：`autoRuntime.js` 的「技能替换界面加载时预生成」模块（`__TQ_SKILLUI_PREBUILD__` / `__TQ_SKILLUI_UPDATE__`）在布局加载时就在「技能替换」层预建整套实例，并包装 `rt.trigger` 接管 `CallFunction("技能替换界面设置")`，打开时只同步刷新文本/坐标/显隐/序号；**不要再恢复该函数里的 Destroy+重建流程**。注意游戏在打开背包/「背包选中亚比同步」时会主动销毁本层 2327 系别图标族实例，模块会在打开时按池同步补回（别再改回每帧扫描）。
+- 事件表 114 函数 `技能替换界面设置`（sid `1767281990081000`）在 v3.11.931 起不再执行：`autoRuntime.js` 的「技能替换界面加载时预生成」模块（`__TQ_SKILLUI_PREBUILD__` / `__TQ_SKILLUI_UPDATE__`）在布局加载时就在「技能替换」层预建整套实例，并包装 `rt.trigger` 接管 `CallFunction("技能替换界面设置")`（**按第三参数函数名匹配，不要再用 `window.drama.plugins_.Function` 引用比较，真机引擎构建里不可靠，v3.11.932 已修**），打开时只同步刷新文本/坐标/显隐/序号；**不要再恢复该函数里的 Destroy+重建流程**。注意游戏在打开背包/「背包选中亚比同步」时会主动销毁本层 2327 系别图标族实例，模块会在打开时按池同步补回（别再改回每帧扫描）。
 - `xfButton` 的 `buttonImgMap` 只在 `onCreate` 取一次 `frames[0].texture_img`；图片异步预加载没赶上就会永久空白。v3.11.931 模块在加载/打开时补齐 `buttonImgMap` 并重设 source；以后遇到其它「删旧同帧重建」的 xfButton 界面偶发空白，优先怀疑同一机制（或让界面避免销毁-重建）。
 - 看护模块只在「技能替换」层可见时工作，依赖 `window.c2_callFunction('技能替换界面设置', [])` 重跑函数；修改函数名/层名时要同步改模块里的 `FUNC_NAME`/`LAYER_NAME`。
 - 本地 headless 注意：控制页面长时间空闲时 RAF 会停（`tickcount` 不涨），测 tick 相关逻辑时需在测试脚本里定时 `r.tickFunc(performance.now())` 泵帧。
@@ -615,6 +629,7 @@ v3.11.931 技能替换界面「加载时预生成」（彻底取消每帧扫描�
   - v3.11.929：龙魂挑战弹窗左侧 BOSS 立绘再右移 20px（龙·炎王、圣龙·天伊除外，6 个分支 SetPos2 同步）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:17:00），MD5 `185a12eae9e93b2cdc10cab238e9e4d0`
   - v3.11.930：技能替换界面空白文字根治（autoRuntime 内容级自愈：按数据数组复算每槽技能名/威力/PP，缺失就补建实例、空文本/空布局原地修复，文本问题不再反复重跑整界面）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:18:00），data.json 未改，MD5 `ddc35251b80b971b6e3e7cc6b46f0ee1`
   - v3.11.931：技能替换界面改为「加载时预生成」（布局加载即在技能替换层一次性建齐 9 组右侧按钮+技能名/威力/PP、4 组左侧文本、1565 遮挡与 20×13 系别图标池；接管「技能替换界面设置」打开时只同步刷新不销毁重建；彻底移除每帧扫描治愈）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:19:00），data.json 未改，MD5 `14029c732cf4a991b4d0021c3e3d2e76`
+  - v3.11.932：技能替换界面预生成设备兼容修复（拦截 CallFunction 改为按函数名参数匹配、不依赖 window.drama；文本刷新强制补排版并校验 layout.lines/blocks；打开后下一帧仅一次排版校验）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:20:00），data.json 未改，MD5 `15617cec4217a76f8054f8703f2b82a9`
 
 ---
 
