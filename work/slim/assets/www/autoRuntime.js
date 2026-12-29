@@ -5083,141 +5083,45 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   window.__TQ_READY__(function(rt){ return install(rt); });
 })();
 /* ------------------------------------------------------------------
-   技能替换界面「蓝框/文字空白」自愈看护（v3.11.925 起，v3.11.930 增强为内容级修复）
-   事件表 114「亚比技能系统」函数「技能替换界面设置」每次打开界面都会销毁并重建：
-     · 已学习技能按钮(1550)      → xfButton，蓝框 = 动画帧图片 normal
-     · 替换界面技能名_1/威力_1/PP_1(1556/1558/1560) → Text
-     · 系别图标(对象族 2327，本轮 4 左 + N 右，数据层已改为每次打开先清本层旧图标)
-   已知的脆弱点：
-   1) xfButton 插件 onCreate 只在创建瞬间取一次动画帧图片：
-        buttonImgMap[name] = xf.getAnimationByName(type, name).frames[0].texture_img
-      帧图片是异步预加载的（xf.formatAnimation 的 xfPreloadGroup 回调才写 texture_img）。
-      创建时若图片还没就绪，buttonImgMap 全是 undefined → updateFrame 永远不会给
-      按钮 xfImage 设 source → drawGL 直接 return（蓝框空白），且图片之后加载完也
-      不会自愈，只有关界面重开重建按钮才会恢复。
-   2) 界面刷新依赖“销毁旧实例 + 同帧重建新实例”，偶发个别条目的 3 个文本
-      （技能名/威力/PP）缺失、被判空销毁、或 Text 布局/纹理未生成，界面看起来就是
-      “只剩图标/蓝框、文字空白”。单纯的强行重绘（need_text_redraw）不能修复实例缺失，
-      而反复整界面重建又会让随机丢字换一张卡复发（v3.11.929 录屏实测：每次重建都丢
-      一张卡的 3 个文本，看护重跑 2 次仍卡在最后一张）。
-   看护策略（仅「技能替换」层可见时运行，每帧只做少量判断）：
-     A. 按钮缺 texture 映射或 m_source → 用当前已加载的 frames[0].texture_img 补回
-        buttonImgMap 并 updateFrame 重设 source，立即恢复蓝框；
-     B. 按钮被挤出 layer.instances → 重新挂回绘制列表；visible 被误关 → 恢复；
-     C. 每轮刷新（按钮代变化）后对 3 种技能文本强制重绘一次，避免文本纹理空帧；
-     D. 内容级自愈（v3.11.930）：按当前宠物 + 携带技能从数据数组（亚比数据/技能学习/
-        通用技能信息/亚比携带技能数组）复算每个槽位应有的 技能名/威力/PP，逐槽位直接
-        检查 3 个文本实例：缺实例就用 rt.createInstance 在原槽位补建并写回正确文本，
-        有实例但文本为空/不对/布局空行/不在层绘制列表/不可见 → 原地修好（SetText +
-        updateTextLayout + need_text_redraw）。不再因文本数量不齐而反复重跑整界面；
-     E. 仅当按钮本身缺失/槽位乱（整卡没建出来）或补文本失败时才重跑一次设置函数，
-        每次打开最多补跑 2 次（30 tick 冷却）。
+   技能替换界面「加载时预生成」改造（v3.11.931，彻底替代 v925/v930 的每帧扫描看护）
+   根因与思路：
+     · 事件表 114 的「技能替换界面设置」每次打开都会先 Destroy 掉 9 个预制卡片按钮
+       (1550) 及全部文本，再在同一帧用嵌套 ArrForEach + PickLastCreated 动态重建
+       已学习技能卡（按钮 1550 + 技能名 1556/威力 1558/PP 1560 + 系别图标）和左侧
+       当前技能文本(1555/1557/1559)。这套“先毁后建 + 逐帧重建”在真机/WebView 上
+       偶发某张卡 3 个文本没生成或被清空（v3.11.929 录屏：每次重建随机丢一张卡的
+       技能名/威力/PP），且蓝框按钮也可能在重建瞬间缺纹理。
+     · 本版改为“加载时就全部准备好”：
+       1) 布局加载完成那一刻（start_first_layout / doChangeLayout 之后）就在「技能替换」
+          层上预建整套实例：9 组右侧按钮+技能名+威力+PP 文本、4 组左侧技能名+威力+PP
+          文本、系别图标对象池（对象族 2327 全部 20 种元素各 13 个，覆盖左 4+右 9）、
+          技能切换遮挡(1565)，并触发全部类型纹理加载（xf.loadTextures），字体沿用启动预载；
+       2) 打开界面时不再销毁重建：事件里的 `CallFunction("技能替换界面设置")` 由这里
+          接管，只用当前宠物数据把预建实例的文字、位置、显隐、序号刷新成正确内容；
+          文本/按钮/遮挡实例从加载起就固定复用，不销毁也不重复创建（若被其他事件误删，
+          只按槽位幂等补齐缺失实例）；
+          （注：游戏在打开背包/同步选中亚比时会主动清掉「技能替换」层上的系别图标族实例，
+          所以图标池在打开界面时按需同步补齐，仍是一次性同步创建，不是逐帧扫描）
+       3) 完全移除每帧扫描/修复循环，不依赖帧循环补偿；
+       4) 点击选卡/保存替换/关闭等交互事件（事件表 114 的 1549/1550/1551/1554 事件）
+          读取的 instance_vars[0]=序号、按钮位置、文本内容、UI 变量全部按原有逻辑写回，
+          行为与原版一致。
    ------------------------------------------------------------------ */
 (function(){
-  var BTN = '已学习技能按钮';
-  var TEXT_TYPES = { '替换界面技能名_1': 1, '替换界面技能威力_1': 1, '替换界面技能PP_1': 1 };
-  var ANIMS = ['normal', 'hover', 'pressed', 'disabled'];
   var LAYER_NAME = '技能替换';
   var FUNC_NAME = '技能替换界面设置';
+  var MAX_RIGHT = 9;      /* 右侧最多展示 9 张已学习技能卡（与布局预制按钮数一致） */
+  var LEFT_N = 4;         /* 左侧当前技能 4 个 */
+  var ICON_PER_TYPE = 13; /* 同一种系别图标最多同时出现 左4 + 右9 */
 
-  var S = {
-    wasVisible: false,
-    gen: null,
-    settleUntil: 0,
-    textUntil: 0,
-    retries: 0,
-    retryCooldown: 0,
-    cacheKey: '',
-    expect: null
-  };
+  /* 布局层 -> 预建对象池 */
+  var pools = [];
 
-  function iv0(inst){
-    try {
-      var a = inst && inst.instance_vars;
-      if (!a || !a.length) return -1;
-      return (typeof a[0] === 'number') ? a[0] : -1;
-    } catch (e) { return -1; }
+  function findPool(layer){
+    for (var i = 0; i < pools.length; i++) if (pools[i].layer === layer) return pools[i];
+    return null;
   }
 
-  function isIcon(inst){
-    try {
-      var fs = inst && inst.type && inst.type.families;
-      if (!fs) return false;
-      for (var i = 0; i < fs.length; i++) if (fs[i] && fs[i].name === '系别图标') return true;
-    } catch (e) {}
-    return false;
-  }
-
-  function animFrames(type){
-    var ext = null;
-    try {
-      var anims = type && type.animations;
-      if (!anims) return null;
-      for (var i = 0; i < anims.length; i++){
-        var a = anims[i];
-        if (!a || !a.name || !a.frames || !a.frames.length) continue;
-        var img = a.frames[0].texture_img;
-        if (!img) continue;
-        if (!ext) ext = {};
-        if (!ext[a.name]) ext[a.name] = img;
-      }
-    } catch (e) {}
-    return ext;
-  }
-
-  function healButton(rt, layer, inst){
-    var dirty = false;
-    try {
-      if (layer.instances && layer.instances.indexOf(inst) < 0){
-        layer.appendToInstanceList(inst, false);
-        dirty = true;
-      }
-    } catch (e) {}
-    try {
-      if (inst.visible === false){ inst.visible = true; dirty = true; }
-    } catch (e) {}
-    try {
-      var img = inst.btnImg;
-      if (img){
-        var map = inst.buttonImgMap || (inst.buttonImgMap = {});
-        var need = false;
-        for (var i = 0; i < ANIMS.length; i++) if (!map[ANIMS[i]]) need = true;
-        if (need){
-          var ext = animFrames(inst.type);
-          if (ext){
-            for (var j = 0; j < ANIMS.length; j++){
-              var k = ANIMS[j];
-              if (!map[k] && ext[k]){ map[k] = ext[k]; dirty = true; }
-            }
-          }
-        }
-        if (!img.m_source){
-          var want = inst.disabled ? 'disabled' : (inst.hoverFlag ? 'hover' : 'normal');
-          var target = map[want] || map.normal;
-          if (target){
-            try { if (typeof inst.updateFrame === 'function') inst.updateFrame(want); } catch (e) {}
-            if (!img.m_source){ try { img.source = target; } catch (e) {} }
-            if (img.m_source) dirty = true;
-          }
-        }
-      }
-    } catch (e) {}
-    if (dirty) rt.redraw = true;
-    return dirty;
-  }
-
-  function healTexts(rt, texts){
-    for (var i = 0; i < texts.length; i++){
-      try {
-        var t = texts[i];
-        if ('need_text_redraw' in t) t.need_text_redraw = true;
-        else if (t.mytex === null && t.text_changed === false) t.need_text_redraw = true;
-      } catch (e) {}
-    }
-    rt.redraw = true;
-  }
-
-  /* ---------- v3.11.930 内容级修复：从数据数组复算每个槽位的技能名/威力/PP ---------- */
 
   function arrInst(rt, name){
     try {
@@ -5226,325 +5130,500 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     } catch (e) {}
     return null;
   }
-
+  /* 与 Arr 插件 At(x,y) 一致：越界返回 0，避免与事件表达式结果不一致 */
   function arrAt(a, x, y){
     try {
-      if (!a || !a.arr || !a.arr[x] || !a.arr[x][y]) return undefined;
+      if (!a || !a.arr) return 0;
+      if (x < 0 || y < 0 || x >= a.cx || y >= a.cy) return 0;
       return a.arr[x][y][0];
-    } catch (e) { return undefined; }
+    } catch (e) { return 0; }
   }
-
-  function computeExpect(rt){
-    try {
-      var ab = arrInst(rt, '亚比数据'), sk = arrInst(rt, '技能学习');
-      var gm = arrInst(rt, '通用技能信息'), car = arrInst(rt, '亚比携带技能数组');
-      if (!ab || !sk || !gm || !car) return null;
-      var v = rt.varsByName && rt.varsByName['玩家背包亚比唯一性序号'];
-      var petSlot = v ? Math.floor(Number(v.data)) : 0;
-      if (!(petSlot >= 0 && petSlot < ab.cy)) return null;
-      var petName = arrAt(ab, 4, petSlot);
-      var petLevel = arrAt(ab, 2, petSlot);
-      if (petName === undefined || petName === null || petLevel === undefined) return null;
-      var pn = String(petName);
-      var carried = {};
-      for (var i = 1; i <= 4; i++){
-        var cv = arrAt(car, i, petSlot);
-        if (cv !== undefined && cv !== null && cv !== 0 && cv !== '') carried[String(cv)] = 1;
-      }
-      var maxCol = Math.min(13, sk.cx - 1);
-      var list = [];
-      for (var col = 1; col <= maxCol; col++){
-        var needLv = arrAt(sk, col, 0);
-        if (needLv === undefined) continue;
-        if (!(Number(petLevel) >= Number(needLv))) continue;
-        for (var y = 0; y < sk.cy; y++){
-          if (String(arrAt(sk, 0, y)) !== pn) continue;
-          var raw = arrAt(sk, col, y);
-          if (raw === undefined || raw === null) continue;
-          var s = String(raw);
-          if (s === '' || s === '无') continue;
-          if (carried[s]) continue;
-          // 与事件 .3.2.1.0 一致：扫通用技能信息全部单元格，命中最后一次的所在行
-          var grow = -1;
-          for (var gx = 0; gx < gm.cx; gx++){
-            for (var gy = 0; gy < gm.cy; gy++){
-              if (String(arrAt(gm, gx, gy)) === s) grow = gy;
-            }
-          }
-          var power = grow >= 0 ? arrAt(gm, 1, grow) : '';
-          var pp = grow >= 0 ? arrAt(gm, 3, grow) : '';
-          list.push({
-            name: s,
-            power: (power === undefined || power === null) ? '' : power,
-            pp: (pp === undefined || pp === null) ? '' : pp
-          });
-        }
-      }
-      return list;
-    } catch (e) { return null; }
-  }
-
   function textVal(v){
     try {
       var d = window.drama;
       if (d && d.is_number && d.is_number(v) && v < 1e9) v = Math.round(1e10 * v) / 1e10;
     } catch (e) {}
+    if (v === undefined || v === null) return '';
     return String(v);
   }
-
-  function setTextForce(rt, inst, val){
-    var s = textVal(val);
+  function setIv0(inst, v){
     try {
-      var P = window.drama && window.drama.plugins_ && window.drama.plugins_.Text;
-      var acts = P && P.prototype && P.prototype.acts;
-      if (acts && typeof acts.SetText === 'function') acts.SetText.call(inst, s);
-      else if (inst.layout) inst.layout.text = s;
-    } catch (e) {
-      try { if (inst.layout) inst.layout.text = s; } catch (e2) {}
-    }
-    try {
-      inst.text_changed = true;
-      if (typeof inst.updateTextLayout === 'function') inst.updateTextLayout();
-      inst.need_text_redraw = true;
-      rt.redraw = true;
+      if (!inst) return;
+      if (!inst.instance_vars) inst.instance_vars = [];
+      inst.instance_vars[0] = v;
     } catch (e) {}
   }
-
-  function forceLayout(rt, inst){
+  function forceText(rt, inst, val, visible){
+    if (!inst) return;
     try {
-      if (typeof inst.updateTextLayout === 'function') inst.updateTextLayout();
-      inst.text_changed = true;
-      inst.need_text_redraw = true;
-      rt.redraw = true;
+      if (visible){
+        if (inst.visible === false) inst.visible = true;
+        var s = textVal(val);
+        var cur = inst.layout ? inst.layout.text : undefined;
+        if (cur !== s){
+          var P = window.drama && window.drama.plugins_ && window.drama.plugins_.Text;
+          var acts = P && P.prototype && P.prototype.acts;
+          try {
+            if (acts && typeof acts.SetText === 'function') acts.SetText.call(inst, s);
+            else if (inst.layout) inst.layout.text = s;
+          } catch (e) { try { if (inst.layout) inst.layout.text = s; } catch (e2) {} }
+          inst.text_changed = true;
+          if (typeof inst.updateTextLayout === 'function') inst.updateTextLayout();
+          inst.need_text_redraw = true;
+        } else if (inst.layout && (!inst.layout.lines || !inst.layout.lines.length)){
+          if (typeof inst.updateTextLayout === 'function') inst.updateTextLayout();
+          inst.text_changed = true;
+          inst.need_text_redraw = true;
+        }
+      } else {
+        if (inst.visible !== false) inst.visible = false;
+      }
     } catch (e) {}
   }
-
+  function place(inst, x, y){
+    if (!inst) return;
+    try {
+      if (inst.x !== x) inst.x = x;
+      if (inst.y !== y) inst.y = y;
+      if (typeof inst.update_bbox === 'function') inst.update_bbox();
+    } catch (e) {}
+  }
   function slotPos(s){
     var col = s % 2, row = Math.floor(s / 2);
     return {
       bx: 587.5 + col * 151, by: 271 + row * 56,
       nx: 601.5 + col * 151, ny: 248 + row * 56,
       px: 575.5 + col * 151, py: 272 + row * 56,
-      qx: 619.5 + col * 151, qy: 272 + row * 56
+      qx: 619.5 + col * 151, qy: 272 + row * 56,
+      ix: 528.5 + col * 151, iy: 235 + row * 56
     };
   }
-
-  function findText(list, slot, tx, ty, isName){
-    var i, ins;
-    if (isName){
-      for (i = 0; i < list.length; i++){
-        ins = list[i];
-        if (ins && iv0(ins) === slot) return ins;
-      }
-    }
-    for (i = 0; i < list.length; i++){
-      ins = list[i];
-      if (!ins) continue;
-      if (Math.abs(ins.x - tx) <= 8 && Math.abs(ins.y - ty) <= 8) return ins;
-    }
-    return null;
+  function leftPos(i){
+    return { bx: 411.5, by: 277 + 63 * i, nx: 427.5, ny: 254 + 63 * i, px: 400.5, py: 278 + 63 * i, qx: 445.5, qy: 278 + 63 * i, ix: 353.5, iy: 241 + 63 * i };
   }
 
-  function repairText(rt, layer, list, typeName, slot, tx, ty, expected, isName){
-    var changed = false;
+  /* 系别图标对象族成员类型（全部 20 种元素） */
+  function iconTypes(rt){
+    var out = [];
     try {
-      var ins = findText(list, slot, tx, ty, isName);
-      if (!ins){
-        var type = rt.types[typeName];
-        if (!type || typeof rt.createInstance !== 'function') return false;
-        ins = rt.createInstance(type, layer, tx, ty, false, true);
-        if (!ins) return false;
-        if (isName && ins.instance_vars) { try { ins.instance_vars[0] = slot; } catch (e) {} }
-        if (layer.instances && layer.instances.indexOf(ins) < 0){
-          try { layer.appendToInstanceList(ins, false); } catch (e) {}
+      var arr = rt.types_by_index || [];
+      for (var i = 0; i < arr.length; i++){
+        var t = arr[i];
+        if (!t || t.is_family || !t.families) continue;
+        for (var j = 0; j < t.families.length; j++){
+          var f = t.families[j];
+          var fn = (typeof f === 'string') ? f : (f && f.name);
+          if (fn === '系别图标'){ out.push(t); break; }
         }
-        setTextForce(rt, ins, expected);
-        return true;
-      }
-      if (layer.instances && layer.instances.indexOf(ins) < 0){
-        try { layer.appendToInstanceList(ins, false); } catch (e) {}
-        changed = true;
-      }
-      if (ins.visible === false){ try { ins.visible = true; } catch (e) {} changed = true; }
-      if (isName && ins.instance_vars && ins.instance_vars[0] !== slot){
-        try { ins.instance_vars[0] = slot; } catch (e) {}
-        changed = true;
-      }
-      var want = textVal(expected);
-      var cur = ins.layout ? ins.layout.text : undefined;
-      var lines = ins.layout && ins.layout.lines;
-      if (cur !== want){
-        setTextForce(rt, ins, expected);
-        changed = true;
-      } else if (!lines || !lines.length){
-        forceLayout(rt, ins);
-        changed = true;
-      }
-      if (ins.layout && ins.layout.lines && ins.layout.lines.length && ins.layout.text === want){
-        var hasBlock = false;
-        try {
-          for (var li = 0; li < ins.layout.lines.length && !hasBlock; li++){
-            var ln = ins.layout.lines[li];
-            if (ln && ln.blocks && ln.blocks.length) hasBlock = true;
-          }
-        } catch (e) {}
-        if (!hasBlock){ forceLayout(rt, ins); changed = true; }
       }
     } catch (e) {}
-    return changed;
+    return out;
+  }
+  function preloadType(rt, type){
+    try {
+      if (window.xf && typeof window.xf.loadTextures === 'function' && type) window.xf.loadTextures(type);
+    } catch (e) {}
+  }
+  /* xfButton 纹理映射兜底：帧图片就绪后补回 buttonImgMap 并刷新 source（只在加载/打开时调用一次，非每帧扫描） */
+  function ensureButtonTexture(btn){
+    try {
+      var img = btn && btn.btnImg;
+      if (!img) return;
+      var map = btn.buttonImgMap || (btn.buttonImgMap = {});
+      var anims = ['normal','hover','pressed','disabled'];
+      if (!map.normal || !map.hover || !map.pressed || !map.disabled){
+        var type = btn.type;
+        if (type && type.animations){
+          for (var i = 0; i < anims.length; i++){
+            var a = type.animations[i];
+            if (a && a.frames && a.frames.length && a.frames[0].texture_img) map[a.name] = a.frames[0].texture_img;
+          }
+        }
+      }
+      if (!img.m_source){
+        var want = map.normal;
+        if (want){ img.source = want; if (img.m_source) btn.runtime.redraw = true; }
+      }
+    } catch (e) {}
   }
 
-  function sync(){
+  function collectByType(layer, typeName){
+    var out = [], arr = layer.instances || [];
+    for (var i = 0; i < arr.length; i++){
+      var ins = arr[i];
+      if (!ins || ins.isDestroyed || !ins.type) continue;
+      if (ins.type.name === typeName) out.push(ins);
+    }
+    return out;
+  }
+  function sortByPos(list){
+    list.sort(function(a, b){ return (a.y - b.y) || (a.x - b.x); });
+    return list;
+  }
+  function make(rt, layer, typeName, x, y){
     try {
-      var rt = window.xfruntime;
-      if (!rt || !rt.running_layout || !rt.running_layout.layers || !rt.types) return;
+      var t = rt.types && rt.types[typeName];
+      if (!t || typeof rt.createInstance !== 'function') return null;
+      preloadType(rt, t);
+      return rt.createInstance(t, layer, x, y, false, true);
+    } catch (e) { return null; }
+  }
+
+  function aliveInLayer(layer, inst){
+    try {
+      if (!inst || inst.isDestroyed) return false;
+      return (layer.instances || []).indexOf(inst) >= 0;
+    } catch (e) { return false; }
+  }
+  /* 幂等重建：布局层首次挂载/切换时一次性建齐；旧池里仍存活的实例直接复用，
+     只补缺失/被销毁的槽位，绝不重复刷出一整套文本/图标 */
+  function ensurePool(rt, layer){
+    var p = findPool(layer);
+    /* 清理已随旧布局销毁的层缓存，避免一直占着旧层对象 */
+    for (var pj = pools.length - 1; pj >= 0; pj--){
+      var oldLayer = pools[pj].layer;
+      if (oldLayer === layer) continue;
+      var stillAlive = false;
+      try {
+        var oldArr = (oldLayer && oldLayer.instances) || [];
+        for (var oi = 0; oi < oldArr.length; oi++) if (oldArr[oi] && !oldArr[oi].isDestroyed){ stillAlive = true; break; }
+      } catch (e) {}
+      if (!stillAlive) pools.splice(pj, 1);
+    }
+    if (!p){
+      p = {
+        layer: layer,
+        btns: [], names: [], powers: [], pps: [],
+        leftBtns: [], leftNames: [], leftPowers: [], leftPps: [],
+        iconTypeList: [], iconPools: [], iconPoolsByKey: {}, iconTypeByName: {},
+        iconBuckets: {}, usedIcons: [],
+        cover: null
+      };
+      pools.push(p);
+    }
+
+    /* 1. 右侧按钮：复用布局里预制的 9 个 1550，不足才补；顺序保持稳定（先旧池顺序，再新增） */
+    var allBtns = sortByPos(collectByType(layer, '已学习技能按钮'));
+    var btns = [];
+    for (var bi = 0; bi < p.btns.length; bi++) if (aliveInLayer(layer, p.btns[bi])) btns.push(p.btns[bi]);
+    for (var ai = 0; ai < allBtns.length; ai++) if (btns.indexOf(allBtns[ai]) < 0) btns.push(allBtns[ai]);
+    for (var s = btns.length; s < MAX_RIGHT; s++){
+      var bp = slotPos(s);
+      var nb = make(rt, layer, '已学习技能按钮', bp.bx, bp.by);
+      if (!nb) break;
+      btns.push(nb);
+    }
+    p.btns = btns.slice(0, MAX_RIGHT);
+    for (var s2 = 0; s2 < p.btns.length; s2++){
+      var bpos = slotPos(s2);
+      place(p.btns[s2], bpos.bx, bpos.by);
+      if (typeof p.btns[s2].changeSizeOrPos === 'function') p.btns[s2].changeSizeOrPos();
+      ensureButtonTexture(p.btns[s2]);
+    }
+
+    /* 左侧 4 个技能按钮（1549）复用布局预制，保证序号 1..4 与位置 */
+    var lbtns = sortByPos(collectByType(layer, '替换界面技能按钮'));
+    for (var li = lbtns.length; li < LEFT_N; li++){
+      var lp = leftPos(li);
+      var lnb = make(rt, layer, '替换界面技能按钮', lp.bx, lp.by);
+      if (!lnb) break;
+      lbtns.push(lnb);
+    }
+    p.leftBtns = lbtns.slice(0, LEFT_N);
+    for (var li2 = 0; li2 < p.leftBtns.length; li2++){
+      var lbp = leftPos(li2);
+      place(p.leftBtns[li2], lbp.bx, lbp.by);
+      setIv0(p.leftBtns[li2], li2 + 1);
+      ensureButtonTexture(p.leftBtns[li2]);
+    }
+
+    /* 2. 右侧/左侧文本池：加载时一次性建好；若某槽位实例丢失则只补该槽位 */
+    for (var i = 0; i < MAX_RIGHT; i++){
+      var sp = slotPos(i);
+      if (!aliveInLayer(layer, p.names[i])) p.names[i] = make(rt, layer, '替换界面技能名_1', sp.nx, sp.ny);
+      if (!aliveInLayer(layer, p.powers[i])) p.powers[i] = make(rt, layer, '替换界面技能威力_1', sp.px, sp.py);
+      if (!aliveInLayer(layer, p.pps[i])) p.pps[i] = make(rt, layer, '替换界面技能PP_1', sp.qx, sp.qy);
+    }
+    for (var i2 = 0; i2 < LEFT_N; i2++){
+      var lpos = leftPos(i2);
+      if (!aliveInLayer(layer, p.leftNames[i2])) p.leftNames[i2] = make(rt, layer, '替换界面技能名', lpos.nx, lpos.ny);
+      if (!aliveInLayer(layer, p.leftPowers[i2])) p.leftPowers[i2] = make(rt, layer, '替换界面技能威力', lpos.px, lpos.py);
+      if (!aliveInLayer(layer, p.leftPps[i2])) p.leftPps[i2] = make(rt, layer, '替换界面技能PP', lpos.qx, lpos.qy);
+    }
+
+    /* 3. 技能切换遮挡（1565）：原版每次打开都新建一个放到 1545 底部，这里加载时建一次 */
+    var cover = aliveInLayer(layer, p.cover) ? p.cover : null;
+    if (!cover){
+      var covers = collectByType(layer, '技能切换遮挡');
+      cover = covers.length ? covers[0] : make(rt, layer, '技能切换遮挡', 600, 350);
+    }
+    p.cover = cover;
+    if (cover){
+      place(cover, 600, 350);
+      try { if (cover.visible === false) cover.visible = true; } catch (e) {}
+      var targets = collectByType(layer, '切换技能背景');
+      var target = targets.length ? targets[0] : null;
+      if (target && typeof layer.moveInstanceAdjacent === 'function'){
+        try { layer.moveInstanceAdjacent(cover, target, false); } catch (e) {}
+      }
+    }
+
+    /* 4. 系别图标对象池：所有元素类型各 13 个，加载时全部实例化并加载纹理；
+       已有存活的直接复用，只补不足的 */
+    var itypes = iconTypes(rt);
+    if (itypes.length){
+      p.iconTypeList = itypes;
+      p.iconTypeByName = {};
+      p.iconPoolsByKey = {};
+      p.iconPools = [];
+      if (!p.iconBuckets) p.iconBuckets = {};
+      if (!p.usedIcons) p.usedIcons = [];
+      for (var ti = 0; ti < itypes.length; ti++){
+        var type = itypes[ti];
+        var nm = String(type.name || '').toLowerCase();
+        if (!nm) continue;
+        p.iconTypeByName[nm] = type;
+        preloadType(rt, type);
+        var list = collectByType(layer, type.name);
+        for (var k = list.length; k < ICON_PER_TYPE; k++){
+          var ic = make(rt, layer, type.name, -2000, -2000);
+          if (!ic) break;
+          try { ic.visible = false; } catch (e) {}
+          list.push(ic);
+        }
+        var pool = list.slice(0, ICON_PER_TYPE);
+        p.iconPoolsByKey[nm] = pool;
+        if (pool.length) p.iconPools.push(pool);
+      }
+    }
+
+    try { rt.redraw = true; } catch (e) {}
+    return p;
+  }
+
+  /* 与事件表 114 完全一致的技能数据推算 */
+  function findGmRow(gm, skill){
+    /* 事件 .0：扫描 通用技能信息 全表（x 外 y 内），最后一次命中的行 */
+    var val = String(skill);
+    var row = 0, found = false;
+    for (var x = 0; x < gm.cx; x++){
+      for (var y = 0; y < gm.cy; y++){
+        if (String(arrAt(gm, x, y)) === val){ row = y; found = true; }
+      }
+    }
+    return found ? row : 0;
+  }
+  function skillInfo(gm, petName, pointerRow){
+    var skillName = textVal(arrAt(gm, 0, pointerRow));
+    var power = arrAt(gm, 1, pointerRow);
+    var elemVal = arrAt(gm, 2, pointerRow);
+    var pp = arrAt(gm, 3, pointerRow);
+    var elem = String(elemVal === undefined || elemVal === null ? '' : elemVal);
+    if (String(petName) === '龙·圣羽凌风' && skillName === '光之耀') elem = '龙';
+    return { name: skillName, power: power, pp: pp, element: elem };
+  }
+  function computeState(rt){
+    var ab = arrInst(rt, '亚比数据'), sk = arrInst(rt, '技能学习');
+    var gm = arrInst(rt, '通用技能信息'), car = arrInst(rt, '亚比携带技能数组');
+    if (!ab || !sk || !gm || !car) return null;
+    var v = rt.varsByName && rt.varsByName['玩家背包亚比唯一性序号'];
+    var petSlot = v ? Math.floor(Number(v.data)) : 0;
+    if (petSlot < 0) petSlot = 0;
+    var petName = arrAt(ab, 4, petSlot);
+    var petLevel = arrAt(ab, 2, petSlot);
+    var petNameStr = textVal(petName);
+    var carried = {};
+    for (var ci = 1; ci <= 4; ci++){
+      carried[textVal(arrAt(car, ci, petSlot))] = true;
+    }
+    var right = [];
+    if (petNameStr !== '' && petName !== undefined && petLevel !== undefined){
+      var maxCol = Math.min(13, sk.cx - 1);
+      for (var col = 1; col <= maxCol; col++){
+        var needLv = arrAt(sk, col, 0);
+        if (needLv === undefined || needLv === null) continue;
+        if (!(Number(petLevel) >= Number(needLv))) continue;
+        for (var y = 0; y < sk.cy; y++){
+          if (String(arrAt(sk, 0, y)) !== petNameStr) continue;
+          var raw = arrAt(sk, col, y);
+          if (raw === undefined || raw === null) continue;
+          var s = String(raw);
+          if (s === '' || s === '无') continue;
+          if (carried[s]) continue;
+          var ptr = findGmRow(gm, s);
+          var info = skillInfo(gm, petNameStr, ptr);
+          right.push({ name: s, power: info.power, pp: info.pp, element: info.element });
+        }
+      }
+    }
+    var left = [];
+    for (var li = 1; li <= 4; li++){
+      var carryName = arrAt(car, li, petSlot);
+      var lptr = findGmRow(gm, carryName);
+      var linfo = skillInfo(gm, petNameStr, lptr);
+      left.push({ name: linfo.name, power: linfo.power, pp: linfo.pp, element: linfo.element });
+    }
+    return { petName: petNameStr, right: right, left: left };
+  }
+
+  function setIcon(rt, p, elem, x, y){
+    var key = String(elem || '').toLowerCase();
+    var type = p.iconTypeByName[key];
+    if (!type) return;
+    var bucket = p.iconBuckets && p.iconBuckets[key];
+    if (!bucket || !bucket.length) return;
+    var ic = bucket.pop();
+    try {
+      ic.visible = true;
+      place(ic, x, y);
+      p.usedIcons.push(ic);
+    } catch (e) {}
+  }
+
+  function updateSkillUI(rt){
+    if (!rt || !rt.running_layout) return;
+    var layer = null, ls = rt.running_layout.layers || [];
+    for (var i = 0; i < ls.length; i++){ if (ls[i] && ls[i].name === LAYER_NAME){ layer = ls[i]; break; } }
+    if (!layer) return;
+    var p = ensurePool(rt, layer);
+    var st = computeState(rt);
+    if (!st) return;
+
+    /* 先隐藏上一轮用过的图标，并把各类型池恢复满额 */
+    for (var ui = 0; ui < p.usedIcons.length; ui++){
+      try { p.usedIcons[ui].visible = false; } catch (e) {}
+    }
+    p.usedIcons = [];
+    p.iconBuckets = {};
+    for (var key in p.iconPoolsByKey){
+      if (p.iconPoolsByKey.hasOwnProperty(key)) p.iconBuckets[key] = p.iconPoolsByKey[key].slice(0);
+    }
+
+    /* 右侧卡片 */
+    var right = st.right || [];
+    var cnt = Math.min(right.length, MAX_RIGHT);
+    for (var s = 0; s < MAX_RIGHT; s++){
+      var pos = slotPos(s);
+      var btn = p.btns[s];
+      var nameT = p.names[s], powerT = p.powers[s], ppT = p.pps[s];
+      if (s < cnt){
+        var item = right[s];
+        if (btn){
+          try {
+            btn.visible = true;
+            btn.disabled = false;
+            place(btn, pos.bx, pos.by);
+            setIv0(btn, s);
+            ensureButtonTexture(btn);
+            if (typeof btn.changeSizeOrPos === 'function') btn.changeSizeOrPos();
+            if (typeof btn.updateFrame === 'function') btn.updateFrame('normal');
+          } catch (e) {}
+        }
+        if (nameT){ place(nameT, pos.nx, pos.ny); setIv0(nameT, s); forceText(rt, nameT, item.name, true); }
+        if (powerT){ place(powerT, pos.px, pos.py); forceText(rt, powerT, item.power, true); }
+        if (ppT){ place(ppT, pos.qx, pos.qy); forceText(rt, ppT, item.pp, true); }
+        setIcon(rt, p, item.element, pos.ix, pos.iy);
+      } else {
+        if (btn){
+          try {
+            btn.visible = false;
+            btn.disabled = true;
+            setIv0(btn, -1);
+            place(btn, -2000, -2000);
+            if (typeof btn.changeSizeOrPos === 'function') btn.changeSizeOrPos();
+          } catch (e) {}
+        }
+        forceText(rt, nameT, '', false);
+        if (nameT) setIv0(nameT, -1);
+        forceText(rt, powerT, '', false);
+        forceText(rt, ppT, '', false);
+      }
+    }
+
+    /* 左侧当前技能 */
+    var left = st.left || [];
+    for (var li = 0; li < LEFT_N; li++){
+      var lpos = leftPos(li);
+      var itemL = left[li] || { name: '', power: 0, pp: 0, element: '' };
+      var lbtn = p.leftBtns[li];
+      if (lbtn){
+        try {
+          lbtn.visible = true;
+          lbtn.disabled = false;
+          setIv0(lbtn, li + 1);
+          ensureButtonTexture(lbtn);
+        } catch (e) {}
+      }
+      var ln = p.leftNames[li], lp = p.leftPowers[li], lq = p.leftPps[li];
+      if (ln){ place(ln, lpos.nx, lpos.ny); setIv0(ln, li + 1); forceText(rt, ln, itemL.name, true); }
+      if (lp){ place(lp, lpos.px, lpos.py); forceText(rt, lp, itemL.power, true); }
+      if (lq){ place(lq, lpos.qx, lpos.qy); forceText(rt, lq, itemL.pp, true); }
+      setIcon(rt, p, itemL.element, lpos.ix, lpos.iy);
+    }
+
+    try { rt.redraw = true; } catch (e) {}
+  }
+
+  function prebuildRunning(rt){
+    try {
+      if (!rt || !rt.running_layout || !rt.running_layout.layers) return false;
       var layer = null, ls = rt.running_layout.layers;
       for (var i = 0; i < ls.length; i++){ if (ls[i] && ls[i].name === LAYER_NAME){ layer = ls[i]; break; } }
-      if (!layer || !layer.visible || !layer.instances){
-        S.wasVisible = false; S.gen = null; S.cacheKey = ''; S.expect = null;
-        return;
-      }
-      var tick = (typeof rt.tickcount === 'number') ? rt.tickcount : 0;
-      if (!S.wasVisible){
-        S.wasVisible = true; S.gen = null; S.cacheKey = ''; S.expect = null;
-        S.settleUntil = tick + 3;
-        S.textUntil = tick + 4;
-        S.retries = 0;
-        S.retryCooldown = tick + 20;
-      }
+      if (!layer) return false;
+      ensurePool(rt, layer);
+      return true;
+    } catch (e) { return false; }
+  }
 
-      var btns = [], names = [], powers = [], pps = [];
-      var rightIcons = [], arr = layer.instances;
-      for (var n = 0; n < arr.length; n++){
-        var ins = arr[n];
-        if (!ins || ins.isDestroyed || !ins.type) continue;
-        var nm = ins.type.name;
-        if (nm === BTN) btns.push(ins);
-        else if (TEXT_TYPES[nm]){
-          if (nm === '替换界面技能名_1') names.push(ins);
-          else if (nm === '替换界面技能威力_1') powers.push(ins);
-          else pps.push(ins);
-        } else if (isIcon(ins) && ins.x > 500){
-          rightIcons.push(ins);
+  function wrapLayoutHooks(rt){
+    if (rt.__tqSkillUILayoutHooks) return;
+    rt.__tqSkillUILayoutHooks = true;
+    if (typeof rt.start_first_layout === 'function'){
+      var origStart = rt.start_first_layout;
+      rt.start_first_layout = function(){
+        var out = origStart.apply(this, arguments);
+        try { prebuildRunning(this); } catch (e) {}
+        return out;
+      };
+    }
+    if (typeof rt.doChangeLayout === 'function'){
+      var origChange = rt.doChangeLayout;
+      rt.doChangeLayout = function(){
+        var out = origChange.apply(this, arguments);
+        try { prebuildRunning(this); } catch (e) {}
+        return out;
+      };
+    }
+  }
+
+  function wrapTrigger(rt){
+    if (rt.__tqSkillUITriggerHook) return;
+    rt.__tqSkillUITriggerHook = true;
+    var origTrigger = rt.trigger;
+    if (typeof origTrigger !== 'function') return;
+    var target = String(FUNC_NAME).toLowerCase();
+    rt.trigger = function(cond, inst, param){
+      try {
+        var FunctionP = window.drama && window.drama.plugins_ && window.drama.plugins_.Function;
+        if (cond && FunctionP && cond === FunctionP.prototype.cnds.OnFunction &&
+            typeof param === 'string' && param.toLowerCase() === target){
+          updateSkillUI(this);
+          return true;
         }
-      }
-
-      // A/B. 按钮逐帧自愈（蓝框纹理 / 绘制列表 / 可见性）
-      var gen = [];
-      for (var b = 0; b < btns.length; b++){
-        healButton(rt, layer, btns[b]);
-        gen.push(btns[b].uid);
-      }
-      gen.sort();
-      var genKey = gen.join(',');
-
-      // C. 新一轮刷新：文本强制重绘一次
-      if (genKey !== S.gen){
-        S.gen = genKey;
-        S.settleUntil = Math.max(S.settleUntil, tick + 3);
-        S.textUntil = Math.max(S.textUntil, tick + 4);
-      }
-      if (tick <= S.textUntil && (names.length || powers.length || pps.length)){
-        healTexts(rt, names.concat(powers, pps));
-      }
-
-      if (tick < S.settleUntil) return;
-
-      var cnt = btns.length;
-
-      // 右侧图标去重（同槽位残留的旧图标直接销毁，保留最上面一个）
-      if (rightIcons.length > 1){
-        var seenIcon = {};
-        for (var ic = 0; ic < rightIcons.length; ic++){
-          var icon = rightIcons[ic];
-          var key = Math.round(icon.x) + ',' + Math.round(icon.y);
-          if (seenIcon[key]){
-            try { if (typeof rt.DestroyInstance === 'function') rt.DestroyInstance(icon); } catch (e) {}
-          } else seenIcon[key] = 1;
-        }
-      }
-
-      // 复算当前宠物应有的技能列表（按按钮代 + 亚比序号缓存）
-      var vSlot = rt.varsByName && rt.varsByName['玩家背包亚比唯一性序号'];
-      var petSlot = vSlot ? String(vSlot.data) : '0';
-      var ck = genKey + '|' + petSlot;
-      if (ck !== S.cacheKey){
-        S.cacheKey = ck;
-        S.expect = computeExpect(rt);
-      }
-      var expect = S.expect;
-
-      // 按钮槽位是否健康（0..cnt-1 连续不重复）
-      var btnSlotsOk = false;
-      if (cnt > 0){
-        var seenB = {};
-        btnSlotsOk = true;
-        for (var x = 0; x < cnt; x++){
-          var sb = iv0(btns[x]);
-          if (sb < 0 || sb >= cnt || seenB[sb]){ btnSlotsOk = false; break; }
-          seenB[sb] = 1;
-        }
-        if (btnSlotsOk){
-          for (var s0 = 0; s0 < cnt; s0++) if (!seenB[s0]){ btnSlotsOk = false; break; }
-        }
-      } else {
-        btnSlotsOk = !(expect && expect.length > 0);
-      }
-      if (btnSlotsOk && expect && expect.length !== cnt) btnSlotsOk = false;
-
-      // D. 内容级自愈：逐槽位修复 名/威力/PP（不依赖重建）
-      var repaired = false;
-      if (btnSlotsOk && expect && expect.length === cnt){
-        // 重新收集文本列表（修复过程中新建的也会进 layer.instances，下一轮可见）
-        for (var s = 0; s < cnt; s++){
-          var ex = expect[s];
-          if (!ex) continue;
-          var pos = slotPos(s);
-          if (repairText(rt, layer, names, '替换界面技能名_1', s, pos.nx, pos.ny, ex.name, true)) repaired = true;
-          if (repairText(rt, layer, powers, '替换界面技能威力_1', s, pos.px, pos.py, ex.power, false)) repaired = true;
-          if (repairText(rt, layer, pps, '替换界面技能PP_1', s, pos.qx, pos.qy, ex.pp, false)) repaired = true;
-        }
-        if (repaired){
-          S.textUntil = Math.max(S.textUntil, tick + 4);
-          rt.redraw = true;
-        }
-      } else if (expect === null){
-        // 数组/变量异常时的退路：沿用旧的数量/槽位一致性检查触发重建
-        var ok = (names.length === cnt && powers.length === cnt && pps.length === cnt);
-        if (ok && cnt > 0){
-          var seenN = {};
-          for (var y2 = 0; y2 < names.length && ok; y2++){
-            var sn = iv0(names[y2]);
-            if (sn < 0 || sn >= cnt || seenN[sn]) ok = false; else seenN[sn] = 1;
-          }
-          if (ok) for (var s2 = 0; s2 < cnt; s2++) if (!seenN[s2]){ ok = false; break; }
-        }
-        if (!ok) btnSlotsOk = false;
-      }
-
-      // E. 按钮本身缺失/槽位乱 → 重跑一次设置函数（每次打开最多 2 次）
-      if (!btnSlotsOk && S.retries < 2 && tick >= S.retryCooldown && typeof window.c2_callFunction === 'function'){
-        S.retries++;
-        S.retryCooldown = tick + 30;
-        S.settleUntil = tick + 3;
-        S.textUntil = tick + 4;
-        S.cacheKey = '';
-        try { window.c2_callFunction(FUNC_NAME, []); } catch (e) {}
-      }
-    } catch (e) {}
+      } catch (e) {}
+      return origTrigger.apply(this, arguments);
+    };
   }
 
   function install(rt){
-    if (!rt || rt.__tqSkillBoxHeal || typeof rt.tick !== 'function') return false;
-    rt.__tqSkillBoxHeal = true;
-    var orig = rt.tick;
-    rt.tick = function(){
-      var out = orig.apply(this, arguments);
-      try { sync(); } catch (e) {}
-      return out;
-    };
+    if (!rt || rt.__tqSkillUIPreload) return false;
+    rt.__tqSkillUIPreload = true;
+    wrapLayoutHooks(rt);
+    wrapTrigger(rt);
+    prebuildRunning(rt);
     return true;
   }
-  window.__TQ_SKILLBOX_SYNC__ = sync;
+  window.__TQ_SKILLUI_PREBUILD__ = prebuildRunning;
+  window.__TQ_SKILLUI_UPDATE__ = updateSkillUI;
   window.__TQ_READY__(function(rt){ return install(rt); });
 })();
