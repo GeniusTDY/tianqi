@@ -577,6 +577,11 @@ v3.11.948 元宵节界面「我有元宵币」值文本上移 4px（只改 data.
 - `元宵币数量文本`(4652)：x=702 不变，y 521 → 517；标签/冒号在背景图里不动，元宵币图标(4650)、剩余灯谜量数量(4648) 不变。
 - 补丁包（921 起始 data.json + 本版改动）：`patch-3.11.948.zip` 含 `assets/www/data.json` + `assets/www/autoRuntime.js`（4 条目，时间 2026-12-29 00:36:00），MD5 `36846624b068e65109889662f9b24c3e`，约 2.9MB；包内 `data.json` MD5 `ccd522ec37e288db69a597dad267e171`，`autoRuntime.js` MD5 `bb0c6bf4e7a5d3833adac9c65dd2f53c`（同 934）。
 
+v3.11.949 元宵节界面「我有元宵币」值文本字号稍微调大一点点（只改 data.json）：
+- `元宵币数量文本`(4652) Text 插件字号 20 → 22（simsun.ttf 不变）；位置 (702,517) 及其他实例不动。
+- 校验：本地放大截图对比确认数值略大、仍在原位且未与其他元素重叠。
+- 补丁包（921 起始 data.json + 本版改动）：`patch-3.11.949.zip` 含 `assets/www/data.json` + `assets/www/autoRuntime.js`（4 条目，时间 2026-12-29 00:37:00），MD5 `ee87337423814ebfe7bbaa84a42fead5`，约 2.9MB；包内 `data.json` MD5 `7eb27d1004b6c6be8695ef002b67c401`，`autoRuntime.js` MD5 `bb0c6bf4e7a5d3833adac9c65dd2f53c`（同 934）。
+
 ### 10. 龙魂挑战弹窗底部按钮与出战亚比
 
 - 弹窗底部使用旧版 `副本背包按钮` / `副本仓库按钮` / `副本治疗按钮`，标准顺序从左到右为 **治疗、背包、远程仓库**（对应新 APK 的 治疗、背包、选择亚比 三个槽位，选择亚比槽在移植版改放远程仓库）；
@@ -752,6 +757,7 @@ v3.11.948 元宵节界面「我有元宵币」值文本上移 4px（只改 data.
   - v3.11.946：元宵节中间两行再右移 10px（背景图烘焙标签相对原图上移 20 + 右移 10 并内嵌替换；实例 4648/4650/4652 x 各 +10 → 655/649/712，y 不变）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:34:00），data.json MD5 `01d4b8a409b2f2c5134f94eb5cdc67bb`，autoRuntime.js MD5 `400a1630918053d2ddf3db6d70ebe5d4`，补丁包 MD5 `be82e1c67fd70d717dd721b2a6dba284`
   - v3.11.947：还原元宵节中间两行（撤回 945/946：实例 4648/4650/4652 恢复 645,482 / 639,518 / 702,521，autoRuntime.js 剥掉内嵌背景图钩子恢复 934 基线；左下两行不动）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:35:00），data.json MD5 `47677b804301d24ccdccd5c0989eb851`，autoRuntime.js 同 934，补丁包 MD5 `19d1dffed3d96e455b733017eda0573d`
   - v3.11.948：「我有元宵币」值文本上移 4px（y 521→517，x=702 不变，图标/标签不动）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:36:00），data.json MD5 `ccd522ec37e288db69a597dad267e171`，autoRuntime.js 同 934，补丁包 MD5 `36846624b068e65109889662f9b24c3e`
+  - v3.11.949：「我有元宵币」值文本字号 20→22（稍微大一点点，位置不变）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:37:00），data.json MD5 `7eb27d1004b6c6be8695ef002b67c401`，autoRuntime.js 同 934，补丁包 MD5 `ee87337423814ebfe7bbaa84a42fead5`
 
 ---
 
