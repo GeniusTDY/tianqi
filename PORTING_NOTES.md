@@ -562,6 +562,12 @@ v3.11.945 元宵节界面中间两行（`剩余灯谜量：10 /10`、`我有元�
 - 校验：本地 headless 渲染截图确认两行标签与动态数字/图标同步上移 20px、对齐正常，旧位置无明显痕迹。
 - 补丁包（921 起始 data.json + 本版改动）：`patch-3.11.945.zip` 含 `assets/www/data.json` + `assets/www/autoRuntime.js`（4 条目，时间 2026-12-29 00:33:00），MD5 `25f67d5e75cb4e5fa8a9fb8f8b76a2b0`，约 3.0MB；包内 `data.json` MD5 `20152c801f88a7feb81442d1f42a2a79`，`autoRuntime.js` MD5 `89d343338705a10cf4f3ab453448fa60`。
 
+v3.11.946 元宵节界面中间两行（`剩余灯谜量：10 /10`、`我有元宵币：300`）在 945 基础上再右移 10px：
+- 背景图烘焙标签相对原图：上移 20px、右移 10px（从原始背景图重新生成，原位置逐行插值填补），继续以 base64 内嵌在 `autoRuntime.js` 的 `TQ_LANTERN_BG_BEGIN/END` 钩子里。
+- 改 data.json：实例 `剩余灯谜量数量`(4648) x 645→655、`元宵币`图标(4650) x 639→649、`元宵币数量文本`(4652) x 702→712（y 保持 462 / 498 / 501）。
+- 校验：本地 headless 渲染截图确认两行标签与动态数字/图标同步右移 10px、对齐正常，原位置无明显痕迹。
+- 补丁包（921 起始 data.json + 本版改动）：`patch-3.11.946.zip` 含 `assets/www/data.json` + `assets/www/autoRuntime.js`（4 条目，时间 2026-12-29 00:34:00），MD5 `be82e1c67fd70d717dd721b2a6dba284`，约 3.0MB；包内 `data.json` MD5 `01d4b8a409b2f2c5134f94eb5cdc67bb`，`autoRuntime.js` MD5 `400a1630918053d2ddf3db6d70ebe5d4`。
+
 ### 10. 龙魂挑战弹窗底部按钮与出战亚比
 
 - 弹窗底部使用旧版 `副本背包按钮` / `副本仓库按钮` / `副本治疗按钮`，标准顺序从左到右为 **治疗、背包、远程仓库**（对应新 APK 的 治疗、背包、选择亚比 三个槽位，选择亚比槽在移植版改放远程仓库）；
@@ -734,6 +740,7 @@ v3.11.945 元宵节界面中间两行（`剩余灯谜量：10 /10`、`我有元�
   - v3.11.943：「我有灯谜刷新卡」图标单独再右移 4px、上移 4px（x 495→499、y 655→651），数值单独再上移 2px（y 654→652），标签不动；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:31:00），data.json MD5 `e2f9ad9c061599e617b2039f36769d9e`，autoRuntime.js 同 934，补丁包 MD5 `1e2cc7dd5f34879c5116a64cb2f0669a`
   - v3.11.944：「我有灯谜刷新卡」图标单独再右移 2px、上移 2px（x 499→501、y 651→649），数值与标签不动；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:32:00），data.json MD5 `f86cff9a1dacc1a3ed5d1a05a0501973`，autoRuntime.js 同 934，补丁包 MD5 `8f878ea9fc6f97015e73f27e7bf5d9b4`
   - v3.11.945：元宵节中间两行（剩余灯谜量 / 我有元宵币）整体上移 20px（背景图烘焙标签上移 20 + 内嵌替换，实例 4648/4650/4652 y 各 -20）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:33:00），data.json MD5 `20152c801f88a7feb81442d1f42a2a79`，autoRuntime.js MD5 `89d343338705a10cf4f3ab453448fa60`（内嵌改后背景图），补丁包 MD5 `25f67d5e75cb4e5fa8a9fb8f8b76a2b0`
+  - v3.11.946：元宵节中间两行再右移 10px（背景图烘焙标签相对原图上移 20 + 右移 10 并内嵌替换；实例 4648/4650/4652 x 各 +10 → 655/649/712，y 不变）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:34:00），data.json MD5 `01d4b8a409b2f2c5134f94eb5cdc67bb`，autoRuntime.js MD5 `400a1630918053d2ddf3db6d70ebe5d4`，补丁包 MD5 `be82e1c67fd70d717dd721b2a6dba284`
 
 ---
 
