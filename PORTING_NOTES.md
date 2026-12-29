@@ -605,6 +605,13 @@ v3.11.953 技能替换界面属性（系别）图标修复（只改 autoRuntime.
 - 校验：本地模拟 龙·帝卡（100 级）打开技能界面，正常 13 个图标可见（左 4 + 右 9）；手动模拟游戏 Destroy 掉本层全部 260 个系别图标后，守护在 0.8s 内自动补建并恢复 13 个可见图标。
 - 补丁包（921 起始 data.json + 本版改动）：`patch-3.11.953.zip` 含 `assets/www/data.json` + `assets/www/autoRuntime.js`（4 条目，时间 2026-12-29 00:41:00），MD5 `370effaef048edcdc1ec901c55696714`，约 2.9MB；包内 `data.json` MD5 `fb4d860fe07c56490bc2bb992b4ef8e5`（同 951），`autoRuntime.js` MD5 `38e9c11b2a4f440492f9e80b91a1a3dd`。
 
+v3.11.954 技能替换界面图标事件驱动根治，去掉全部定时器（只改 autoRuntime.js；data.json 仍同 v3.11.951）：
+- 根因定位：事件表 115「背包整体信息系统」第 7 块，游戏点击/切换背包时先 Wait 0.05s → 对 `[2327,57]` Destroy 全部「系别图标」族实例（把技能替换层刚摆好的属性图标一起清掉）→ 紧接着 `CallFunction("亚比背包系别图标创建")` 重建背包图标。引擎 Destroy 会立刻把实例 `isDestroyed` 置真。
+- 本版去掉 v953 的 150ms 图标定时器、v952 的 60/200/500/1000ms 文本定时器、以及 install 的 200ms 补装轮询（技能模块内不再有任何 setTimeout/setInterval）。
+- 改为在 `runtime.trigger`（OnFunction）返回后同步调用 `ensureSkillIconsAlive(rt)`（注意 refTable.js 加载时缓存了原 CallFunction 函数引用，包 CallFunction 不生效，必须拦 trigger）：技能层可见且发现本轮图标实例被毁/被隐藏时，当场 `ensurePool` 补建 + `assignIcons` 摆回，同一帧完成；技能层隐藏时直接返回，无周期开销。文本改为同步双重排版兜底。
+- 校验：本地模拟 龙·帝卡打开技能界面 13 个图标正常（左4右9）；用引擎 DestroyInstance 销毁本层全部 260 个图标后，重建逻辑同步恢复 260 个存活实例/13 个可见图标；技能模块 `timer=false`、无任何 setTimeout/setInterval 残留。
+- 补丁包（921 起始 data.json + 本版改动）：`patch-3.11.954.zip` 含 `assets/www/data.json` + `assets/www/autoRuntime.js`（4 条目，时间 2026-12-29 00:42:00），MD5 `049e796005f70b5516e652785231188a`，约 2.9MB；包内 `data.json` MD5 `fb4d860fe07c56490bc2bb992b4ef8e5`（同 951），`autoRuntime.js` MD5 `3abaf70328750643210c5de0646f2689`。
+
 ### 10. 龙魂挑战弹窗底部按钮与出战亚比
 
 - 弹窗底部使用旧版 `副本背包按钮` / `副本仓库按钮` / `副本治疗按钮`，标准顺序从左到右为 **治疗、背包、远程仓库**（对应新 APK 的 治疗、背包、选择亚比 三个槽位，选择亚比槽在移植版改放远程仓库）；
@@ -785,6 +792,7 @@ v3.11.953 技能替换界面属性（系别）图标修复（只改 autoRuntime.
   - v3.11.951：「我有元宵币」值文本字号改回 20（保留加粗，位置不变）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:39:00），data.json MD5 `fb4d860fe07c56490bc2bb992b4ef8e5`，autoRuntime.js 同 934，补丁包 MD5 `9765ab59932942a810b0b361d4ec3f7b`
   - v3.11.952：技能替换界面回归修复（已学习列表改回原版倒序、文本多次排版重绘兜底、图标重置防残留、trigger+CallFunction 双拦截并轮询补装）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:40:00），data.json MD5 `fb4d860fe07c56490bc2bb992b4ef8e5`（同 951），autoRuntime.js MD5 `a840d70eb9d6b55f8e5e3c4c1c9b136e`，补丁包 MD5 `1fbb98e08684f41624b2baeef75be8e0`
   - v3.11.953：技能替换界面属性（系别）图标修复（打开后 150ms 轻量守护 startIconGuard，图标被游戏清掉/隐藏就补建并重新摆回）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:41:00），data.json MD5 `fb4d860fe07c56490bc2bb992b4ef8e5`（同 951），autoRuntime.js MD5 `38e9c11b2a4f440492f9e80b91a1a3dd`，补丁包 MD5 `370effaef048edcdc1ec901c55696714`
+  - v3.11.954：技能替换界面图标事件驱动根治，去掉全部定时器（游戏 Wait0.05s 后 Destroy 系别图标族再 CallFunction「亚比背包系别图标创建」，改为 runtime.trigger 返回后同步 ensureSkillIconsAlive 补建摆回）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:42:00），data.json MD5 `fb4d860fe07c56490bc2bb992b4ef8e5`（同 951），autoRuntime.js MD5 `3abaf70328750643210c5de0646f2689`，补丁包 MD5 `049e796005f70b5516e652785231188a`
 
 ---
 

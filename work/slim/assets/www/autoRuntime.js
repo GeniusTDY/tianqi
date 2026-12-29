@@ -5147,6 +5147,16 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
        图标），v952 打开时摆好的图标可能随后被清掉。本版打开技能界面后启动 150ms 轻量守护
        （startIconGuard，仅技能层可见时检查）：发现本轮应有图标数量不符/实例被毁/被隐藏
        就立即 ensurePool 补建并用 assignIcons 重新摆回；技能层隐藏后不做任何事。
+     · v3.11.954 去掉所有定时器，事件驱动从根上修复图标被清：
+       查明根因在事件表 115「背包整体信息系统」第 7 块：游戏点击/切换背包时会 Wait 0.05s，
+       然后 Destroy 全部「系别图标」族实例（连技能层刚摆好的图标一起清掉），紧接着调用
+       「亚比背包系别图标创建」重建背包图标。本版：
+       1) 删除 startIconGuard 150ms 定时器、文本 60/200/500/1000ms 定时器、安装 200ms 轮询；
+       2) 在 runtime.trigger（OnFunction）返回后同步调用 ensureSkillIconsAlive：技能层可见且发现
+          本轮图标被毁/被隐藏，就当场 ensurePool 补建 + assignIcons 摆回，同一帧完成；
+          （注意 refTable.js 加载时缓存了原 CallFunction 函数引用，包 CallFunction 不生效，
+           必须拦在 runtime.trigger 这一层）
+       3) 技能层隐藏时该检查直接返回，无任何周期性开销。
    ------------------------------------------------------------------ */
 (function(){
   var LAYER_NAME = '技能替换';
@@ -5156,7 +5166,6 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   var ICON_PER_TYPE = 13;   /* 同一系别图标最多同时出现：左 4 + 右 9 */
   var ICON_FAMILY = '系别图标';
   var OFF_X = -2000, OFF_Y = -2000;
-  var REDRAW_CHECK_MS = [60, 200, 500, 1000];
 
   /* 槽位坐标表：加载时一次性算好，刷新时直接引用，不再每次分配坐标对象 */
   var RIGHT_POS = [];
@@ -5342,45 +5351,6 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       place(inst, OFF_X, OFF_Y);
     } catch (e) {}
   }
-  /* 打开后的多次排版/重绘校验：真机上偶发个别文本没生成文字块或画布没重绘，发现就补 */
-  function refreshVisibleTexts(rt){
-    try {
-      var layer = findSkillLayer(rt);
-      if (!layer || !layer.visible) return;
-      var arr = layer.instances || [];
-      for (var i = 0; i < arr.length; i++){
-        var ins = arr[i];
-        if (!ins || ins.isDestroyed || ins.visible === false || !ins.layout) continue;
-        var txt = ins.layout.text;
-        if (txt === undefined || txt === null || txt === '') continue;
-        if (!layoutHasBlocks(ins)){
-          relayoutText(rt, ins);
-        } else {
-          ins.need_text_redraw = true;
-        }
-      }
-      rt.redraw = true;
-    } catch (e) {}
-  }
-  function scheduleRedrawCheck(rt){
-    try {
-      if (rt.__tqSkillUIRedrawTimers){
-        for (var i = 0; i < rt.__tqSkillUIRedrawTimers.length; i++){
-          try { window.clearTimeout(rt.__tqSkillUIRedrawTimers[i]); } catch (e) {}
-        }
-      }
-      rt.__tqSkillUIRedrawTimers = [];
-      for (var k = 0; k < REDRAW_CHECK_MS.length; k++){
-        (function(ms){
-          var id = window.setTimeout(function(){
-            try { refreshVisibleTexts(rt); } catch (e) {}
-          }, ms);
-          rt.__tqSkillUIRedrawTimers.push(id);
-        })(REDRAW_CHECK_MS[k]);
-      }
-    } catch (e) {}
-  }
-
   /* ---------------- 实例创建 / 纹理 / 分组 ---------------- */
   function collectIconTypes(rt){
     try {
@@ -5740,62 +5710,32 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       if (itemL && itemL.name) showIcon(p, itemL.element, LEFT_POS[li].ix, LEFT_POS[li].iy);
     }
   }
-  function expectedIconKeys(p, st){
-    var out = [];
-    var right = (st && st.right) || [];
-    var cnt = Math.min(right.length, MAX_RIGHT);
-    for (var s = 0; s < cnt; s++){
-      var rk = String((right[s] && right[s].element) || '').toLowerCase();
-      if (rk && p.iconByName && p.iconByName[rk]) out.push(rk);
-    }
-    var left = (st && st.left) || [];
-    for (var li = 0; li < LEFT_N; li++){
-      var itemL = left[li];
-      if (!itemL || !itemL.name) continue;
-      var lk = String(itemL.element || '').toLowerCase();
-      if (lk && p.iconByName && p.iconByName[lk]) out.push(lk);
-    }
-    return out;
-  }
-  /* 游戏在打开/切换背包、选中亚比时会全局清掉「系别图标」族实例（含本层图标）。
-     打开技能界面后每 150ms 轻量检查一次：图标被清/被隐藏/丢失就立刻补建并摆回；
-     技能层隐藏后不做任何事。 */
-  function startIconGuard(rt){
+  /* 根因（事件表 115「背包整体信息系统」第 7 块）：游戏点击/切换背包时会先 Wait 0.05s，
+     然后 Destroy 全家「系别图标」族实例（把技能层刚摆好的图标一起清掉），紧接着调用
+     函数「亚比背包系别图标创建」重建背包自己的图标。
+     所以在游戏每次 CallFunction 返回后同步检查技能层图标：一旦发现本轮图标实例被毁或
+     被隐藏，立刻 ensurePool 补建并用 assignIcons 摆回——事件驱动、同步完成，不用任何定时器。 */
+  function ensureSkillIconsAlive(rt){
     try {
-      if (rt.__tqSkillUIIconGuard) return;
-      rt.__tqSkillUIIconGuard = window.setInterval(function(){
-        try {
-          var layer = findSkillLayer(rt);
-          if (!layer || !layer.visible) return;
-          var st = computeState(rt);
-          if (!st) return;
-          var p = findPool(layer);
-          if (p){
-            var keys = expectedIconKeys(p, st);
-            var ok = p.usedIcons.length === keys.length;
-            if (ok){
-              for (var i = 0; i < keys.length; i++){
-                var ic = p.usedIcons[i];
-                if (!ic || ic.isDestroyed || ic.visible === false || !aliveInLayer(layer, ic)){
-                  ok = false; break;
-                }
-                var nm = String((ic.type && ic.type.name) || '').toLowerCase();
-                if (nm !== keys[i]){ ok = false; break; }
-              }
-            }
-            if (!ok){
-              p = ensurePool(rt, layer);
-              assignIcons(p, st);
-              try { rt.redraw = true; } catch (e) {}
-            }
-          } else {
-            p = ensurePool(rt, layer);
-            assignIcons(p, st);
-            try { rt.redraw = true; } catch (e) {}
-          }
-        } catch (e) {}
-      }, 150);
-    } catch (e) {}
+      var layer = findSkillLayer(rt);
+      if (!layer || !layer.visible) return;
+      var p = findPool(layer);
+      if (!p) return;
+      var used = p.usedIcons || [];
+      var dead = false;
+      for (var i = 0; i < used.length; i++){
+        var ic = used[i];
+        if (!ic || ic.isDestroyed || ic.visible === false || !aliveInLayer(layer, ic)){
+          dead = true; break;
+        }
+      }
+      if (!dead) return;
+      var st = computeState(rt);
+      if (!st) return;
+      p = ensurePool(rt, layer);
+      assignIcons(p, st);
+      try { rt.redraw = true; } catch (e) {}
+    } catch (e) { warn('skillui-icons', e); }
   }
   function showRightButton(btn, s, pos){
     if (!btn) return;
@@ -5920,8 +5860,6 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
 
     neutralizeOrphans(rt, layer, p);
     try { rt.redraw = true; } catch (e) {}
-    scheduleRedrawCheck(rt);
-    startIconGuard(rt);
   }
 
   function prebuildRunning(rt){
@@ -5960,38 +5898,28 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     rt.__tqSkillUITriggerHook = true;
     var origTrigger = rt.trigger;
     var target = String(FUNC_NAME).toLowerCase();
+    var fnCond = null;
+    try {
+      fnCond = window.drama && window.drama.plugins_ && window.drama.plugins_.Function &&
+               window.drama.plugins_.Function.prototype.cnds.OnFunction;
+    } catch (e) {}
     rt.trigger = function(cond, inst, param){
-      /* 引擎 SYS.CallFunction 调函数时第三个参数就是函数名（转小写），
-         不依赖 window.drama / 插件对象引用，保证各版本引擎都能拦住原「技能替换界面设置」重建函数 */
+      /* 引擎 Function.CallFunction 调函数时第三个参数就是函数名（转小写）；
+         refTable 在加载时缓存了原 CallFunction 函数引用，所以必须拦在 runtime.trigger 这一层 */
       if (typeof param === 'string' && param.toLowerCase() === target){
         try { updateSkillUI(this); }
         catch (e) { warn('skillui-update', e); }
         return true;
       }
-      return origTrigger.apply(this, arguments);
+      var out = origTrigger.apply(this, arguments);
+      /* 根因同步修复：游戏 Wait 0.05s 后 Destroy 全部「系别图标」族实例、紧接着调用
+         「亚比背包系别图标创建」重建背包图标，这里在该函数执行返回后同一帧检查技能层图标，
+         若被毁/被隐藏就当场补建摆回——纯事件驱动，不用任何定时器 */
+      if ((fnCond && cond === fnCond) || (!fnCond && typeof param === 'string')){
+        try { ensureSkillIconsAlive(this); } catch (e) {}
+      }
+      return out;
     };
-  }
-
-  /* 双保险：除了拦截 runtime.trigger，再把 Function 插件的 CallFunction 动作本身包一层，
-     就算 trigger 被别的脚本重新赋值/绕过，游戏里的「技能替换界面设置」也仍会进入这里 */
-  function wrapCallAction(){
-    try {
-      var P = window.drama && window.drama.plugins_ && window.drama.plugins_.Function;
-      var acts = P && P.prototype && P.prototype.acts;
-      var orig = acts && acts.CallFunction;
-      if (!orig || acts.__tqSkillUICallWrapped) return;
-      acts.__tqSkillUICallWrapped = true;
-      var target = String(FUNC_NAME).toLowerCase();
-      acts.CallFunction = function(name){
-        try {
-          if (typeof name === 'string' && name.toLowerCase() === target){
-            updateSkillUI((this && this.runtime) || window.xfruntime);
-            return 0;
-          }
-        } catch (e) { warn('skillui-callact', e); }
-        return orig.apply(this, arguments);
-      };
-    } catch (e) {}
   }
 
   function install(rt){
@@ -6001,26 +5929,11 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       wrapLayoutHooks(rt);
     }
     if (!rt.__tqSkillUITriggerHook) wrapTrigger(rt);
-    wrapCallAction();
     if (!rt.__tqSkillUITriggerHook) return false;
     prebuildRunning(rt);
     return true;
   }
   window.__TQ_SKILLUI_PREBUILD__ = prebuildRunning;
   window.__TQ_SKILLUI_UPDATE__ = updateSkillUI;
-  var readyOk = false;
-  try {
-    window.__TQ_READY__(function(rt){
-      try { readyOk = install(rt); } catch (e) { readyOk = false; }
-      return readyOk;
-    });
-  } catch (e) {}
-  /* __TQ_READY__ 万一在 trigger 还没挂上时只回调一次，就再轮询补装（装上即停） */
-  var retryN = 0;
-  var retryTimer = window.setInterval(function(){
-    try {
-      if (readyOk || install(window.xfruntime)) readyOk = true;
-    } catch (e) {}
-    if (readyOk || ++retryN >= 100) window.clearInterval(retryTimer);
-  }, 200);
+  window.__TQ_READY__(function(rt){ return install(rt); });
 })();
