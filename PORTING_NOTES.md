@@ -635,6 +635,13 @@ v3.11.957 技能替换图标真机不显示根因修复（只改 autoRuntime.js�
 - 校验：本地用真实尺寸彩色测试图替换占位图后，修复前 13 个可见图标 bbox 全在 (-2000,-2000)、截图中一个不画；修复后 13 个可见图标 bbox 全部与槽位坐标一致（如 x=353.5/y=304 → bbox left=353.5/top=304），截图中左右两列全部元素图标正常显示；模拟 Destroy 原「系别图标」族仍只影响背包图标，技能层 260 个专用图标不受影响。
 - 补丁包（921 起始 data.json + 本版改动）：`patch-3.11.957.zip` 含 `assets/www/data.json` + `assets/www/autoRuntime.js`（4 条目，时间 2026-12-29 00:45:00），MD5 `4fcebcb5ce77f4028895201e4ce14247`，约 2.9MB；包内 `data.json` MD5 `2568ee8d3036ed3ff9b48004a7d50424`（同 956），`autoRuntime.js` MD5 `b369048a71c42312037ea0e2fbc527d6`。
 
+v3.11.958 信息卡左侧人物立绘替换为小奥拉（高度一致、比例不变）：
+- 原版：类型 915「信息卡外观」用图集 `assets/images/2539374749.webp` 的 `160,0,150x407` 区域（滴滴）；50 个地图布局的该实例均为 `x=143,y=115,w=150,h=407`（中心 x=218），状态均为「滴滴」。
+- 做法：`data.json` 中类型 915 的三个外观状态帧统一改为完整显示小奥拉原图（`offx=0,offy=0,width=85,height=221`，hotspot 归 0，帧宽高=纹理原始尺寸，渲染时按实例尺寸缩放）；50 个布局实例 `height` 保持 407、`width` 按 85:221 比例改为 `156.53846153846155`、`x` 改为 `139.730769`（保持中心 218 不变）、`y` 保持 115。
+- 补丁包固定 4 条目不能新增图片文件，所以把小奥拉原图（85×221 无损 WebP，20792 字节）以 base64 内嵌进 `autoRuntime.js`（标记 `TQ_INFO_CARD_BEGIN/END`），拦截 `2539374749.webp` 的 `Image.src` 换成 data URL；只影响这一张图，无定时器/轮询。
+- 校验：本地 headless 打开「奥拉之树」信息卡层，纹理加载为 85×221 完整 data URL，实例渲染连通域包围盒 `x=140,y=115,w=156,h=407`，与目标高度 407 完全一致、宽度按原比例缩放、未遮挡下方称号文字。
+- 补丁包（921 起始 data.json + 本版改动）：`patch-3.11.958.zip` 含 `assets/www/data.json` + `assets/www/autoRuntime.js`（4 条目，时间 2026-12-29 00:46:00），MD5 `873708449b172715a66919c4b34677b5`，约 2.9MB；包内 `data.json` MD5 `9d370bf4864b76048b885d73b034a9dd`，`autoRuntime.js` MD5 `060ea4dfe5899ae85f9059857ecfd8ae`。
+
 ### 10. 龙魂挑战弹窗底部按钮与出战亚比
 
 - 弹窗底部使用旧版 `副本背包按钮` / `副本仓库按钮` / `副本治疗按钮`，标准顺序从左到右为 **治疗、背包、远程仓库**（对应新 APK 的 治疗、背包、选择亚比 三个槽位，选择亚比槽在移植版改放远程仓库）；
@@ -820,6 +827,7 @@ v3.11.957 技能替换图标真机不显示根因修复（只改 autoRuntime.js�
   - v3.11.955：技能替换界面深度审计修复（去掉恢复钩子 cond 对象引用比较，改为认第三参函数名，解决真机引用不一致导致图标恢复不触发的隐患；ensureSkillIconsAlive 热路径 O(1) 化；数据规则/顺序/池/零定时器核对无回归）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:43:00），data.json MD5 `fb4d860fe07c56490bc2bb992b4ef8e5`（同 951），autoRuntime.js MD5 `af521af18e5042dc92c40f152b496b31`，补丁包 MD5 `edb4f2bb1d2e720263a46c331bdb1243`
   - v3.11.956：技能替换界面图标从根上隔离（data.json 追加 20 个不入「系别图标」族的专用克隆类型「技能替换系别_*」+ 对象库默认实例；autoRuntime 只用专用类型，去掉新数据下的运行期恢复检查，旧 data 回退兜底）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:44:00），data.json MD5 `2568ee8d3036ed3ff9b48004a7d50424`，autoRuntime.js MD5 `74dbc8dd1f73c0d8e12366fefc965c81`，补丁包 MD5 `0d7741082d5f4f7abc77369f6a768f8b`
   - v3.11.957：技能替换图标真机不显示根因修复（place 改 x/y 后未置 bbox_changed，引擎 update_bbox 不重算，bbox 停在屏幕外被剔除；改为 set_bbox_changed + update_bbox）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:45:00），data.json MD5 `2568ee8d3036ed3ff9b48004a7d50424`（同 956），autoRuntime.js MD5 `b369048a71c42312037ea0e2fbc527d6`，补丁包 MD5 `4fcebcb5ce77f4028895201e4ce14247`
+  - v3.11.958：信息卡左侧人物立绘替换为小奥拉（高度保持 407、宽度按 85:221 调为 156.538、中心 x=218 不变；类型 915 三状态帧统一改 85×221 全图，50 个布局实例同步；小奥拉无损 WebP 内嵌 autoRuntime.js 拦截 2539374749.webp）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:46:00），data.json MD5 `9d370bf4864b76048b885d73b034a9dd`，autoRuntime.js MD5 `060ea4dfe5899ae85f9059857ecfd8ae`，补丁包 MD5 `873708449b172715a66919c4b34677b5`
 
 ---
 
