@@ -648,6 +648,10 @@ v3.11.959 信息卡左侧小奥拉立绘改为独立图片资源（去掉 autoRu
 - 校验：本地直接加载 `assets/images/2539374749.webp`（非 data URL），帧纹理 85×221 加载完成，实例渲染连通域包围盒仍为 `x=140,y=115,w=156,h=407`，高度 407 不变、比例不变。
 - 补丁包（921 起始 data.json + 本版改动）：`patch-3.11.959.zip` 含目录条目 `assets/`、`assets/www/`、`assets/www/assets/`、`assets/www/assets/images/` 与文件 `assets/www/data.json`、`assets/www/autoRuntime.js`、`assets/www/assets/images/2539374749.webp`（共 7 条目，时间 2026-12-29 00:47:00），MD5 `5e745e924c8f57b61ca7e01e64a8519e`，约 2.9MB；包内 `data.json` MD5 `9d370bf4864b76048b885d73b034a9dd`（同 958），`autoRuntime.js` MD5 `b369048a71c42312037ea0e2fbc527d6`（同 957）。
 
+v3.11.960 元宵节界面「已猜对灯谜数量」的值整体上移 2px（只改 data.json）：
+- 布局 62「元宵节界面」→ 界面布置 图层：`猜对灯谜数量文本`(uid 4658, 对象 2671) 位置 `(459.376, 626)` → `(459.376, 624)`；标签 `猜对灯谜说明`(4656) 与「我有灯谜刷新卡」一行（5156/5157/5159）均保持不变。
+- 补丁包（921 起始 data.json + 本版改动）：`patch-3.11.960.zip` 沿用 v959 的 7 条目结构（4 个目录条目 + `data.json` + 基线 `autoRuntime.js` + 独立图片 `2539374749.webp`，时间 2026-12-29 00:48:00），MD5 `68c3ae2f2df22f3577aeb721d80c1d27`，约 2.9MB；包内 `data.json` MD5 `51ce45c68ad6d7f4974bcebf887cda92`，`autoRuntime.js` MD5 `b369048a71c42312037ea0e2fbc527d6`（同 957），`2539374749.webp` MD5 `93e8b7bad663f67342afde9dd1144bc1`（同 959）。
+
 ### 10. 龙魂挑战弹窗底部按钮与出战亚比
 
 - 弹窗底部使用旧版 `副本背包按钮` / `副本仓库按钮` / `副本治疗按钮`，标准顺序从左到右为 **治疗、背包、远程仓库**（对应新 APK 的 治疗、背包、选择亚比 三个槽位，选择亚比槽在移植版改放远程仓库）；
@@ -835,6 +839,7 @@ v3.11.959 信息卡左侧小奥拉立绘改为独立图片资源（去掉 autoRu
   - v3.11.957：技能替换图标真机不显示根因修复（place 改 x/y 后未置 bbox_changed，引擎 update_bbox 不重算，bbox 停在屏幕外被剔除；改为 set_bbox_changed + update_bbox）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:45:00），data.json MD5 `2568ee8d3036ed3ff9b48004a7d50424`（同 956），autoRuntime.js MD5 `b369048a71c42312037ea0e2fbc527d6`，补丁包 MD5 `4fcebcb5ce77f4028895201e4ce14247`
   - v3.11.958：信息卡左侧人物立绘替换为小奥拉（高度保持 407、宽度按 85:221 调为 156.538、中心 x=218 不变；类型 915 三状态帧统一改 85×221 全图，50 个布局实例同步；小奥拉无损 WebP 内嵌 autoRuntime.js 拦截 2539374749.webp）；含 data.json + autoRuntime.js（4 条目，时间 2026-12-29 00:46:00），data.json MD5 `9d370bf4864b76048b885d73b034a9dd`，autoRuntime.js MD5 `060ea4dfe5899ae85f9059857ecfd8ae`，补丁包 MD5 `873708449b172715a66919c4b34677b5`
   - v3.11.959：信息卡左侧小奥拉立绘改为独立图片资源（去掉 autoRuntime 内嵌；补丁包新增 `assets/www/assets/images/2539374749.webp` 85×221 无损 WebP 覆盖原图集，autoRuntime 恢复 v957 基线，data.json 同 v958；补丁包 7 条目含目录条目，时间 2026-12-29 00:47:00），data.json MD5 `9d370bf4864b76048b885d73b034a9dd`（同 958），autoRuntime.js MD5 `b369048a71c42312037ea0e2fbc527d6`（同 957），图片 MD5 `93e8b7bad663f67342afde9dd1144bc1`，补丁包 MD5 `5e745e924c8f57b61ca7e01e64a8519e`
+  - v3.11.960：元宵节界面「已猜对灯谜数量」的值文本(4658) y 626→624 上移 2px（标签/刷新卡一行不动）；含 data.json + autoRuntime.js + 独立图片（7 条目，时间 2026-12-29 00:48:00），data.json MD5 `51ce45c68ad6d7f4974bcebf887cda92`，autoRuntime.js MD5 `b369048a71c42312037ea0e2fbc527d6`（同 957），图片 MD5 `93e8b7bad663f67342afde9dd1144bc1`（同 959），补丁包 MD5 `68c3ae2f2df22f3577aeb721d80c1d27`
 
 ---
 
