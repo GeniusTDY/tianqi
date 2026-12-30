@@ -3607,17 +3607,20 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     else o.bbox_changed = true;
   }
 
-  /* 指针是否停在需要从右往左展开的「亚比背包特性」图标上
-     （1520 实例变量：[特性名, 来源, 编号]，来源='小'=已装备槽，'背包'=特性背包条目） */
-  function overRightToLeft(C, mx, my){
+  /* 指针命中的「亚比背包特性」图标
+     （1520 实例变量：[特性名, 来源, 编号]，来源='小'=已装备槽，'背包'=特性背包条目，'大'=当前特性大图标）。
+     多个图标重叠时取所在图层更靠上的那个。 */
+  function hitTrait(C, mx, my, L){
     var t = C.trait;
-    if (!t || !t.instances) return false;
+    if (!t || !t.instances) return null;
+    var best = null, bestLayer = -1;
+    var layers = L && L.layers;
     for (var i = 0; i < t.instances.length; i++){
       var it = t.instances[i];
       if (!it || it.isDestroyed || it.visible === false || it.visible === 0) continue;
       if (it.layer && (it.layer.visible === false || it.layer.visible === 0)) continue;
       var iv = it.instance_vars;
-      if (!iv || (String(iv[1]) !== '小' && String(iv[1]) !== '背包')) continue;
+      if (!iv) continue;
       try { if (typeof it.update_bbox === 'function') it.update_bbox(); } catch (e) {}
       var b = it.bbox;
       if (!b || !(b.right > b.left)){
@@ -3627,9 +3630,59 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
         b = { left: it.x - hx * w, right: it.x + (1 - hx) * w,
               top: it.y - hy * h, bottom: it.y + (1 - hy) * h };
       }
-      if (mx >= b.left && mx <= b.right && my >= b.top && my <= b.bottom) return true;
+      if (mx < b.left || mx > b.right || my < b.top || my > b.bottom) continue;
+      var li = 0;
+      if (layers && it.layer){
+        var idx = layers.indexOf(it.layer);
+        if (idx >= 0) li = idx;
+      }
+      if (li >= bestLayer){ bestLayer = li; best = it; }
     }
-    return false;
+    return best;
+  }
+
+  function unwrap(v){
+    while (v && typeof v === 'object' && typeof v.length === 'number' && v.length) v = v[0];
+    return v;
+  }
+
+  /* 从运行时数组「特性列表数组」(1535) 按特性名查说明（列 2） */
+  function traitDesc(rt, name){
+    var ts = rt.types_by_index || [];
+    var t = null;
+    for (var i = 0; i < ts.length; i++){
+      if (ts[i] && ts[i].name === '特性列表数组'){ t = ts[i]; break; }
+    }
+    if (!t || !t.instances) return null;
+    for (var k = 0; k < t.instances.length; k++){
+      var o = t.instances[k];
+      var arr = o && o.arr;
+      if (!arr || !Array.isArray(arr[0]) || !Array.isArray(arr[2])) continue;
+      for (var y = 1; y < arr[0].length; y++){
+        var cell = arr[0][y];
+        if (!cell) continue;
+        if (String(unwrap(cell)) !== name) continue;
+        var dc = arr[2][y];
+        if (!dc) continue;
+        return String(unwrap(dc));
+      }
+    }
+    return null;
+  }
+
+  function setText(o, s){
+    if (!o || s === null || s === undefined) return;
+    var cur = (o.layout && typeof o.layout.text === 'string') ? o.layout.text : o.text;
+    if (cur !== null && cur !== undefined && String(cur) === String(s)) return;
+    try {
+      if (o.layout && typeof o.layout.text === 'string') o.layout.text = String(s);
+      o.text = String(s);
+      o.text_changed = true;
+      if (typeof o.updateTextLayout === 'function') o.updateTextLayout();
+      o.__tqInk = null;
+      var rt = window.xfruntime;
+      if (rt) rt.redraw = true;
+    } catch (e) {}
   }
 
   function sync(){
@@ -3661,14 +3714,34 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
         l0.scale = s; l0.zoomRate = z; l0.parallaxX = px; l0.parallaxY = py; l0.angle = a;
       }
       if (!isFinite(mx) || !isFinite(my)) return;
-      /* 已装备槽与特性背包条目从右往左展开：整体右缘对齐指针；大图标保持从左往右 */
+      var hit = hitTrait(C, mx, my, L);
+      var nmObj = liveOn(C.nm, L);
       var ds = liveOn(C.ds, L);
+      /* 数据里 ev8 带 TriggerOnce：从特性 A 直接移到 / 点到特性 B 时鼠标始终在 1520 上，
+         ev8 不会再次触发，导致名字与说明停留在第一个特性。这里跟随指针命中的图标
+         同步刷新名字与说明（同特性名不重复改）。 */
+      if (hit){
+        var iv = hit.instance_vars || [];
+        var name = (iv[0] === null || iv[0] === undefined) ? '' : String(iv[0]);
+        if (name){
+          var curName = nmObj ? ((nmObj.layout && typeof nmObj.layout.text === 'string') ? nmObj.layout.text : nmObj.text) : '';
+          var curDesc = ds ? ((ds.layout && typeof ds.layout.text === 'string') ? ds.layout.text : ds.text) : '';
+          var desc = traitDesc(rt, name);
+          if (String(curName) !== name || (desc !== null && String(curDesc) !== desc)){
+            setText(nmObj, name);
+            if (desc !== null) setText(ds, desc);
+          }
+        }
+      }
+      /* 已装备槽与特性背包条目从右往左展开：整体右缘对齐指针；大图标保持从左往右 */
+      var source = hit && hit.instance_vars ? String(hit.instance_vars[1]) : '';
+      var rtl = source === '小' || source === '背包';
       var dw = (ds && typeof ds.width === 'number' && ds.width > 0) ? ds.width : bw;
       var padX = Math.max(0, (bw - dw) / 2);
-      var x = overRightToLeft(C, mx, my) ? (mx - bw) : mx;
+      var x = rtl ? (mx - bw) : mx;
       place(bg, x, my);
       /* 名字与描述统一左对齐：都从底框左缘 + 原居中留白处开始 */
-      place(liveOn(C.nm, L), x + padX, my);
+      place(nmObj, x + padX, my);
       if (ds){
         place(ds, x + padX, my + DY_DESC);
       }
