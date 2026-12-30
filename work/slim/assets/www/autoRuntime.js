@@ -2773,6 +2773,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
 
   var warnOnce = window.__TQ_WARN__ || function(){};
   var TEXT = '装备属性';
+  var TRAIT_TEXT = '特性详细说明文本';
   var COUNT = /(数量|个数)/;   /* 所有数量类文本统一强制单行 */
   /* 背包格子里的道具数量显示上限 9999：5 位数以上会压到相邻方格。
      不同界面这类文本的类型名并不一样（物品数量 / 亚比道具数量 / 材料数量文本…），
@@ -2782,6 +2783,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   /* 紫星结晶是秘境兑换用的货币，超过 9999 也要显示真实数量 */
   var CAP_SKIP = /(晶币|星币|金币|钻石|勋章|精魄|经验|战力|积分|点券|充值|紫星结晶)/;
   var PANEL = '装备详细信息';
+  var TRAIT_PANEL = '特性名字说明';
   var OFFSET = 35;     /* 悬停时文本相对底图的顶部偏移，事件里写死的 */
   var PAD = 4;
 
@@ -2803,20 +2805,23 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
 
   /* 找那块底图；每个布局只有一块，切布局时旧实例会被销毁，
      所以直接按“最近的 x”取，不比较 layout 字段（不同引擎版本不一定有）。 */
-  function panelOf(rt, t){
-    var tp = typeByName(rt, PANEL);
+  function panelOf(rt, t, panelName){
+    var tp = typeByName(rt, panelName);
     if (!tp || !tp.instances) return null;
-    var best = null, bd = Infinity;
+    var target = t.layer && t.layer.layout;
+    var best = null, bd = Infinity, bestAny = null, bdAny = Infinity;
     for (var i = 0; i < tp.instances.length; i++){
       var p = tp.instances[i];
       if (!p || p.isDestroyed) continue;
       var d = Math.abs((p.x || 0) - (t.x || 0));
+      if (d < bdAny){ bdAny = d; bestAny = p; }
+      if (target && p.layer && p.layer.layout && p.layer.layout !== target) continue;
       if (d < bd){ bd = d; best = p; }
     }
-    return best;
+    return best || bestAny;
   }
 
-  function fit(t){
+  function fit(t, panelName){
     if (!t || t.isDestroyed) return;
     if (!t.__tqBaseH) t.__tqBaseH = t.height || 0;
     var base = t.__tqBaseH;
@@ -2826,9 +2831,8 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     /* 只在内容超出原有高度时补差额，原有的“文本略微压出底图”的观感保持不变 */
     var delta = (th + 2 > base) ? (th + 2 - base) : 0;
     setH(t, base + delta);
-    if (!delta) return;
 
-    var p = panelOf(R(), t);
+    var p = panelOf(R(), t, panelName);
     if (!p) return;
     if (!p.__tqBaseH) p.__tqBaseH = p.height || 0;
     setH(p, p.__tqBaseH + delta);
@@ -2893,7 +2897,8 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       var r = orig.apply(this, arguments);
       try {
         var tn = this.type && this.type.name;
-        if (tn === TEXT) fit(this);
+        if (tn === TEXT) fit(this, PANEL);
+        else if (tn === TRAIT_TEXT) fit(this, TRAIT_PANEL);
         else if (tn && COUNT.test(tn)) nowrap(this, orig);
       } catch (e) { warnOnce('tipfit', e); }
       return r;
@@ -3657,14 +3662,15 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       }
       if (!isFinite(mx) || !isFinite(my)) return;
       /* 已装备槽与特性背包条目从右往左展开：整体右缘对齐指针；大图标保持从左往右 */
+      var ds = liveOn(C.ds, L);
+      var dw = (ds && typeof ds.width === 'number' && ds.width > 0) ? ds.width : bw;
+      var padX = Math.max(0, (bw - dw) / 2);
       var x = overRightToLeft(C, mx, my) ? (mx - bw) : mx;
       place(bg, x, my);
-      place(liveOn(C.nm, L), x, my);
-      /* 特性描述文本框水平居中于底框：两对象同为左上锚点，文本按底框中心摆放 */
-      var ds = liveOn(C.ds, L);
+      /* 名字与描述统一左对齐：都从底框左缘 + 原居中留白处开始 */
+      place(liveOn(C.nm, L), x + padX, my);
       if (ds){
-        var dw = (typeof ds.width === 'number' && ds.width > 0) ? ds.width : bw;
-        place(ds, x + (bw - dw) / 2, my + DY_DESC);
+        place(ds, x + padX, my + DY_DESC);
       }
     } catch (e) {}
   }
