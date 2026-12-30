@@ -3641,50 +3641,6 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
     return best;
   }
 
-  function unwrap(v){
-    while (v && typeof v === 'object' && typeof v.length === 'number' && v.length) v = v[0];
-    return v;
-  }
-
-  /* 从运行时数组「特性列表数组」(1535) 按特性名查说明（列 2） */
-  function traitDesc(rt, name){
-    var ts = rt.types_by_index || [];
-    var t = null;
-    for (var i = 0; i < ts.length; i++){
-      if (ts[i] && ts[i].name === '特性列表数组'){ t = ts[i]; break; }
-    }
-    if (!t || !t.instances) return null;
-    for (var k = 0; k < t.instances.length; k++){
-      var o = t.instances[k];
-      var arr = o && o.arr;
-      if (!arr || !Array.isArray(arr[0]) || !Array.isArray(arr[2])) continue;
-      for (var y = 1; y < arr[0].length; y++){
-        var cell = arr[0][y];
-        if (!cell) continue;
-        if (String(unwrap(cell)) !== name) continue;
-        var dc = arr[2][y];
-        if (!dc) continue;
-        return String(unwrap(dc));
-      }
-    }
-    return null;
-  }
-
-  function setText(o, s){
-    if (!o || s === null || s === undefined) return;
-    var cur = (o.layout && typeof o.layout.text === 'string') ? o.layout.text : o.text;
-    if (cur !== null && cur !== undefined && String(cur) === String(s)) return;
-    try {
-      if (o.layout && typeof o.layout.text === 'string') o.layout.text = String(s);
-      o.text = String(s);
-      o.text_changed = true;
-      if (typeof o.updateTextLayout === 'function') o.updateTextLayout();
-      o.__tqInk = null;
-      var rt = window.xfruntime;
-      if (rt) rt.redraw = true;
-    } catch (e) {}
-  }
-
   function sync(){
     try {
       var rt = window.xfruntime;
@@ -3717,23 +3673,8 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       var hit = hitTrait(C, mx, my, L);
       var nmObj = liveOn(C.nm, L);
       var ds = liveOn(C.ds, L);
-      /* 数据里 ev8 带 TriggerOnce：从特性 A 直接移到 / 点到特性 B 时鼠标始终在 1520 上，
-         ev8 不会再次触发，导致名字与说明停留在第一个特性。这里跟随指针命中的图标
-         同步刷新名字与说明（同特性名不重复改）。 */
-      if (hit){
-        var iv = hit.instance_vars || [];
-        var name = (iv[0] === null || iv[0] === undefined) ? '' : String(iv[0]);
-        if (name){
-          var curName = nmObj ? ((nmObj.layout && typeof nmObj.layout.text === 'string') ? nmObj.layout.text : nmObj.text) : '';
-          var curDesc = ds ? ((ds.layout && typeof ds.layout.text === 'string') ? ds.layout.text : ds.text) : '';
-          var desc = traitDesc(rt, name);
-          if (String(curName) !== name || (desc !== null && String(curDesc) !== desc)){
-            setText(nmObj, name);
-            if (desc !== null) setText(ds, desc);
-          }
-        }
-      }
-      /* 已装备槽与特性背包条目从右往左展开：整体右缘对齐指针；大图标保持从左往右 */
+      /* 内容刷新由数据事件 ev8（每帧检测悬浮特性变化）负责；
+         这里只处理位置：已装备槽与特性背包条目从右往左展开，大图标保持从左往右 */
       var source = hit && hit.instance_vars ? String(hit.instance_vars[1]) : '';
       var rtl = source === '小' || source === '背包';
       var dw = (ds && typeof ds.width === 'number' && ds.width > 0) ? ds.width : bw;
