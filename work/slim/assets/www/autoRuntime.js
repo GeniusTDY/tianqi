@@ -3562,7 +3562,7 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
   window.__TQ_TRAIT_DESC_FOLLOW__ = true;
 
   var BG = '特性名字说明', NM = '特性名字文本', DS = '特性详细说明文本', MOUSE = '鼠标操作', TRAIT = '亚比背包特性';
-  var DY_DESC = 28, DEF_BG_W = 184, DX_CONTENT = 5;
+  var DY_DESC = 28, DEF_BG_W = 184;
 
   function liveOn(t, layout){
     if (!t || !t.instances) return null;
@@ -3681,10 +3681,11 @@ window.__TQ_READY__ = window.__TQ_READY__ || (function(){
       var padX = Math.max(0, (bw - dw) / 2);
       var x = rtl ? (mx - bw) : mx;
       place(bg, x, my);
-      /* 名字与描述统一左对齐：都从底框左缘 + 原居中留白处开始，再整体右移 5px */
-      place(nmObj, x + padX + DX_CONTENT, my);
+      /* 名字与描述统一左对齐：都从底框左缘 + 居中留白处开始
+         （1274 描述文本宽度在数据里已收窄 10px，padX 自然为 8.68px，左右留白一致） */
+      place(nmObj, x + padX, my);
       if (ds){
-        place(ds, x + padX + DX_CONTENT, my + DY_DESC);
+        place(ds, x + padX, my + DY_DESC);
       }
     } catch (e) {}
   }
