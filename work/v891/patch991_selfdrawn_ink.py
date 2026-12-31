@@ -1,0 +1,483 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""v3.11.991 四个缺失特性动画细节精修：原版字形复用 + 毛笔缺字排版/材质打磨。
+
+原版 7 组印动画（奇灵/炎王/帝龙/狼王/修罗/阿波罗/宫主）里真实出现过这些字：
+众、神、天、佑（阿波罗之印「众神天佑」）、炎、阳、太、古（炎王之印「炎阳太古」）、
+身（狼王之印「吾身化剑」）。
+本版改为：
+1. 从对应原版帧（第 18 帧稳定段）按颜色/连通域抠出真实字形 RGBA（含原版渐变、暖边、
+   残留墨点），在目标动画中直接复用原像素；
+   - 众神之印「众神神佑」：众/神/神/佑 全部复用阿波罗之印真实字形；
+   - 炎阳之印「炎阳焚天」：炎/阳 复用炎王之印、天 复用宫主之印真实字形；
+   - 究极之印「究极真身」：身 复用狼王之印真实字形；
+2. 原版没有的字（四象归元、焚、究极真）改用 OFL 毛笔字体 MaShanZheng 子集
+   `trait_ink_font.ttf` 渲染，并按原版实测配色/渐变/暖色描边/硬投影/飞白边缘处理；
+3. 背景仍用 v989 的中位数共用墨环底图；逐字出现与淡出节奏对齐原版实测
+   （2/5/7/11 帧出现，26-30 帧淡出，38 帧/45fps）。
+"""
+import json
+import os
+import sys
+from pathlib import Path
+
+import cv2
+import numpy as np
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
+
+W, H = 415, 380
+S = 2
+ROOT = Path('/workspace/work')
+V891 = ROOT / 'v891'
+SLIM = ROOT / 'slim' / 'assets' / 'www'
+IMG_DIR = SLIM / 'assets' / 'images'
+FONT = str(V891 / 'trait_ink_font.ttf')
+SRC_DATA = V891 / 'data_990.json'
+DST_DATA = V891 / 'data_991.json'
+SPEED = 45
+
+DONORS = ['奇灵之印', '炎王之印', '帝龙之印', '狼王之印', '修罗之印', '阿波罗之印', '宫主之印']
+DONOR_BY = {a[0]: a for a in json.load(open(SRC_DATA, encoding='utf-8'))['project'][3][1538][7]}
+DONOR_FRAME = 18
+
+# 原版帧抠字区域：box=(x0,y0,x1,y1)，cut 用于排除相邻字/尾部重叠像素
+SPRITE_SPECS = {
+    ('阿波罗之印', '众'): dict(box=(82, 140, 133, 222)),
+    ('阿波罗之印', '神'): dict(box=(133, 128, 180, 226)),
+    ('阿波罗之印', '天'): dict(box=(179, 150, 272, 272), cut=lambda x, y: (x >= 244) & (y <= 218)),
+    ('阿波罗之印', '佑'): dict(box=(244, 150, 306, 224), cut=lambda x, y: (y >= 214) & (x <= 270)),
+    ('炎王之印', '炎'): dict(box=(88, 138, 153, 222)),
+    ('炎王之印', '阳'): dict(box=(133, 128, 193, 226)),
+    ('炎王之印', '太'): dict(box=(179, 148, 272, 272), cut=lambda x, y: (x >= 243) & (y <= 218)),
+    ('炎王之印', '古'): dict(box=(243, 150, 306, 224), cut=lambda x, y: (y >= 214) & (x <= 270)),
+    ('宫主之印', '天'): dict(box=(190, 145, 255, 225)),
+    ('狼王之印', '身'): dict(box=(128, 148, 190, 230)),
+}
+_SPRITES = {}
+_BG_CACHE = {}
+
+# 原版字形实测配色（kmeans 采样自对应原版帧）
+PURPLE_GRAD = [(0.0, (128, 58, 160)), (0.45, (110, 46, 140)), (1.0, (82, 26, 108))]
+PURPLE_RIM = (196, 62, 74)
+PURPLE_GLOW = (150, 40, 96)
+PURPLE_SHADOW = (26, 6, 26)
+
+FIRE_GRAD = [(0.0, (247, 150, 84)), (0.32, (235, 106, 62)), (0.72, (210, 72, 48)), (1.0, (152, 42, 40))]
+FIRE_RIM = (255, 196, 110)
+FIRE_GLOW = (200, 70, 24)
+FIRE_SHADOW = (46, 10, 8)
+
+GOLD_GRAD = [(0.0, (252, 224, 104)), (0.4, (248, 168, 56)), (0.8, (220, 96, 44)), (1.0, (160, 48, 38))]
+GOLD_RIM = (255, 226, 130)
+GOLD_GLOW = (196, 104, 24)
+GOLD_SHADOW = (42, 12, 8)
+
+PINK_GRAD = [(0.0, (238, 144, 204)), (0.45, (214, 108, 176)), (1.0, (132, 76, 186))]
+PINK_RIM = (255, 176, 230)
+PINK_GLOW = (170, 70, 160)
+PINK_SHADOW = (32, 10, 28)
+
+GRADE_BY_ANIM = {
+    '四吸丸子': 'purple',
+    '众神之印': 'purple',
+    '炎阳之印': 'fire',
+    '究极之印': 'gold',
+}
+
+# 每个特性的 4 个字槽：('sprite', donor, char) / ('sprite_scale', donor, char, (cx,cy,height))
+# / ('font', char, ((cx,cy), height, max_w, grad, rim, glow, shadow, angle))
+LAYER_SPECS = {
+    '四吸丸子': [
+        ('font', '四', ((107, 187), 56, 50, PURPLE_GRAD, PURPLE_RIM, PURPLE_GLOW, PURPLE_SHADOW, -5)),
+        ('font', '象', ((163, 178), 74, 50, PURPLE_GRAD, PURPLE_RIM, PURPLE_GLOW, PURPLE_SHADOW, 2)),
+        ('font', '归', ((226, 211), 100, 82, PURPLE_GRAD, PURPLE_RIM, PURPLE_GLOW, PURPLE_SHADOW, 2)),
+        ('font', '元', ((274, 191), 56, 48, PURPLE_GRAD, PURPLE_RIM, PURPLE_GLOW, PURPLE_SHADOW, 5)),
+    ],
+    '众神之印': [
+        ('sprite', '阿波罗之印', '众'),
+        ('sprite', '阿波罗之印', '神'),
+        ('sprite_scale', '阿波罗之印', '神', (221, 209, 94)),
+        ('sprite', '阿波罗之印', '佑'),
+    ],
+    '炎阳之印': [
+        ('sprite', '炎王之印', '炎'),
+        ('sprite', '炎王之印', '阳'),
+        ('font', '焚', ((222, 212), 102, 72, FIRE_GRAD, FIRE_RIM, FIRE_GLOW, FIRE_SHADOW, 3)),
+        ('sprite_scale', '宫主之印', '天', (272, 190, 64)),
+    ],
+    '究极之印': [
+        ('font', '究', ((107, 186), 66, 50, GOLD_GRAD, GOLD_RIM, GOLD_GLOW, GOLD_SHADOW, -5)),
+        ('font', '极', ((165, 179), 66, 58, GOLD_GRAD, GOLD_RIM, GOLD_GLOW, GOLD_SHADOW, -2)),
+        ('font', '真', ((222, 212), 100, 78, PINK_GRAD, PINK_RIM, PINK_GLOW, PINK_SHADOW, 3)),
+        ('sprite_scale', '狼王之印', '身', (276, 190, 56)),
+    ],
+}
+
+SPECS = [
+    ('四吸丸子', 3921000101),
+    ('众神之印', 3921000111),
+    ('炎阳之印', 3921000110),
+    ('究极之印', 3921000112),
+]
+
+APPEAR = [2, 5, 7, 11]
+FADE = {26: 0.90, 27: 0.76, 28: 0.46, 29: 0.24, 30: 0.05}
+
+
+def donor_array(name, fi):
+    m = DONOR_BY[name][7][fi]
+    im = Image.open(SLIM / m[0]).convert('RGBA')
+    crop = im.crop((m[2], m[3], m[2] + m[4], m[3] + m[5]))
+    canvas = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    canvas.alpha_composite(crop, (round(W / 2 - m[7] * m[4]), round(H / 2 - m[8] * m[5])))
+    return np.asarray(canvas)
+
+
+def core_mask(arr, s_min=115, v_min=55, a_min=100, min_area=250):
+    rgb = arr[:, :, :3]
+    a = arr[:, :, 3]
+    hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
+    s, v = hsv[:, :, 1], hsv[:, :, 2]
+    m = ((a > a_min) & (s > s_min) & (v > v_min)).astype(np.uint8) * 255
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+    n, lab, stats, _ = cv2.connectedComponentsWithStats(m, 8)
+    out = np.zeros_like(m)
+    for i in range(1, n):
+        if stats[i, cv2.CC_STAT_AREA] >= min_area:
+            out[lab == i] = 255
+    return out
+
+
+def extract_sprite(donor, ch):
+    key = (donor, ch)
+    if key in _SPRITES:
+        return _SPRITES[key]
+    spec = SPRITE_SPECS[key]
+    arr = donor_array(donor, DONOR_FRAME)
+    core = core_mask(arr)
+    x0, y0, x1, y1 = spec['box']
+    reg = np.zeros_like(core)
+    reg[y0:y1, x0:x1] = core[y0:y1, x0:x1]
+    cut = spec.get('cut')
+    if cut is not None:
+        yy, xx = np.mgrid[0:H, 0:W]
+        reg[cut(xx, yy)] = 0
+    n, lab, stats, _ = cv2.connectedComponentsWithStats(reg, 8)
+    clean = np.zeros_like(reg)
+    for i in range(1, n):
+        if stats[i, cv2.CC_STAT_AREA] >= 60:
+            clean[lab == i] = 255
+    # 保留字形本体 + 邻近 3px 内的柔光/暖边像素
+    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
+    keep = (cv2.dilate(clean, k) > 0) & (arr[:, :, 3] > 12)
+    yy, xx = np.mgrid[0:H, 0:W]
+    keep &= (xx >= x0) & (xx < x1) & (yy >= y0) & (yy < y1)
+    if cut is not None:
+        keep &= ~cut(xx, yy)
+    ys, xs = np.where(keep)
+    bx0, by0, bx1, by1 = xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
+    sub = np.zeros((by1 - by0, bx1 - bx0, 4), np.uint8)
+    sub_keep = keep[by0:by1, bx0:bx1]
+    sub[sub_keep] = arr[by0:by1, bx0:bx1][sub_keep]
+    res = (Image.fromarray(sub, 'RGBA'), (int(bx0), int(by0)))
+    _SPRITES[key] = res
+    return res
+
+
+def grade_background(arr, kind):
+    """把七个原版动画中位数里残留的多色杂色统一到目标特性色系。"""
+    if kind not in ('purple', 'fire', 'gold'):
+        return Image.fromarray(arr, 'RGBA')
+    out = arr.copy()
+    hsv = cv2.cvtColor(np.uint8(np.clip(out[:, :, :3], 0, 255)), cv2.COLOR_RGB2HSV).astype(np.float32)
+    h, s, v = hsv[:, :, 0], hsv[:, :, 1], hsv[:, :, 2]
+    colored = (out[:, :, 3] > 18) & (s > 18) & (v > 35)
+    if kind == 'purple':
+        mask = colored & (h > 14) & (h < 132)
+        h[mask] = 150.0 - (h[mask] - 14.0) / 118.0 * 18.0
+        s[mask] = np.clip(np.maximum(s[mask] * 1.18, 72), 0, 255)
+    elif kind == 'fire':
+        mask = colored & (h > 34) & (h < 172)
+        h[mask] = 8.0 + (h[mask] - 34.0) / 138.0 * 16.0
+        s[mask] = np.clip(np.maximum(s[mask] * 1.12, 78), 0, 255)
+    else:
+        mask = colored & (h > 34) & (h < 172)
+        h[mask] = 14.0 + (h[mask] - 34.0) / 138.0 * 14.0
+        s[mask] = np.clip(np.maximum(s[mask] * 1.12, 78), 0, 255)
+    hsv[:, :, 0], hsv[:, :, 1] = h, s
+    out[:, :, :3] = cv2.cvtColor(np.uint8(np.clip(hsv, 0, 255)), cv2.COLOR_HSV2RGB)
+    return Image.fromarray(out, 'RGBA')
+
+
+def common_background(fi, grade):
+    key = (fi, grade)
+    if key in _BG_CACHE:
+        return _BG_CACHE[key]
+    arrs = np.stack([donor_array(n, fi) for n in DONORS]).astype(np.float32)
+    med = np.median(arrs, axis=0)
+    std = arrs.std(axis=0)
+    rgb_std = std[:, :, :3].max(axis=2)
+    alpha_std = std[:, :, 3]
+    stable = np.clip(1.0 - (rgb_std - 18.0) / 70.0, 0.0, 1.0) * \
+             np.clip(1.0 - (alpha_std - 18.0) / 95.0, 0.0, 1.0)
+    factor = 0.84 * (0.55 + 0.45 * stable)
+    med[:, :, 3] = np.clip(med[:, :, 3] * factor, 0, 255)
+    img = grade_background(np.uint8(np.clip(med, 0, 255)), grade)
+    _BG_CACHE[key] = img
+    return img
+
+
+def font_mask(ch, height, max_w=None, bold=0.5, seed=0, compress=0.92, angle=0.0):
+    px_h = int(height * S)
+    fs = int(px_h * 1.35)
+    ft = ImageFont.truetype(FONT, fs)
+    canvas = Image.new('L', (fs * 3, fs * 3), 0)
+    d = ImageDraw.Draw(canvas)
+    d.text((fs // 2, fs // 2), ch, font=ft, fill=255)
+    im = canvas.crop(canvas.getbbox())
+    natural_h = int(height * S)
+    nw = max(1, int(im.width * natural_h / im.height * compress))
+    if max_w and nw > max_w * S:
+        # 保持字高，横向收窄以贴合原版窄长毛笔字形
+        nw = int(max_w * S)
+    im = im.resize((nw, natural_h), Image.LANCZOS)
+    if abs(angle) > 0.01:
+        im = im.rotate(angle, resample=Image.BICUBIC, expand=True)
+    m = im
+    if bold >= 0.4:
+        m = m.filter(ImageFilter.MaxFilter(3))
+    w, h = m.size
+    a = np.asarray(m, dtype=np.float32) / 255.0
+    er = np.asarray(m.filter(ImageFilter.MinFilter(5)), dtype=np.float32) / 255.0
+    edge = np.clip(a - er, 0, 1)
+    rng = np.random.default_rng((ord(ch) * 977 + seed * 131 + h) & 0xFFFF)
+    n1 = rng.random((h, w)).astype(np.float32)
+    n1 = np.asarray(Image.fromarray(np.uint8(n1 * 255)).filter(
+        ImageFilter.GaussianBlur(0.45 * S)), dtype=np.float32) / 255.0
+    n2 = rng.random((max(1, h // 6), max(1, w // 5))).astype(np.float32)
+    n2 = np.asarray(Image.fromarray(np.uint8(n2 * 255)).resize((w, h), Image.BICUBIC),
+                    dtype=np.float32) / 255.0
+    rough = np.clip((n1 * 0.6 + n2 * 0.55 - 0.28) * 1.9, 0.0, 1.25)
+    a2 = er + edge * rough
+    a2 = np.clip((a2 - 0.42) * 2.6 + 0.42, 0.0, 1.0)
+    return Image.fromarray(np.uint8(a2 * 255), 'L')
+
+
+def style_font_glyph(mask, grad_stops, rim, glow, shadow, seed=0):
+    w, h = mask.size
+    arr = np.asarray(mask, dtype=np.float32) / 255.0
+    yy = np.linspace(0, 1, h, dtype=np.float32)
+    ts = [t for t, _ in grad_stops]
+    cs = np.array([c for _, c in grad_stops], np.float32)
+    fill = np.zeros((h, 3), np.float32)
+    for k in range(3):
+        fill[:, k] = np.interp(yy, ts, cs[:, k])
+    rgb = np.repeat(fill[:, None, :], w, axis=1)
+    xx = np.linspace(1.0, 0.88, w, dtype=np.float32)[None, :, None]
+    rgb = rgb * (0.90 + 0.10 * xx) * (1.07 - 0.11 * yy[:, None, None])
+    rng = np.random.default_rng(seed)
+    t1 = rng.random((max(1, h // 16), max(1, w // 12))).astype(np.float32)
+    t1 = np.asarray(Image.fromarray(np.uint8(t1 * 255)).resize((w, h), Image.BICUBIC),
+                    dtype=np.float32) / 255.0
+    t2 = rng.random((max(1, h // 5), max(1, w // 4))).astype(np.float32)
+    t2 = np.asarray(Image.fromarray(np.uint8(t2 * 255)).resize((w, h), Image.BICUBIC),
+                    dtype=np.float32) / 255.0
+    rgb *= (0.84 + 0.20 * t1 + 0.08 * t2)[:, :, None]
+
+    out = Image.new('RGBA', (w + 20, h + 20), (0, 0, 0, 0))
+    pad = 10
+    m_full = Image.new('L', (w + 20, h + 20), 0)
+    m_full.paste(mask, (pad, pad))
+
+    glw = m_full.filter(ImageFilter.GaussianBlur(1.8 * S))
+    gl = Image.new('RGBA', m_full.size, glow + (0,))
+    gl.putalpha(glw.point(lambda v: int(v * 0.28)))
+    out.alpha_composite(gl)
+
+    sh = m_full.filter(ImageFilter.GaussianBlur(0.3 * S))
+    shl = Image.new('RGBA', m_full.size, shadow + (0,))
+    shl.putalpha(sh.point(lambda v: int(v * 0.62)))
+    out.alpha_composite(shl, (int(1.3 * S), int(1.8 * S)))
+
+    rim_m = m_full.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(0.32 * S))
+    rim_shift = ImageChops.offset(rim_m, int(0.4 * S), int(0.7 * S))
+    rn = rng.random((max(1, (h + 20) // 10), max(1, (w + 20) // 8))).astype(np.float32)
+    rn = np.asarray(Image.fromarray(np.uint8(rn * 255)).resize(m_full.size, Image.BICUBIC).filter(
+        ImageFilter.GaussianBlur(0.5 * S)), dtype=np.float32) / 255.0
+    ra = np.asarray(rim_shift, dtype=np.float32) / 255.0 * np.clip(0.45 + 0.75 * rn, 0, 1.0)
+    rl = Image.new('RGBA', m_full.size, rim + (0,))
+    rl.putalpha(Image.fromarray(np.uint8(np.clip(ra * 0.92, 0, 1) * 255)))
+    out.alpha_composite(rl)
+
+    rgba = np.dstack([np.uint8(np.clip(rgb, 0, 255)), np.uint8(arr * 255)])
+    out.alpha_composite(Image.fromarray(rgba, 'RGBA'), (pad, pad))
+
+    # 下右侧内暗边，增加原版手写字的厚度感
+    dark_in = ImageChops.subtract(m_full, ImageChops.offset(m_full, -int(0.7 * S), -int(0.9 * S)))
+    da = np.asarray(dark_in.filter(ImageFilter.GaussianBlur(0.3 * S)), dtype=np.float32) / 255.0
+    dl = Image.new('RGBA', m_full.size, shadow + (0,))
+    dl.putalpha(Image.fromarray(np.uint8(np.clip(da * 0.42, 0, 1) * 255)))
+    out.alpha_composite(dl)
+
+    inner = ImageChops.subtract(m_full, ImageChops.offset(m_full, int(0.8 * S), int(1.0 * S)))
+    ia = np.asarray(inner.filter(ImageFilter.GaussianBlur(0.35 * S)), dtype=np.float32) / 255.0
+    hi_rgb = np.clip(cs[0] * 1.2 + 36, 0, 255)
+    hi_l = Image.new('RGBA', m_full.size, tuple(int(v) for v in hi_rgb) + (0,))
+    hi_l.putalpha(Image.fromarray(np.uint8(np.clip(ia * 0.34, 0, 1) * 255)))
+    out.alpha_composite(hi_l)
+    return out
+
+
+def materialize_layers(name):
+    """把配置转成 2x 分辨率的最终字形图层 [(img, cx, cy), ...]。"""
+    layers = []
+    for item in LAYER_SPECS[name]:
+        kind = item[0]
+        if kind == 'sprite':
+            _, donor, ch = item
+            sp, (sx, sy) = extract_sprite(donor, ch)
+            img = sp.resize((sp.width * S, sp.height * S), Image.LANCZOS)
+            layers.append((img, sx + sp.width / 2.0, sy + sp.height / 2.0))
+        elif kind == 'sprite_scale':
+            _, donor, ch, (cx, cy, th) = item
+            sp, _ = extract_sprite(donor, ch)
+            sc = th * S / sp.height
+            img = sp.resize((max(1, int(sp.width * sc)), max(1, int(sp.height * sc))), Image.LANCZOS)
+            layers.append((img, cx, cy))
+        else:
+            _, ch, ((cx, cy), th, mw, grad, rim, glow, shadow, angle) = item
+            m = font_mask(ch, th, max_w=mw, bold=0.5, seed=ord(ch), angle=angle)
+            img = style_font_glyph(m, grad, rim, glow, shadow, seed=ord(ch))
+            layers.append((img, cx, cy))
+    return layers
+
+
+def build_frames(name):
+    grade = GRADE_BY_ANIM[name]
+    layers = materialize_layers(name)
+    frames = []
+    for fi in range(38):
+        frame = common_background(fi, grade).resize((W * S, H * S), Image.LANCZOS)
+        for i, (layer, cx, cy) in enumerate(layers):
+            t = fi - APPEAR[i]
+            if t < 0:
+                continue
+            if t < 1:
+                scale, opacity = 1.0, 0.45
+            elif t < 2:
+                scale, opacity = 1.0, 0.80
+            else:
+                scale, opacity = 1.0, 1.0
+            if fi >= 26:
+                opacity *= FADE.get(fi, 0.0)
+            if opacity <= 0.01:
+                continue
+            lw = max(1, int(layer.width * scale))
+            lh = max(1, int(layer.height * scale))
+            sprite = layer.resize((lw, lh), Image.LANCZOS)
+            if opacity < 0.999:
+                sprite = sprite.copy()
+                sprite.putalpha(sprite.getchannel('A').point(lambda v: int(v * opacity)))
+            frame.alpha_composite(sprite, (int(cx * S - lw / 2), int(cy * S - lh / 2)))
+        frames.append(frame.resize((W, H), Image.LANCZOS))
+    return frames
+
+
+def pack_atlas(frames, image_num):
+    items = []
+    for idx, im in enumerate(frames):
+        alpha = im.split()[3].point(lambda v: 0 if v < 6 else v)
+        bbox = (0, 0, W, H) if idx == 0 else alpha.getbbox()
+        if idx != 0 and not bbox:
+            bbox = (W // 2 - 1, H // 2 - 1, W // 2 + 1, H // 2 + 1)
+        x0, y0, x1, y1 = bbox
+        if idx != 0:
+            x0 = max(0, x0 - 1)
+            y0 = max(0, y0 - 1)
+            x1 = min(W, x1 + 1)
+            y1 = min(H, y1 + 1)
+        crop = im.crop((x0, y0, x1, y1))
+        items.append((crop, x0, y0, x1 - x0, y1 - y0))
+
+    max_w, pad = 1024, 1
+    order = sorted(range(len(items)), key=lambda i: -items[i][4])
+    placements = [None] * len(items)
+    x, y, row_h = pad, pad, 0
+    for i in order:
+        crop, x0, y0, w, h = items[i]
+        if x + w + pad > max_w:
+            x, y, row_h = pad, y + row_h + pad, 0
+        placements[i] = (x, y)
+        x += w + pad
+        row_h = max(row_h, h)
+    atlas_h = y + row_h + pad
+    atlas = Image.new('RGBA', (max_w, atlas_h), (0, 0, 0, 0))
+    for (crop, x0, y0, w, h), (px, py) in zip(items, placements):
+        atlas.paste(crop, (px, py))
+
+    out_path = IMG_DIR / f'{image_num}.webp'
+    atlas.save(out_path, 'WEBP', quality=92, method=4)
+    filesize = os.path.getsize(out_path)
+    meta = []
+    for (crop, x0, y0, w, h), (px, py) in zip(items, placements):
+        hx = (W / 2 - x0) / w
+        hy = (H / 2 - y0) / h
+        pxw, pyh = W / (2 * w), H / (2 * h)
+        poly = [-pxw, -pyh, pxw, -pyh, pxw, pyh, -pxw, pyh]
+        meta.append([f'assets/images/{image_num}.webp', filesize, px, py, w, h, 1,
+                     hx, hy, [], poly, 0, 0, [-pxw, -pyh, W, w, h]])
+    return atlas, meta, out_path
+
+
+def apply_data():
+    P = json.load(open(SRC_DATA, encoding='utf-8'))['project']
+    by_name = {a[0]: a for a in P[3][1538][7]}
+    for trait, num in SPECS:
+        frames = build_frames(trait)
+        assert len(frames) == 38
+        atlas, meta, path = pack_atlas(frames, num)
+        anim = by_name[trait]
+        anim[7] = meta
+        anim[1] = SPEED
+        anim[2] = False
+        anim[3] = 1
+        anim[4] = 0
+        anim[5] = False
+        print(trait, 'frames', len(meta), 'atlas', atlas.size, 'file', os.path.getsize(path))
+    raw = json.dumps({'project': P}, ensure_ascii=False, separators=(',', ':'))
+    DST_DATA.write_text(raw, encoding='utf-8')
+    (SLIM / 'data.json').write_bytes(DST_DATA.read_bytes())
+    print('written', DST_DATA, len(raw))
+
+
+def preview(names):
+    selected = [1, 3, 5, 7, 9, 11, 13, 16, 20, 24, 28, 30]
+    rows = []
+    for name in names:
+        frames = build_frames(name)
+        row = []
+        for fi in selected:
+            bg = Image.new('RGBA', (W, H), (18, 22, 34, 255))
+            bg.alpha_composite(frames[fi])
+            row.append(bg.resize((300, 275), Image.LANCZOS))
+        rows.append((name, row, frames[16]))
+    sheet = Image.new('RGB', (len(selected) * 300, len(rows) * 275), (245, 245, 245))
+    for r, (_, row, _) in enumerate(rows):
+        for c, im in enumerate(row):
+            sheet.paste(im.convert('RGB'), (c * 300, r * 275))
+    out = '/tmp/v991_preview.jpg'
+    sheet.save(out, quality=92)
+    print(out)
+    for name, _, f16 in rows:
+        p = f'/tmp/v991_{name}_f16.png'
+        bg = Image.new('RGBA', (W, H), (18, 22, 34, 255))
+        bg.alpha_composite(f16)
+        bg.convert('RGB').save(p)
+        print(p)
+
+
+if __name__ == '__main__':
+    if len(sys.argv) > 1 and sys.argv[1] == 'preview':
+        preview(sys.argv[2:] or [s[0] for s in SPECS])
+    else:
+        apply_data()
