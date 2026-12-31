@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""v3.11.992 打包：四个缺失特性动画微调（字形裁切/调色/字重/背景火焰保色/淡出曲线）。
+
+累积补丁：4 目录条目 + data.json + autoRuntime.js + 15 张独立图片 = 21 条目。
+时间戳：2026-12-31 22:30:00。
+"""
+import hashlib
+import zipfile
+from pathlib import Path
+
+ROOT = Path('/workspace/work')
+V891 = ROOT / 'v891'
+SLIM = ROOT / 'slim' / 'assets' / 'www'
+DATA = V891 / 'data_992.json'
+AR = SLIM / 'autoRuntime.js'
+IMG_DIR = SLIM / 'assets' / 'images'
+IMG_MD5 = [
+    ('2539374749.webp', '93e8b7bad663f67342afde9dd1144bc1'),
+    ('3909617001.webp', '8b4482582fc0b156c8a612df371251a7'),
+    ('3909637001.webp', '7ea6a11f6e8750d4fc0353ae4231f4d2'),
+    ('3921000101.webp', '913147e7f0c767da5d052a5e94838b91'),
+    ('3921000102.webp', '5d5dff5d7568ea8b452275e0d02a0722'),
+    ('3921000103.webp', '893462e1aaabc56307ae61ef2c8d0d43'),
+    ('3921000104.webp', 'ae33e98b91092a7436ad9c9c04eed4b0'),
+    ('3921000105.webp', '94765c00483256b48ab60543e7386f82'),
+    ('3921000106.webp', 'a26303e3c4a124945fdb5e7612978f05'),
+    ('3921000107.webp', '39efb57f04df8489aef96b8324957894'),
+    ('3921000108.webp', '6c32e3acfdcfebf1e067239d22fc0211'),
+    ('3921000109.webp', '528f845a948f622fa5e68a5f48754ece'),
+    ('3921000110.webp', '551bc97d8aab470ea45a1da137eb314c'),
+    ('3921000111.webp', '445a8ffc626f9c3fdb45e5bbacffe021'),
+    ('3921000112.webp', 'b79caa4cdf51836e7f4db6e409690c0b'),
+]
+ZIP_OUT = ROOT / 'patch-3.11.992.zip'
+ZIP_TIME = (2026, 12, 31, 22, 30, 0)
+DATA_MD5 = '105b4ce302657b11cf62d048a988fab1'
+AR_MD5 = 'a5782d03e58ac54d9f7680362f8baabe'
+
+
+def md5(p: Path) -> str:
+    h = hashlib.md5()
+    with p.open('rb') as f:
+        for chunk in iter(lambda: f.read(1 << 20), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def main():
+    assert (SLIM / 'data.json').read_bytes() == DATA.read_bytes()
+    assert md5(DATA) == DATA_MD5
+    assert md5(AR) == AR_MD5
+    imgs = []
+    for name, expected in IMG_MD5:
+        p = IMG_DIR / name
+        assert md5(p) == expected, p
+        imgs.append(p)
+
+    entries = [
+        ('assets/www/data.json', DATA.read_bytes()),
+        ('assets/www/autoRuntime.js', AR.read_bytes()),
+    ] + [(f'assets/www/assets/images/{p.name}', p.read_bytes()) for p in imgs]
+
+    with zipfile.ZipFile(ZIP_OUT, 'w') as zf:
+        for d in ('assets/', 'assets/www/', 'assets/www/assets/', 'assets/www/assets/images/'):
+            zi = zipfile.ZipInfo(d, ZIP_TIME)
+            zi.external_attr = 1107099664
+            zi.internal_attr = 0
+            zi.create_system = 3
+            zi.create_version = 20
+            zi.extract_version = 20
+            zi.flag_bits = 0
+            zi.compress_type = zipfile.ZIP_STORED
+            zf.writestr(zi, b'')
+        for name, raw in entries:
+            zi = zipfile.ZipInfo(name, ZIP_TIME)
+            zi.external_attr = 2175008768
+            zi.internal_attr = 0
+            zi.create_system = 3
+            zi.create_version = 20
+            zi.extract_version = 20
+            zi.flag_bits = 0
+            zi.compress_type = zipfile.ZIP_DEFLATED
+            zf.writestr(zi, raw, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+
+    with zipfile.ZipFile(ZIP_OUT) as z:
+        expected = ['assets/', 'assets/www/', 'assets/www/assets/', 'assets/www/assets/images/'] + [e[0] for e in entries]
+        assert [i.filename for i in z.infolist()] == expected
+        assert all(i.date_time == ZIP_TIME for i in z.infolist())
+        assert z.read('assets/www/data.json') == DATA.read_bytes()
+        assert z.read('assets/www/autoRuntime.js') == AR.read_bytes()
+        for p, (_, expected_md5) in zip(imgs, IMG_MD5):
+            assert hashlib.md5(z.read(f'assets/www/assets/images/{p.name}')).hexdigest() == expected_md5
+
+    print('data md5:', DATA_MD5, 'size:', DATA.stat().st_size)
+    print('entries:', len(expected))
+    print('zip md5:', md5(ZIP_OUT), 'size:', ZIP_OUT.stat().st_size)
+
+
+if __name__ == '__main__':
+    main()
